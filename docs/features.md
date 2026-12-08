@@ -347,8 +347,15 @@ deliverable.
 - User can define permission rules once — command rules, file-write places —
   one rule set for what patchbay gates: a command rule judges the commands
   an agent runs through patchbay's terminal, a write place the writes it
-  makes through patchbay and the edits it asks permission for. An agent's
-  other permission requests carry nothing a rule could match, and ask. A rule or a write place
+  makes through patchbay and the edits and reads it asks permission for. An
+  agent's other permission requests carry nothing a rule could match: each
+  kind ACP names other than edit and read — a command the agent runs itself,
+  a delete, a fetch, a plan to approve — asks, or is answered without asking where the user set it so on
+  Permissions, per machine and per workspace: allow takes the agent's own
+  allow-once option, reject its reject-once, never an option the agent would
+  remember for itself; an agent that offers no such option is asked. Allowing
+  a kind warns first and shows in the Agent View's header while it holds,
+  and the card shows either way, settled, naming the answer *(#192)*. A rule or a write place
   applies to every agent unless it names the agents it is for — all agents,
   only these, or all except these, the choice an MCP server's routing gives.
   On a host running several agents each can be trusted on its own terms: for
@@ -361,7 +368,7 @@ deliverable.
   its own floor, and no rule anywhere means ask — unless the user chose
   otherwise: *When no rule decides* (ask, allow or deny, per machine and per
   workspace) turns the rules into a blacklist or a whitelist, and *Always
-  allow commands* runs every command with the rules set aside, for an
+  allow terminal commands* runs every command with the rules set aside, for an
   unattended run. Both start off, warn before they let commands run
   unasked, show in the Agent View's header while they do, and never ride a
   repository or an export *(#165)*. Rules answer what the agent

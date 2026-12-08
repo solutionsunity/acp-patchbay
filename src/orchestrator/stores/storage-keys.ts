@@ -32,6 +32,8 @@ export const STORAGE_KEYS = {
   /** This machine's choices around the command rules: the always-allow
    * switch, and what a command no rule decides gets. */
   machineCommandPolicy: "acpPatchbay.commandPolicyMachine",
+  /** This machine's answers to an agent's own requests, by kind. */
+  machinePermissionPolicy: "acpPatchbay.permissionPolicyMachine",
   machineWriteScope: "acpPatchbay.writeScopeMachine",
   /** This machine's file-write places as 0.90 and before kept them —
    * read once, to fill `machineWriteScope` where it is empty. */
@@ -59,6 +61,9 @@ export const STORAGE_KEYS = {
   /** A workspace's own choices around the command rules, in its
    * workspaceState. */
   commandPolicy: "acpPatchbay.commandPolicy",
+  /** A workspace's own answers to an agent's own requests, by kind, in its
+   * workspaceState. */
+  permissionPolicy: "acpPatchbay.permissionPolicy",
   /** A workspace's own saved folders, as 0.88 and before kept them in its
    * workspaceState — moved into `savedRoots`, for that workspace, the first
    * time it opens on a later version. */

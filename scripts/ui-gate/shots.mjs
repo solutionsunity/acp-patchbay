@@ -11,7 +11,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { webviewCsp } from "../../src/orchestrator/webview-csp.ts";
-import { agentViewState, longSelectionChip, longTranscript, preferences, settingsState } from "./fixtures.mjs";
+import { agentViewState, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState } from "./fixtures.mjs";
 import { bodyClass, THEMES } from "./themes.mjs";
 
 const OUT = "out/ui-gate";
@@ -2365,6 +2365,14 @@ if (runs("layout")) {
     await p.screenshot({ path: `${OUT}/header-unasked.png` });
     await set(asking);
     await p.waitForSelector("[data-unasked]", { state: "detached" });
+    // an agent's own requests allowed by kind show it too, and open Permissions (#192)
+    await p.evaluate((pp) => window.__patch([{ kind: "permissionPolicyChanged", permissionPolicy: pp }]), permissionPolicy({ execute: "allow" }));
+    await p.waitForSelector('[data-unasked="openPermissions"]');
+    check("[unasked] a kind of request allowed on Permissions is named on the mark", ((await p.getAttribute("[data-unasked]", "title")) ?? "").includes("Execute"));
+    await p.click("[data-unasked]");
+    check("[unasked] …and the mark opens Permissions", (await last("openSettings"))?.section === "permissions");
+    await p.evaluate((pp) => window.__patch([{ kind: "permissionPolicyChanged", permissionPolicy: pp }]), permissionPolicy());
+    await p.waitForSelector("[data-unasked]", { state: "detached" });
   }
   const toList = 'button[aria-label="Show the sessions list here, each chat in a tab"]';
   check("[layout] the chat's header offers the list", (await p.$(toList)) !== null && (await p.getAttribute(toList, "aria-pressed")) === "false");
@@ -3349,7 +3357,7 @@ if (runs("narrow")) {
     "[unasked] each layer's rules card holds its two choices, and the page starts asking",
     (await layerRow("workspace").count()) === 1 && (await layerRow("machine").count()) === 1 && (await summary.innerText()).includes("a command no rule decides asks"),
   );
-  await layerRow("machine").locator('button[aria-label=\'About "Always allow commands"\']').hover();
+  await layerRow("machine").locator('button[aria-label=\'About "Always allow terminal commands"\']').hover();
   await p.waitForSelector('[role="tooltip"]');
   check("[unasked] what a choice means sits behind its info mark", (await p.locator('[role="tooltip"]').first().innerText()).includes("every workspace on this machine"));
   await p.mouse.move(0, 0);
@@ -3406,6 +3414,55 @@ if (runs("narrow")) {
   await sweep(p, "settings › Commands with agent scopes");
   await p.screenshot({ path: `${OUT}/settings-commands-scoped.png` });
   await p.close();
+
+  // ── Permissions (#192): what an agent's own requests get, by kind, at
+  // both layers; allowing a kind says what it means first ──
+  {
+    const perms = settingsState();
+    perms.section = "permissions";
+    p = await page(browser, theme0, { width: 900, height: 900 });
+    await renderView(p, "settings", perms);
+    await p.waitForSelector('[data-permission-card="machine"]');
+    const trust = await p.locator(".nav .it .name").allInnerTexts();
+    check(
+      `[permissions] Trust reads Edits, Terminal commands, Permissions, Audit, Data (${JSON.stringify(trust.slice(-5))})`,
+      JSON.stringify(trust.slice(-5).map((t) => t.trim())) === JSON.stringify(["Edits", "Terminal commands", "Permissions", "Audit", "Data"]),
+    );
+    const rows = await p.locator("[data-permission-card] [data-permission-kind]").evaluateAll((els) => els.map((e) => e.getAttribute("data-permission-kind")));
+    check(
+      `[permissions] two cards, each listing every kind but edit and read (${rows.length})`,
+      rows.length === 16 && !rows.includes("edit") && !rows.includes("read"),
+    );
+    const warned = p.locator('[role="alertdialog"]');
+    const pick = async (label, option) => {
+      await p.locator(`[aria-label="${label}"]`).click();
+      await p.locator(`[role="option"]:has-text("${option}")`).click();
+    };
+    const before = await p.evaluate(() => window.__actions.length);
+    await pick("Execute — this machine", "Allow —");
+    await warned.waitFor();
+    // its text as written: the title is styled upper-case, which innerText would return
+    const said = (await warned.textContent()) ?? "";
+    const sent = await p.evaluate((n) => window.__actions.slice(n).filter((a) => a.kind === "setPermissionAnswer"), before);
+    check(
+      `[permissions] allowing a kind first says what it means — nothing sent yet (${sent.length} sent)`,
+      said.includes("Allow Execute requests without asking?") && sent.length === 0,
+    );
+    await warned.locator('button:has-text("Allow")').click();
+    const allowed = await lastAction("setPermissionAnswer");
+    check(`[permissions] …and is sent on the second click (${JSON.stringify(allowed)})`, allowed?.layer === "machine" && allowed.toolKind === "execute" && allowed.verdict === "allow");
+    await pick("Delete — this workspace", "Reject —");
+    const rejected = await lastAction("setPermissionAnswer");
+    check(`[permissions] rejecting is a tightening: sent at once (${JSON.stringify(rejected)})`, rejected?.toolKind === "delete" && rejected.verdict === "deny" && (await warned.count()) === 0);
+    await p.evaluate((pp) => window.__patch([{ kind: "permissionPolicyChanged", permissionPolicy: pp }]), permissionPolicy({ execute: "allow" }, { delete: "deny", execute: "ask" }));
+    await pick("Execute — this workspace", "as this machine (Allow)");
+    await warned.waitFor();
+    check("[permissions] a workspace handing a kind back to a machine that allows it is warned of too", (await warned.innerText()).includes("in this workspace"));
+    await warned.locator('button:has-text("Cancel")').click();
+    await p.screenshot({ path: `${OUT}/settings-permissions.png` });
+    await sweep(p, "settings › Permissions");
+    await p.close();
+  }
 
   // ── Commands tester (#95, #104): a line is asked about with the rule being
   // typed as its draft, and the answer reads command by command ──

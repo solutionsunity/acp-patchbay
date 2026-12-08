@@ -12,7 +12,7 @@
 // native view title bar (package.json view/title), not here. The usage
 // gauge lives in the composer's stats strip (composer/stats.tsx).
 import type { ReactNode } from "react";
-import type { AgentSummary, CommandPolicyView, SessionsLayout } from "../../shared/protocol";
+import type { AgentSummary, CommandPolicyView, PermissionPolicyView, SessionsLayout } from "../../shared/protocol";
 import { UnaskedChip } from "./unasked-chip";
 import { versionChip } from "../shared/agent-work";
 import { Dot } from "../shared/dot";
@@ -30,11 +30,13 @@ export function Header(props: {
   onLayout(layout: SessionsLayout): void;
   onSessions(): void;
   onNew(): void;
-  /** What stands around the command rules here — the header says so while
-   * commands run without asking. */
+  /** What stands around the command rules here, and what the agent's own
+   * requests get — the header says so while either lets something through
+   * without asking. */
   commandPolicy: CommandPolicyView;
+  permissionPolicy: PermissionPolicyView;
   onStopAlwaysAllow(): void;
-  onOpenCommands(): void;
+  onOpenTrust(section: "commands" | "permissions"): void;
   children?: ReactNode;
 }) {
   const list = props.layout === "list";
@@ -54,7 +56,7 @@ export function Header(props: {
       <div className="spacer" />
       {props.children}
       <div className="spacer" />
-      <UnaskedChip policy={props.commandPolicy} onStop={props.onStopAlwaysAllow} onOpen={props.onOpenCommands} />
+      <UnaskedChip commands={props.commandPolicy} permissions={props.permissionPolicy} onStop={props.onStopAlwaysAllow} onOpen={props.onOpenTrust} />
       <ErrorsChip />
       <Button variant="ghost" size="icon" className="h-6 w-6" title="New session" aria-label="New session" onClick={props.onNew}>
         <Icon name="add" />

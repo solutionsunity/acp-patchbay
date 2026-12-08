@@ -1071,6 +1071,9 @@ export class OrchestratorHost {
         await this.orchestrator.setCommandPolicy("workspace", { alwaysAllow: false });
         await this.orchestrator.setCommandPolicy("machine", { alwaysAllow: false });
         break;
+      case "setPermissionAnswer":
+        await this.orchestrator.setPermissionAnswer(action.layer, action.toolKind, action.verdict);
+        break;
       case "setWriteLocationScope":
         await this.orchestrator.setWriteLocationScope(action.location, action.layer, action.agents);
         this.orchestrator.publishRules();

@@ -3,13 +3,14 @@
 
 // One broker path for every gated action: the agent's own
 // session/request_permission calls, and patchbay's
-// own mandatory gates on fs/write_text_file and terminal/create. Same rule
-// set, same audit trail, same three-button vocabulary — a second,
-// differently-scrutinized approval surface is exactly what a malicious
-// prompt would target. The broker judges: the rules, the write scope, and
-// one small policy per kind of ask — which rule speaks for it, and what
-// an allow picks. Every ask it opens is held by the asks store until the
-// ask ends (asks-store.ts), which writes its card and its record.
+// own mandatory gates on fs/write_text_file and terminal/create. Same audit
+// trail, same three-button vocabulary — a second, differently-scrutinized
+// approval surface is exactly what a malicious prompt would target. The
+// broker judges: the write scope for the agent's edits and reads and
+// patchbay's own writes, the command rules for patchbay's own terminal, and
+// the answer set per kind for every other request the agent makes. Every
+// ask it opens is held by the asks store until the ask ends (asks-store.ts),
+// which writes its card and its record.
 //
 // fs/write_text_file and terminal/create are gated here unconditionally,
 // regardless of whether the agent also calls session/request_permission
@@ -29,8 +30,12 @@ import { formatCommandLine } from "../shared/command-line";
 import { matchLabel, unruledVerdict, unruledWhy } from "../shared/command-rules";
 import {
   DEFAULT_COMMAND_POLICY,
+  DEFAULT_PERMISSION_POLICY_LAYERS,
+  isPermissionKind,
   type CommandJudgementView,
   type CommandPolicyView,
+  type PermissionKind,
+  type PermissionPolicyLayersView,
   type ElicitationAnswer,
   type ElicitationAsk,
   type PermissionCallView,
@@ -46,6 +51,8 @@ import { type CommandRule, type MachineRulesStore, type PermissionRulesStore, ty
 import { type MachineWriteScopeStore, writeScopeRows } from "./stores/write-scope";
 import type { CreateTerminalParams } from "./terminal-runner";
 import type { PatchbayAgentId, PatchbayAskId } from "../shared/ids";
+import { PERMISSION_ANSWER } from "../shared/permissions";
+import { TOOL_KINDS } from "../shared/tool-kinds";
 
 /** How one of patchbay's own gates settled. `cancelled` is the turn
  * stopping under an open card — the user never decided, which is not the
@@ -88,6 +95,16 @@ function alwaysRules(judgement: CommandJudgementView): CommandRule[] | null {
 }
 
 const VERDICT_WORD: Readonly<Record<RuleVerdict, string>> = { allow: "allowed", ask: "asks", deny: "rejected" };
+
+/** The agent's own option a standing answer picks: its allow-once for an
+ * allow, its reject-once for a deny — never an "always" one, which the
+ * agent would remember for itself, out of patchbay's sight and reach. Null
+ * where the answer is to ask, or the agent offers no such option. */
+function onceOption(verdict: RuleVerdict, options: readonly PermissionOptionView[]): { rule: "allow" | "deny"; option: PermissionOptionView } | null {
+  if (verdict === "ask") return null;
+  const option = options.find((o) => o.kind === (verdict === "allow" ? "allow_once" : "reject_once"));
+  return option === undefined ? null : { rule: verdict, option };
+}
 
 /** What a card says of the judgement: each command that set the line's
  * verdict, and what decided it — a rule, or, where none did, the policy's
@@ -162,6 +179,8 @@ export class PermissionBroker {
     /** What stands around the rules now: the always-allow switch, and
      * what a command no rule decides gets. */
     private readonly commandPolicy: () => CommandPolicyView = () => DEFAULT_COMMAND_POLICY,
+    /** What the agent's own requests of each kind get now, at each layer. */
+    private readonly permissionPolicy: () => PermissionPolicyLayersView = () => DEFAULT_PERMISSION_POLICY_LAYERS,
   ) {}
 
   /** A run judged by the rules, as the gate judges one for `agent` (null:
@@ -266,36 +285,56 @@ export class PermissionBroker {
    * must see it to decide: the files it names, what it produced, the input
    * it will run with (agent text masked for values patchbay handed out) —
    * and, held while the card is open, the full texts of each change it
-   * carries (`proposals`), which the diff editor opens. An
-   * edit is judged by every file it names — the locations it reports and
-   * the path of each diff it carries, the write's own target. A read is
-   * judged the same way: a place the agent may write without asking it may
-   * read without asking. Any other kind asks — a delete, a move, a command
-   * does more than write where it names. A rule's allow picks the
-   * agent's own allow-once option, and the card shows the call settled by
-   * the rule; an agent that offers none is asked. An
-   * aborted `signal` (the agent withdrew the request) settles the card as
-   * withdrawn. */
+   * carries (`proposals`), which the diff editor opens. An edit or a read
+   * is judged by the write scope over every file it names — the locations
+   * it reports and the path of each diff it carries, the write's own
+   * target: a place the agent may write without asking it may read
+   * without asking. Every other kind gets the answer set for that kind,
+   * whatever it names — nothing in the request says what a delete, a move
+   * or a command will do beyond it. An answer picks the agent's own
+   * once-option, and the card shows the call settled, saying what decided
+   * it; an agent that offers no such option is asked. An aborted `signal`
+   * (the agent withdrew the request) settles the card as withdrawn. */
   async resolveAgentPermissionRequest(
     requester: Requester,
     request: { title: string; call: PermissionCallView; options: readonly PermissionOptionView[]; proposals: readonly Proposal[] },
     signal?: AbortSignal,
   ): Promise<{ optionId: string } | { cancelled: true }> {
     const { title, call, options, proposals } = request;
-    const files = call.toolKind === "edit" || call.toolKind === "read" ? [...new Set([...call.locations.map((l) => l.path), ...Object.keys(call.diffs)])] : [];
+    // Edit and read are the write scope's, named; anything else is
+    // Permissions' — a kind outside ACP's list counts as other, never as
+    // an edit its locations could let through.
+    const kind: PermissionKind | null = call.toolKind === "edit" || call.toolKind === "read" ? null : isPermissionKind(call.toolKind) ? call.toolKind : "other";
+    const files = kind === null ? [...new Set([...call.locations.map((l) => l.path), ...Object.keys(call.diffs)])] : [];
     // The place is held before the judge reads the disk: a turn stopped
     // meanwhile answers this request too, before any card was shown.
     const { id, ending } = this.asks.open(requester, "permission", { tool: title, files });
     this.withdrawOn(id, signal);
-    const verdict = await this.evaluateFileWrites(requester, files);
-    const auto = verdict === "allow" ? options.find((o) => o.kind === "allow_once") : undefined;
-    // The card shows either way — a rule changes who answers, never what is
-    // visible — and a rule's answer settles it at once.
-    this.asks.show(id, { kind: "options", title: this.redact(title), detail: "", facts: [], options, call: this.masked(call), proposals }, auto !== undefined ? "allow" : undefined);
+    const answer = kind === null ? { verdict: await this.evaluateFileWrites(requester, files), why: null } : this.permissionAnswer(kind);
+    const picked = onceOption(answer.verdict, options);
+    const facts: PermissionFact[] =
+      answer.why === null
+        ? []
+        : picked !== null
+          ? [{ label: VERDICT_WORD[picked.rule], value: answer.why }]
+          : [{ label: VERDICT_WORD.ask, value: `${answer.why}, but the agent offers no ${answer.verdict === "allow" ? "allow-once" : "reject-once"} option` }];
+    // The card shows either way — an answer changes who answers, never what
+    // is visible — and a standing answer settles it at once.
+    this.asks.show(id, { kind: "options", title: this.redact(title), detail: "", facts, options, call: this.masked(call), proposals }, picked?.rule);
     const ended = await ending;
-    if (ended.end === "rule" && auto !== undefined) return { optionId: auto.optionId };
+    if (ended.end === "rule" && picked !== null) return { optionId: picked.option.optionId };
     if (ended.end === "user" && ended.choice.kind === "option") return { optionId: ended.choice.option.optionId };
     return { cancelled: true };
+  }
+
+  /** What a request of `kind` gets, and — where it isn't to ask — the
+   * setting that says so, as a card names it. */
+  private permissionAnswer(kind: PermissionKind): { verdict: RuleVerdict; why: string | null } {
+    const { workspace, effective } = this.permissionPolicy();
+    const verdict = effective[kind];
+    if (verdict === "ask") return { verdict, why: null };
+    const where = workspace[kind] === null ? "this machine" : "this workspace";
+    return { verdict, why: `${TOOL_KINDS[kind].label} is set to ${PERMISSION_ANSWER[verdict]} on Permissions, for ${where}` };
   }
 
   /** The agent took its request back: the ask settles as withdrawn. */

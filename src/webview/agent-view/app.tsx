@@ -158,8 +158,9 @@ export function App({
       onSessions={openSessions}
       onNew={newChat}
       commandPolicy={state.commandPolicy.effective}
+      permissionPolicy={state.permissionPolicy.effective}
       onStopAlwaysAllow={() => send({ kind: "stopAlwaysAllowCommands" })}
-      onOpenCommands={() => send({ kind: "openSettings", section: "commands" })}
+      onOpenTrust={(section) => send({ kind: "openSettings", section })}
     >
       <AttentionIndicators elsewhere={elsewhere(state)} agents={state.agents} waitingOn={(s) => waitingOn(state, s)} />
     </Header>

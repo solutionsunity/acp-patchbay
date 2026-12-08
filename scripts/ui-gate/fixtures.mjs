@@ -239,6 +239,7 @@ export function agentViewState({ live }) {
     contextRoots: { s1: [] }, workspaceRoots: ["/ws"], liveSelection: null,
     workspace: "file:///ws", savedRoots: { entries: [], missing: [] }, sessionMcp: {}, mcpServers: [],
     commandPolicy: { machine: { alwaysAllow: false, unruled: "ask" }, workspace: { alwaysAllow: false, unruled: null }, effective: { alwaysAllow: false, unruled: "ask" } },
+    permissionPolicy: permissionPolicy(),
     openEditors: [{ file: "/ws/src/app.ts", dirty: false }, { file: "/ws/src/api.ts", dirty: true }],
     workspaceFiles: { query: "", files: [], dirs: [] },
     preferences,
@@ -274,6 +275,15 @@ const catalogEntries = [
     local: { kind: "stdio", command: "npx", args: ["-y", "@suco/odoo-surface-mcp@latest"], envKeys: ["ODOO_URL", "ODOO_DB", "ODOO_USER", "ODOO_PASSWORD"], note: "needs a running Odoo" },
   }),
 ];
+
+/** The answers for an agent's own requests, every kind asking — `over` per
+ * layer where a check sets some. */
+export function permissionPolicy(machine = {}, workspace = {}) {
+  const kinds = ["execute", "delete", "move", "fetch", "search", "think", "switch_mode", "other"];
+  const m = Object.fromEntries(kinds.map((k) => [k, machine[k] ?? "ask"]));
+  const w = Object.fromEntries(kinds.map((k) => [k, workspace[k] ?? null]));
+  return { machine: m, workspace: w, effective: Object.fromEntries(kinds.map((k) => [k, w[k] ?? m[k]])) };
+}
 
 export function settingsState() {
   return {
@@ -346,5 +356,6 @@ export function settingsState() {
     wireLog: { active: false, until: null }, dataInventory: null, configImport: null, commandTest: null,
     preferences, workspace: "file:///ws", savedRoots: { entries: [], missing: [] },
     commandPolicy: { machine: { alwaysAllow: false, unruled: "ask" }, workspace: { alwaysAllow: false, unruled: null }, effective: { alwaysAllow: false, unruled: "ask" } },
+    permissionPolicy: permissionPolicy(),
   };
 }

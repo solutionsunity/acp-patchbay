@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// Commands (Trust): the rules that answer for terminal commands an agent
-// runs through patchbay — two layers, this workspace's over the machine
+// Terminal commands (Trust): the rules that answer for terminal commands an
+// agent runs through patchbay (terminal/create) — two layers, this workspace's over the machine
 // floor — and a tester that shows how they judge a line. Reviewing what
 // happened lives on Audit; what's stored (and erasing it) on Data — one
 // verb per page, one subject per rules page.
@@ -365,16 +365,16 @@ export function CommandsSection(props: {
 
   return (
     <section className="section">
-      <h1>Commands</h1>
+      <h1>Terminal commands</h1>
       <div className="sub">
-        Terminal commands an agent runs through patchbay ask first, unless a rule answers or you
-        chose otherwise with a layer&apos;s two switches. Each
+        Commands an agent runs through Patchbay&apos;s own terminal (<code>terminal/create</code>) ask
+        first, unless a rule answers or you chose otherwise with a layer&apos;s two switches. Each
         command in a line is judged — in a chain, a loop, a <code>bash -c</code> script — and the
         line takes the most severe verdict; what the text can&apos;t show is something no rule decides. This workspace&apos;s
         rules answer first, then the machine&apos;s; within a layer deny beats ask beats allow. A
         rule applies to every agent unless it names the agents it is for: for any other agent it
-        isn&apos;t there. An agent running commands itself asks through its own requests, which
-        carry no command a rule could match.
+        isn&apos;t there. A command an agent runs itself, and asks about with its own request,
+        carries no command a rule could match: Permissions answers it, as an Execute request.
       </div>
 
       <div className="card">

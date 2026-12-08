@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// What the Commands page derives from a layer's rules: the order they show
+// What the Terminal commands page derives from a layer's rules: the order they show
 // in, how many of each there are, and the ones a filter shows.
 import { appliesTo, everyAgent, scopeOf } from "../../shared/agent-scope";
 import type { PatchbayAgentId } from "../../shared/ids";

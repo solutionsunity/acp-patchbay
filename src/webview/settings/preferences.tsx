@@ -9,6 +9,7 @@
 import type { ReactNode } from "react";
 import type { GaugeDisplay, PreferencesView, SettingsState, ToolCallDisplay } from "../../shared/protocol";
 import { DISPLAY_LADDER, TOOL_DISPLAY_ROUTES } from "../../shared/tool-display";
+import { TOOL_KINDS } from "../../shared/tool-kinds";
 import { registryReadsSaid } from "../../shared/registry-reads";
 import { playChime } from "../shared/chime-sound";
 import { Icon } from "../shared/icon";
@@ -181,7 +182,7 @@ export function PreferencesSection(props: {
         click opens or closes any card either way."
       >
         {TOOL_DISPLAY_ROUTES.map((route) => (
-          <Field key={route.kind} label={route.label} hint={route.hint}>
+          <Field key={route.kind} label={TOOL_KINDS[route.kind].label} hint={TOOL_KINDS[route.kind].hint}>
             <Select
               value={prefs[route.preference]}
               onValueChange={(v) => props.onSet({ [route.preference]: v as ToolCallDisplay })}

@@ -19,6 +19,8 @@ describe("storage keys", () => {
       machineCommandRules: "acpPatchbay.commandRulesMachine",
       machineCommandPolicy: "acpPatchbay.commandPolicyMachine",
       commandPolicy: "acpPatchbay.commandPolicy",
+      machinePermissionPolicy: "acpPatchbay.permissionPolicyMachine",
+      permissionPolicy: "acpPatchbay.permissionPolicy",
       machineCommandRulesBefore092: "acpPatchbay.machineCommandRules",
       machineWriteScope: "acpPatchbay.writeScopeMachine",
       machineWriteScopeBefore092: "acpPatchbay.machineWriteScope",

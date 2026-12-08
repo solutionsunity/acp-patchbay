@@ -14,7 +14,8 @@ import { LastConnectedStore } from "../src/orchestrator/stores/last-connected";
 import { DefaultAgentFoldStore } from "../src/orchestrator/stores/default-agent-fold";
 import { PreferencesStore } from "../src/orchestrator/stores/preferences";
 import { MachineCommandPolicyStore, WorkspaceCommandPolicyStore } from "../src/orchestrator/stores/command-policy";
-import { DEFAULT_COMMAND_POLICY, DEFAULT_COMMAND_POLICY_LAYERS, DEFAULT_PREFERENCES } from "../src/shared/protocol";
+import { MachinePermissionPolicyStore, WorkspacePermissionPolicyStore } from "../src/orchestrator/stores/permission-policy";
+import { DEFAULT_COMMAND_POLICY, DEFAULT_COMMAND_POLICY_LAYERS, DEFAULT_PERMISSION_POLICY_LAYERS, DEFAULT_PREFERENCES } from "../src/shared/protocol";
 import { DEFAULT_PERMISSION_RULES, MachineRulesStore, PermissionRulesStore } from "../src/orchestrator/stores/permission-rules";
 import { MachineWriteScopeStore } from "../src/orchestrator/stores/write-scope";
 import { commandOf } from "../src/orchestrator/process-tree";
@@ -41,6 +42,8 @@ describe("eraseAllData", () => {
     const machineWriteScope = new MachineWriteScopeStore(globalKv);
     const machineCommandPolicy = new MachineCommandPolicyStore(globalKv);
     const commandPolicy = new WorkspaceCommandPolicyStore(workspaceKv);
+    const machinePermissionPolicy = new MachinePermissionPolicyStore(globalKv);
+    const permissionPolicy = new WorkspacePermissionPolicyStore(workspaceKv);
     const decisionAudit = new DecisionAuditStore(dir);
     const lastConnected = new LastConnectedStore(workspaceKv);
     const defaultAgentFold = new DefaultAgentFoldStore(globalKv);
@@ -60,6 +63,8 @@ describe("eraseAllData", () => {
     await machineWriteScope.set([{ location: { kind: "path", path: "/home/me/.hermes" }, on: true }]);
     await machineCommandPolicy.set({ alwaysAllow: true, unruled: "allow" });
     await commandPolicy.set({ alwaysAllow: true, unruled: "deny" });
+    await machinePermissionPolicy.set({ ...DEFAULT_PERMISSION_POLICY_LAYERS.machine, execute: "allow" });
+    await permissionPolicy.set({ ...DEFAULT_PERMISSION_POLICY_LAYERS.workspace, delete: "deny" });
     await decisionAudit.append({ kind: "permission", decision: "allow" });
     await lastConnected.write(["claude" as PatchbayAgentId]);
     await lastActiveSession.set({ patchbayAgentId: "a" as PatchbayAgentId, sessionId: "s1" });
@@ -77,7 +82,7 @@ describe("eraseAllData", () => {
     await eraseAllData({
       agents: owner("agents"), mcpServers: owner("mcpServers"), sessions: owner("sessions"),
       spawnRegistry, permissionRules, machineRules, machineWriteScope,
-      machineCommandPolicy, commandPolicy,
+      machineCommandPolicy, commandPolicy, machinePermissionPolicy, permissionPolicy,
       decisionAudit, lastConnected, defaultAgentFold, lastActiveSession,
       seenVersion, preferences, savedRoots,
       tempStashes: { wipe: async () => { stashWiped = true; } },
@@ -94,6 +99,8 @@ describe("eraseAllData", () => {
     // back to asking: nothing runs unasked after an erase
     expect(machineCommandPolicy.get()).toEqual(DEFAULT_COMMAND_POLICY);
     expect(commandPolicy.get()).toEqual(DEFAULT_COMMAND_POLICY_LAYERS.workspace);
+    expect(machinePermissionPolicy.get()).toEqual(DEFAULT_PERMISSION_POLICY_LAYERS.machine);
+    expect(permissionPolicy.get()).toEqual(DEFAULT_PERMISSION_POLICY_LAYERS.workspace);
     expect(await decisionAudit.tail(5)).toEqual([]);
     expect(await lastConnected.consume()).toEqual([]);
     expect(lastActiveSession.get()).toBeUndefined();

@@ -19,6 +19,7 @@ import { McpServersSection } from "./mcp-servers";
 import { MatrixSection } from "./matrix";
 import { CommandsSection } from "./commands";
 import { EditsSection } from "./edits";
+import { PermissionsSection } from "./permissions";
 import { PreferencesSection } from "./preferences";
 import { RootsSection } from "./roots";
 
@@ -41,14 +42,16 @@ const NAV_GROUPS = [
     ],
   },
   // Formerly two groups (Trust / Transparency) — merged, not deleted: all
-  // are facets of the one trust surface (Edits and Commands the contract,
+  // are facets of the one trust surface (Edits, Terminal commands and
+  // Permissions the contract, the one that answers every other request last;
   // Audit the evidence, Data what's held and the way out). The one-verb-per-
   // page discipline lives at page boundaries, where it always actually did.
   {
     label: "Trust",
     items: [
       { id: "edits", icon: "edit", label: "Edits" },
-      { id: "commands", icon: "terminal", label: "Commands" },
+      { id: "commands", icon: "terminal", label: "Terminal commands" },
+      { id: "permissions", icon: "shield", label: "Permissions" },
       { id: "audit", icon: "eye", label: "Audit" },
       { id: "data", icon: "database", label: "Data" },
     ],
@@ -199,6 +202,9 @@ export function App({ state }: { state: SettingsState }) {
             onAlwaysAllow={(layer, on) => send({ kind: "setAlwaysAllowCommands", layer, on })}
             onUnruled={(layer, verdict) => send({ kind: "setUnruledCommands", layer, verdict })}
           />
+        )}
+        {section === "permissions" && (
+          <PermissionsSection state={state} onSet={(layer, toolKind, verdict) => send({ kind: "setPermissionAnswer", layer, toolKind, verdict })} />
         )}
         {section === "audit" && (
           <AuditSection

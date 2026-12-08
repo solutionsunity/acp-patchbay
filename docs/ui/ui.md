@@ -261,10 +261,12 @@ readable without the Output panel.
 Left nav + cards, grouped in two non-collapsing headers that *are* the placement
 contract: **This machine** (Agents · Capability matrix · MCP Servers · Preferences
 · Saved roots · Import/Export — everything kept on this machine; MCP servers and
-saved roots say per item the workspaces they are on in), **Trust** (Edits · Commands · Audit · Data —
-the one trust surface: the contract, the evidence, what's held and the way out; one
-verb per page, and one subject per rules page — edits and commands are different
-mechanisms that grow apart). Groups don't collapse: a nav this short doesn't earn the
+saved roots say per item the workspaces they are on in), **Trust** (Edits · Terminal
+commands · Permissions · Audit · Data — the one trust surface: the contract, the
+evidence, what's held and the way out; one verb per page, and one subject per rules
+page — edits, terminal commands and an agent's other requests are different
+mechanisms that grow apart; the two specific ones first, Permissions — which answers
+every request they don't — after them, #192). Groups don't collapse: a nav this short doesn't earn the
 interaction.
 Nav footer restates the credential rule: SecretStorage only.
 In a narrow editor (below 600px — the width where each form's label also
@@ -580,14 +582,17 @@ else each agent's mode decides. The placement statement in green: **this machine
 list and this workspace's exceptions live in developer-owned storage, never in the
 repo; a cloned repository cannot arrive pre-authorized.**
 
-### Commands
+### Terminal commands
 
-Rules for the terminal commands an agent runs through patchbay; the intro says each
+Rules for the commands an agent runs through patchbay's own terminal
+(`terminal/create`, named in the intro; the page was **Commands** until #192 —
+renamed so it says which request it answers); the intro says each
 command in a line is judged and the line takes the most severe verdict, that within
-a layer deny beats ask beats allow, and that an agent's own permission requests
-carry no command a rule could match, so those always ask (decided 2026-10-17, #95
-#104). Each layer's rules card holds that layer's two choices in one row under its
-title (#165): the **Always allow commands** switch, and **When no rule decides** — a
+a layer deny beats ask beats allow, and that a command an agent runs itself and
+asks about carries no command a rule could match — Permissions answers it, as an
+Execute request (decided 2026-10-17, #95 #104; refined 2026-12-07, #192). Each
+layer's rules card holds that layer's two choices in one row under its
+title (#165): the **Always allow terminal commands** switch, and **When no rule decides** — a
 select of ask, allow, deny, and for the workspace "as this machine". What each means
 sits behind an info mark beside it, as a tooltip; no card is added for them. One line
 above the rule cards says how the two layers come out here. With the switch on at
@@ -595,7 +600,9 @@ either layer, both cards' rules and their select are shown dimmed and inert — 
 switches stay live. Turning the switch on, or choosing allow, opens a confirm that
 says what will run unasked; turning off, ask and deny are saved at once.
 While commands run unasked the Agent View's header shows an **unasked** mark: with
-the switch on a click turns it off at every layer, otherwise it opens this page.
+the switch on a click turns it off at every layer, otherwise it opens this page. The
+same mark stands for Permissions (below): its title names every reason, and its click
+takes the first — the one switch, then the page that holds the choice.
 
 First, **Test a command**: a line in, run as *No shell* (the program and its
 arguments, as `terminal/create` runs them — `&&` is an argument) or *bash* or *zsh* (the
@@ -640,6 +647,24 @@ saved as it is chosen. The add row has it too, kept until the rule is added. The
 tester is asked *as* an agent — any other agent, or one by name — and answers
 with that agent's rules. The placement statement in
 green, as on Edits.
+
+### Permissions
+
+What the requests an agent makes itself get, by the kind it marks them (#192) —
+every kind ACP names but edit and read, which Edits answers, in the order the code
+lists them, each named with an info mark saying what the agent usually marks that
+way. Two cards, as on Edits: this machine's answers, then
+this workspace's over them. Each kind's row is one select — Ask, Allow, Reject (each
+with a few words: a card; the agent's allow-once option, unasked; its reject-once,
+unasked), and on the workspace card "as this machine (…)". The intro says an
+answer picks the agent's own once-option — never an "always" one, which the agent
+would remember for itself, out of Patchbay's reach — that an agent offering no such
+option is asked, that the card shows either way, settled, and that only what an
+agent asks comes here. Allowing a kind, or handing it back to a machine that allows
+it, opens a confirm saying what it lets through (Other: it can be anything); Ask and
+Reject are saved at once. A card the answer settled names the kind, the answer and
+the layer that set it; one the answer couldn't settle says the agent offered no such
+option.
 
 ### Audit
 

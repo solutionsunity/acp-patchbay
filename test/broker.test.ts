@@ -1,6 +1,6 @@
 // P6 gate: automated broker tests — rule precedence, audit trail.
 import { gateRefusal } from "../src/orchestrator/client-replies";
-import { DEFAULT_COMMAND_POLICY } from "../src/shared/protocol";
+import { DEFAULT_COMMAND_POLICY, DEFAULT_PERMISSION_POLICY_LAYERS, PERMISSION_KINDS, type PermissionPolicyLayersView } from "../src/shared/protocol";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,8 +85,22 @@ function harness(agents: "none" | "one" | "two" = "none") {
         };
   // what stands around the rules, as a test sets it — asking, until it does
   const policy = { now: DEFAULT_COMMAND_POLICY };
-  const broker = new PermissionBroker(rules, asks, roots, (text) => text.split(HANDED_OUT).join("•••"), reader, machineRules, machineWriteScope, undefined, agentOf, () => policy.now);
-  return { broker, asks, roots, rules, machineRules, machineWriteScope, audit, events, opened, policy, refreshCount: () => auditRefreshes };
+  // what the agent's own requests get, as a test sets it — asking, until it does
+  const permissions: { now: PermissionPolicyLayersView } = { now: DEFAULT_PERMISSION_POLICY_LAYERS };
+  const broker = new PermissionBroker(
+    rules,
+    asks,
+    roots,
+    (text) => text.split(HANDED_OUT).join("•••"),
+    reader,
+    machineRules,
+    machineWriteScope,
+    undefined,
+    agentOf,
+    () => policy.now,
+    () => permissions.now,
+  );
+  return { broker, asks, roots, rules, machineRules, machineWriteScope, audit, events, opened, policy, permissions, refreshCount: () => auditRefreshes };
 }
 
 describe("PermissionBroker.judgeRun", () => {
@@ -448,7 +462,7 @@ describe("PermissionBroker — commands without asking (#165)", () => {
     policy.now = { alwaysAllow: true, unruled: "deny" };
     expect(await broker.gateCommand(s1, run("rm -rf build"))).toBe("accepted");
     expect((await audit.tail(10))[0]).toMatchObject({ kind: "auto-allow", command: "rm -rf build" });
-    expect(factsOf(events)).toContainEqual({ label: "allowed", value: 'rm -rf build — "Always allow commands" is on' });
+    expect(factsOf(events)).toContainEqual({ label: "allowed", value: 'rm -rf build — "Always allow terminal commands" is on' });
   });
 });
 
@@ -1107,5 +1121,118 @@ describe("rules and write answers for named agents (#154)", () => {
     h.asks.answerOption(card.patchbayAskId, "allow_once");
     await pending;
     expect(h.rules.get().commandRules).toEqual([{ ...deny("rm -rf build"), agents: [A] }]); // Hermes's deny untouched
+  });
+});
+
+describe("PermissionBroker — the agent's own requests answered by kind (#192)", () => {
+  const s1 = { patchbaySessionId: "s1" as PatchbaySessionId };
+  const factsOf = (events: AgentViewEvent[]) => events.flatMap((e) => (e.kind === "permissionRequested" ? e.facts ?? [] : []));
+  /** The layers with `machine` and `workspace` answers over asking. */
+  const layers = (machine: Partial<PermissionPolicyLayersView["machine"]>, workspace: Partial<PermissionPolicyLayersView["workspace"]> = {}): PermissionPolicyLayersView => {
+    const m = { ...DEFAULT_PERMISSION_POLICY_LAYERS.machine, ...machine };
+    const w = { ...DEFAULT_PERMISSION_POLICY_LAYERS.workspace, ...workspace };
+    return { machine: m, workspace: w, effective: Object.fromEntries(PERMISSION_KINDS.map((k) => [k, w[k] ?? m[k]])) as PermissionPolicyLayersView["effective"] };
+  };
+  // as an agent offers them: its "always" options first
+  const offered: PermissionOptionView[] = [
+    { optionId: "always", label: "Yes, and don't ask again", kind: "allow_always" },
+    { optionId: "once", label: "Yes", kind: "allow_once" },
+    { optionId: "never", label: "No, and don't ask again", kind: "reject_always" },
+    { optionId: "no", label: "No", kind: "reject_once" },
+  ];
+
+  it("an execute request set to allow takes the agent's allow-once, unasked — its card settled, saying what decided it, on record", async () => {
+    const { broker, events, audit, permissions } = harness();
+    permissions.now = layers({ execute: "allow" });
+    await expect(broker.resolveAgentPermissionRequest(s1, request("Run npm test", "execute", [], offered))).resolves.toEqual({ optionId: "once" });
+    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Allowed", auto: true });
+    expect(factsOf(events)).toEqual([{ label: "allowed", value: "Execute is set to Allow on Permissions, for this machine" }]);
+    expect((await audit.tail(5)).at(-1)).toMatchObject({ kind: "auto-allow" });
+  });
+
+  it("reject takes the agent's reject-once — never an option the agent would remember", async () => {
+    const { broker, events, audit, permissions } = harness();
+    permissions.now = layers({}, { delete: "deny" });
+    await expect(broker.resolveAgentPermissionRequest(s1, request("Delete a.ts", "delete", [join(workspaceRoot, "a.ts")], offered))).resolves.toEqual({ optionId: "no" });
+    expect(factsOf(events)).toEqual([{ label: "rejected", value: "Delete is set to Reject on Permissions, for this workspace" }]);
+    expect((await audit.tail(5)).at(-1)).toMatchObject({ kind: "auto-deny" });
+  });
+
+  it("an agent offering only an \"always\" option is asked, the card saying why the answer didn't settle it", async () => {
+    const { broker, asks, events, permissions } = harness();
+    permissions.now = layers({ fetch: "allow" });
+    const onlyAlways = offered.filter((o) => o.kind !== "allow_once");
+    const pending = broker.resolveAgentPermissionRequest(s1, request("Fetch example.com", "fetch", [], onlyAlways));
+    const asked = await cardOf(events, pending);
+    expect(asked.facts).toEqual([{ label: "asks", value: "Fetch is set to Allow on Permissions, for this machine, but the agent offers no allow-once option" }]);
+    asks.answerOption(asked.patchbayAskId, "no");
+    await expect(pending).resolves.toEqual({ optionId: "no" });
+  });
+
+  it("an agent offering no reject-once is asked under reject too — its \"never\" isn't taken for it", async () => {
+    const { broker, asks, events, permissions } = harness();
+    permissions.now = layers({ delete: "deny" });
+    const pending = broker.resolveAgentPermissionRequest(s1, request("Delete", "delete", [], offered.filter((o) => o.kind !== "reject_once")));
+    const asked = await cardOf(events, pending);
+    expect(asked.facts).toEqual([{ label: "asks", value: "Delete is set to Reject on Permissions, for this machine, but the agent offers no reject-once option" }]);
+    asks.answerOption(asked.patchbayAskId, "never");
+    await expect(pending).resolves.toEqual({ optionId: "never" });
+  });
+
+  it("a kind outside ACP's list is other — never an edit its locations could let through", async () => {
+    const strange = { ...request("Browse", "edit", [join(workspaceRoot, "a.ts")], offered), call: { ...request("Browse", "edit", [join(workspaceRoot, "a.ts")], offered).call, toolKind: "browse" as ToolCallKind } };
+    const asking = harness();
+    const pending = asking.broker.resolveAgentPermissionRequest(s1, strange);
+    asking.asks.answerOption((await cardOf(asking.events, pending)).patchbayAskId, "no");
+    await expect(pending).resolves.toEqual({ optionId: "no" });
+
+    const allowing = harness();
+    allowing.permissions.now = layers({ other: "allow" });
+    await expect(allowing.broker.resolveAgentPermissionRequest(s1, strange)).resolves.toEqual({ optionId: "once" });
+  });
+
+  it("each kind answers for itself — one set to allow leaves the others asking", async () => {
+    const { broker, asks, events, permissions } = harness();
+    permissions.now = layers({ execute: "allow" });
+    const pending = broker.resolveAgentPermissionRequest(s1, request("Move a.ts", "move", [], offered));
+    const asked = await cardOf(events, pending);
+    expect(asked.facts).toEqual([]);
+    asks.answerOption(asked.patchbayAskId, "once");
+    await expect(pending).resolves.toEqual({ optionId: "once" });
+  });
+
+  it("a workspace's answer stands over the machine's, for that kind", async () => {
+    const { broker, asks, events, permissions } = harness();
+    permissions.now = layers({ execute: "allow" }, { execute: "ask" });
+    const pending = broker.resolveAgentPermissionRequest(s1, request("Run", "execute", [], offered));
+    asks.answerOption((await cardOf(events, pending)).patchbayAskId, "no");
+    await expect(pending).resolves.toEqual({ optionId: "no" });
+  });
+
+  it("a plan's approval set to allow approves it as the agent's once-option says — never a mode its \"always\" options would raise", async () => {
+    const { broker, permissions } = harness();
+    permissions.now = layers({ switch_mode: "allow" });
+    const plan: PermissionOptionView[] = [
+      { optionId: "auto", label: "Yes, and use auto mode", kind: "allow_always" },
+      { optionId: "default", label: "Yes, manually approve edits", kind: "allow_once" },
+      { optionId: "plan", label: "No, keep planning", kind: "reject_once" },
+    ];
+    await expect(broker.resolveAgentPermissionRequest(s1, request("ExitPlanMode", "switch_mode", [], plan))).resolves.toEqual({ optionId: "default" });
+  });
+
+  it("edits and reads stay the write scope's, whatever Permissions says — routed by kind, never by verdict", async () => {
+    const { broker, asks, events, permissions } = harness();
+    permissions.now = layers(Object.fromEntries(PERMISSION_KINDS.map((k) => [k, "allow"])));
+    const pending = broker.resolveAgentPermissionRequest(s1, request("Edit", "edit", ["/etc/hosts"], offered));
+    asks.answerOption((await cardOf(events, pending)).patchbayAskId, "no");
+    await expect(pending).resolves.toEqual({ optionId: "no" });
+  });
+
+  it("patchbay's own terminal answers to its own rules and switches, never to Permissions", async () => {
+    const { broker, asks, events, permissions } = harness();
+    permissions.now = layers({ execute: "allow" });
+    const pending = broker.gateCommand(s1, run("curl example.com"));
+    asks.answerOption((await cardOf(events, pending)).patchbayAskId, "reject_once");
+    await expect(pending).resolves.toBe("rejected");
   });
 });

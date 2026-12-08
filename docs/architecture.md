@@ -1764,24 +1764,42 @@ supplies each agent in its own standard — and ACP carries no channel for it
 
 ## Permission broker
 
-- **One rule set, one approval path** — ACP `session/request_permission`, local MCP
-  tool calls, and terminal execution all route through the same broker, its
-  command rules (workspace rules, then machine rules) and file-write scope.
-  A second, differently-scrutinized approval surface is exactly what a malicious
-  prompt would target. An agent's own `session/request_permission` is judged only
-  when it is an edit or a read — by the file-write scope over every file it
-  names: the locations it reports and the path of each diff it carries, the
-  write's own target (decided 2026-11-22, #177: a read is judged as a write
-  would be — reads are never asked about where writes are not, and never
-  freer than writes elsewhere). Any other kind asks: a delete, a move, a
-  command does more than write where it names. Command rules apply where the command actually runs
-  (`terminal/create`). **An agent's own execute request is out of scope in
-  ACP v1** (decided 2026-10-17, #95): v1 gives a permission request no
-  structure for a command — what an agent sends sits in `rawInput`, whose
-  shape each agent defines (a string, an argv array, nothing), and that is
-  the agent's data, never a basis for a decision — so it always asks. The
-  adoption trigger is ACP v2's `command` subject on permission requests: a
-  shell line the same judge reads, so its arrival is wiring only.
+- **One approval path, one judge per request** — ACP `session/request_permission`,
+  local MCP tool calls, and terminal execution all route through the same
+  broker, card and audit. A second, differently-scrutinized approval surface is
+  exactly what a malicious prompt would target. Each request has one judge,
+  chosen by what the request is, never by a verdict (a judge's "ask" never
+  falls through to another). An agent's own edit or read is judged by the
+  file-write scope over every file it names: the locations it reports and the
+  path of each diff it carries, the write's own target (decided 2026-11-22,
+  #177: a read is judged as a write would be — reads are never asked about
+  where writes are not, and never freer than writes elsewhere). Patchbay's own
+  `terminal/create` is judged by the command rules (workspace rules, then
+  machine rules) and the two choices around them, below. **Every other
+  request the agent sends is answered by its kind** *(decided 2026-12-07,
+  #192, refining 2026-10-17's #95 "an agent's own execute request always
+  asks")*: its `toolKind` — every kind ACP names but edit and read
+  (`PERMISSION_KINDS`, held to the kind list by the compiler); a request with
+  no kind, or one outside the list, is other — gets the answer set
+  for that kind on Permissions: ask, allow or reject, per machine and per
+  workspace, the workspace's answer where it gives one, in patchbay's own
+  storage, never a repository file and never an export
+  (`stores/permission-policy.ts`). An answer picks the agent's own option by
+  its ACP kind — allow_once, reject_once — never an `_always` one: ACP has the
+  agent remember those itself, out of patchbay's sight and reach, and the
+  agent then stops asking, so the setting would stop being the control. An
+  agent that offers no such option is asked. The answer trusts the agent's
+  labels: which kind a request is, and what each option does, is the agent's
+  to say (Claude's plan approval, for one, offers its strictest mode as the
+  allow_once and every raise as allow_always). It answers only what the agent
+  asks: a call its own mode or allowlist lets through never reaches it.
+  **Command rules never judge an agent's own execute request in ACP v1**
+  (decided 2026-10-17, #95): v1 gives a permission request no structure for a
+  command — what an agent sends sits in `rawInput`, whose shape each agent
+  defines (a string, an argv array, nothing), and that is the agent's data,
+  never a basis for a decision. The adoption trigger is ACP v2's `command`
+  subject on permission requests: a shell line the same judge reads, so its
+  arrival is wiring only.
 - **Command rules judge every command a line runs** (decided 2026-10-17,
   #104, superseding whole-line patterns where the first match in list order
   won). A run is read into the commands it runs (`shell-reading.ts`): plain
@@ -1818,7 +1836,7 @@ supplies each agent in its own standard — and ACP carries no channel for it
   export (`stores/command-policy.ts`): *When no rule decides* — ask, allow
   or deny, the workspace's answer where it gives one, else the machine's —
   which makes the rules a blacklist (allow, with deny rules) or a whitelist
-  (deny, with allow rules); and *Always allow commands*, on where either
+  (deny, with allow rules); and *Always allow terminal commands*, on where either
   layer has it on, which allows every line with no rule consulted — the
   rules and the other choice kept, not applied. Under allow a deny rule
   stops only what is read: a command inside a part that can't be seen runs,
@@ -1827,10 +1845,10 @@ supplies each agent in its own standard — and ACP carries no channel for it
   the Agent View's header while it holds; a decision made this way goes
   through the same card, audit and history as a rule's. A refusal with no
   rule behind it tells the agent that no rule allows the command. Both
-  apply to commands only. A rule matches the command's words; its
+  apply to `terminal/create` only. A rule matches the command's words; its
   assignments and redirects ride the trust as cwd and env do.  The
   shell that reads a line is only ever known from a program: the one the run
-  starts, a shell the user picks in the Commands page's tester, or — when an
+  starts, a shell the user picks in the Terminal commands page's tester, or — when an
   agent's request names one — that. The tester turns a typed line into the
   run the gate would receive (`typedRun`: no shell, or `bash -c`) and judges
   it with the gate's own judge (`PermissionBroker.judgeRun`), the rule being

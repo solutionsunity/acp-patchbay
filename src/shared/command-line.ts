@@ -48,7 +48,7 @@ export function sameCommandLine(
   return a.command === b.command && a.args.length === b.args.length && a.args.every((arg, i) => arg === b.args[i]);
 }
 
-/** What a typed line runs as, the way the Commands page's tester takes it:
+/** What a typed line runs as, the way the Terminal commands page's tester takes it:
  * with no shell, the line is the program and its arguments, read as a
  * command line is (null when it isn't one — a quote left open, nothing
  * typed); under a shell, the line is the script that shell's `-c` is

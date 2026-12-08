@@ -32,6 +32,18 @@ const commandPolicy = (raw: unknown): string => {
   return `always allow ${alwaysAllow === true ? "on" : "off"} · no rule: ${typeof unruled === "string" ? unruled : "as the machine has it"}`;
 };
 
+/** What a permission-policy record says, in a few words: how many kinds
+ * are answered without asking, each way. */
+const permissionPolicy = (raw: unknown): string => {
+  if (raw === undefined) return "never set";
+  const answers = typeof raw === "object" && raw !== null ? Object.values(raw) : [];
+  const said = (["allow", "deny"] as const).flatMap((verdict) => {
+    const n = answers.filter((a) => a === verdict).length;
+    return n > 0 ? [`${count(n, "kind")} ${verdict === "allow" ? "allowed" : "rejected"}`] : [];
+  });
+  return said.length === 0 ? "no kind answered without asking" : said.join(" · ");
+};
+
 /** Each key: its label, where it lives — this machine (globalStorage) or
  * this workspace (workspaceState) — and what its detail counts. */
 const ROWS: Record<StorageKey, { label: string; scope: "machine" | "workspace"; detail: (raw: unknown) => string }> = {
@@ -43,8 +55,10 @@ const ROWS: Record<StorageKey, { label: string; scope: "machine" | "workspace"; 
   [STORAGE_KEYS.preferences]: { label: "Preferences", scope: "machine", detail: counted("preference set") },
   [STORAGE_KEYS.machineCommandRules]: { label: "Command rules — this machine", scope: "machine", detail: counted("rule") },
   [STORAGE_KEYS.machineCommandRulesBefore092]: { label: "Command rules — this machine, as 0.90 kept them", scope: "machine", detail: counted("rule") },
-  [STORAGE_KEYS.machineCommandPolicy]: { label: "Commands without asking — this machine", scope: "machine", detail: commandPolicy },
-  [STORAGE_KEYS.commandPolicy]: { label: "Commands without asking — this workspace", scope: "workspace", detail: commandPolicy },
+  [STORAGE_KEYS.machineCommandPolicy]: { label: "Terminal commands without asking — this machine", scope: "machine", detail: commandPolicy },
+  [STORAGE_KEYS.commandPolicy]: { label: "Terminal commands without asking — this workspace", scope: "workspace", detail: commandPolicy },
+  [STORAGE_KEYS.machinePermissionPolicy]: { label: "Permissions — this machine", scope: "machine", detail: permissionPolicy },
+  [STORAGE_KEYS.permissionPolicy]: { label: "Permissions — this workspace", scope: "workspace", detail: permissionPolicy },
   [STORAGE_KEYS.machineWriteScope]: { label: "File writes — this machine", scope: "machine", detail: counted("place set") },
   [STORAGE_KEYS.machineWriteScopeBefore092]: { label: "File writes — this machine, as 0.90 kept them", scope: "machine", detail: counted("place set") },
   [STORAGE_KEYS.savedRoots]: { label: "Saved roots", scope: "machine", detail: counted("folder") },

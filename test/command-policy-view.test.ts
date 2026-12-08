@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { unaskedChip } from "../src/webview/agent-view/unasked";
 import { LAYER_REACH, policySummary, policyWarning } from "../src/webview/settings/command-policy-view";
-import { DEFAULT_COMMAND_POLICY, DEFAULT_COMMAND_POLICY_LAYERS, type CommandPolicyLayersView } from "../src/shared/protocol";
+import { DEFAULT_COMMAND_POLICY, DEFAULT_COMMAND_POLICY_LAYERS, DEFAULT_PERMISSION_POLICY, type CommandPolicyLayersView, type PermissionPolicyView } from "../src/shared/protocol";
 
 describe("policyWarning — said before commands run unasked, and only then", () => {
   it("turning always-allow on warns, naming where it reaches and that deny rules are set aside", () => {
@@ -75,19 +75,36 @@ describe("policySummary — how the layers come out here", () => {
   });
 
   it("always-allow is the whole answer while it is on", () => {
-    expect(policySummary(layers({ effective: { alwaysAllow: true, unruled: "deny" } }))).toBe('Here: every command runs without asking — "Always allow commands" is on.');
+    expect(policySummary(layers({ effective: { alwaysAllow: true, unruled: "deny" } }))).toBe('Here: every command runs without asking — "Always allow terminal commands" is on.');
   });
 });
 
 describe("unaskedChip — the header's mark", () => {
-  it("is there only while commands run without asking", () => {
-    expect(unaskedChip(DEFAULT_COMMAND_POLICY)).toBeNull();
-    expect(unaskedChip({ alwaysAllow: false, unruled: "deny" })).toBeNull();
+  const permissions = (over: Partial<PermissionPolicyView>): PermissionPolicyView => ({ ...DEFAULT_PERMISSION_POLICY, ...over });
+
+  it("is there only while something is allowed without asking", () => {
+    expect(unaskedChip(DEFAULT_COMMAND_POLICY, DEFAULT_PERMISSION_POLICY)).toBeNull();
+    expect(unaskedChip({ alwaysAllow: false, unruled: "deny" }, DEFAULT_PERMISSION_POLICY)).toBeNull();
+    // a rejection lets nothing through
+    expect(unaskedChip(DEFAULT_COMMAND_POLICY, permissions({ execute: "deny" }))).toBeNull();
   });
 
   it("turns always-allow off in one click; a choice with no one switch opens its page", () => {
-    expect(unaskedChip({ alwaysAllow: true, unruled: "ask" })?.click).toBe("stopAlwaysAllow");
-    expect(unaskedChip({ alwaysAllow: true, unruled: "allow" })?.click).toBe("stopAlwaysAllow");
-    expect(unaskedChip({ alwaysAllow: false, unruled: "allow" })?.click).toBe("openCommands");
+    expect(unaskedChip({ alwaysAllow: true, unruled: "ask" }, DEFAULT_PERMISSION_POLICY)?.click).toBe("stopAlwaysAllow");
+    expect(unaskedChip({ alwaysAllow: true, unruled: "allow" }, DEFAULT_PERMISSION_POLICY)?.click).toBe("stopAlwaysAllow");
+    expect(unaskedChip({ alwaysAllow: false, unruled: "allow" }, DEFAULT_PERMISSION_POLICY)?.click).toBe("openCommands");
+  });
+
+  it("an agent's own requests allowed by kind show it too, naming the kinds, and open Permissions (#192)", () => {
+    const chip = unaskedChip(DEFAULT_COMMAND_POLICY, permissions({ execute: "allow", fetch: "allow" }));
+    expect(chip?.click).toBe("openPermissions");
+    expect(chip?.title).toContain("Permissions allow Execute, Fetch requests without asking");
+  });
+
+  it("says every reason, and its click takes the one switch first", () => {
+    const chip = unaskedChip({ alwaysAllow: true, unruled: "ask" }, permissions({ execute: "allow" }));
+    expect(chip?.click).toBe("stopAlwaysAllow");
+    expect(chip?.title).toContain('"Always allow terminal commands" is on');
+    expect(chip?.title).toContain("Permissions allow Execute requests");
   });
 });

@@ -250,7 +250,7 @@ describe("judging — what stands around the rules (#165)", () => {
     expect(unruledWhy(DEFAULT_COMMAND_POLICY)).toBe("no rule matched");
     expect(unruledWhy(unruled("allow"))).toBe('no rule matched — "When no rule decides" is allow');
     expect(unruledWhy(unruled("deny"))).toBe('no rule matched — "When no rule decides" is deny');
-    expect(unruledWhy(ALWAYS)).toBe('"Always allow commands" is on');
+    expect(unruledWhy(ALWAYS)).toBe('"Always allow terminal commands" is on');
   });
 
   it("each layer holds its own; a workspace's choice wins where it makes one, and either layer's switch is on", () => {

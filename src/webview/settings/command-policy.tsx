@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { RULE_VERDICTS, type CommandPolicyLayersView, type RuleVerdictView } from "../../shared/protocol";
 import { ALWAYS_ALLOW_COMMANDS, WHEN_NO_RULE_DECIDES } from "../../shared/command-rules";
-import { ALWAYS_ALLOW_HELP, policyWarning, UNRULED_HELP, UNRULED_MEANS, type PolicyLayer } from "./command-policy-view";
+import { ALWAYS_ALLOW_HELP, AS_MACHINE, policyWarning, UNRULED_HELP, UNRULED_MEANS, type PolicyLayer } from "./command-policy-view";
 import { Info } from "./info";
 import { Toggle } from "./controls";
 import {
@@ -25,9 +25,6 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type Change = Parameters<typeof policyWarning>[0];
-
-/** A workspace's "as the machine has it", as its select spells it. */
-const AS_MACHINE = "machine";
 
 /** One layer's two choices, in that layer's rules card. While every
  * command is allowed — by either layer's switch — the choice for a command

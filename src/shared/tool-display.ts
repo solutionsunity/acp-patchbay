@@ -17,21 +17,9 @@ export type ToolDisplayPreference = {
 interface ToolDisplayRoute {
   kind: ToolCallKind;
   preference: ToolDisplayPreference;
-  /** What Settings calls this kind's calls — the kind's own name, as the
-   * turn breakdown shows it. */
-  label: string;
-  /** What the kind usually covers — the agent decides which kind a call is. */
-  hint: string;
 }
 
-export const TOOL_DISPLAY_ROUTES: readonly ToolDisplayRoute[] = [
-  {
-    kind: "execute",
-    preference: "executeCalls",
-    label: "Execute",
-    hint: "Calls the agent marks as execute — usually shell commands, but some agents also mark running code or browser actions this way.",
-  },
-];
+export const TOOL_DISPLAY_ROUTES: readonly ToolDisplayRoute[] = [{ kind: "execute", preference: "executeCalls" }];
 
 export function toolCallDisplay(kind: ToolCallKind, prefs: Pick<PreferencesView, ToolDisplayPreference>): ToolCallDisplay {
   const route = TOOL_DISPLAY_ROUTES.find((r) => r.kind === kind);

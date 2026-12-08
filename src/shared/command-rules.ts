@@ -2,11 +2,11 @@
 // Copyright 2026 Solutions Unity
 
 // How a command rule reads wherever one is named — a card saying which
-// rule decided, the Commands page's tester.
+// rule decided, the Terminal commands page's tester.
 import type { CommandPolicyView, CommandRuleView, RuleMatchView, RuleVerdictView } from "./protocol";
 
 /** The switch and the choice as every surface names them. */
-export const ALWAYS_ALLOW_COMMANDS = "Always allow commands";
+export const ALWAYS_ALLOW_COMMANDS = "Always allow terminal commands";
 export const WHEN_NO_RULE_DECIDES = "When no rule decides";
 
 /** What a command no rule decided got, under `policy`. */

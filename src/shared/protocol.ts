@@ -75,6 +75,7 @@ export type SettingsSectionId =
   | "importExport"
   | "edits"
   | "commands"
+  | "permissions"
   | "audit"
   | "data";
 
@@ -257,7 +258,7 @@ export type Action =
   /** The agents the named rules of one layer apply to — one rule's chip,
    * or every rule a filter shows, at once. */
   | { kind: "setCommandRulesScope"; rules: readonly Pick<CommandRuleView, "kind" | "pattern">[]; layer: "workspace" | "machine"; agents: AgentScope }
-  /** The Commands page's tester: how the rules would judge `line` for
+  /** The Terminal commands page's tester: how the rules would judge `line` for
    * `agent` (null: an agent no rule names) — with `draft` among them at
    * its layer, the rule being typed, so its catch shows before it is
    * added. `shell`: what the line runs as (`typedRun`). Answered by
@@ -278,6 +279,9 @@ export type Action =
   | { kind: "setUnruledCommands"; layer: "workspace" | "machine"; verdict: RuleVerdictView | null }
   /** Always-allow off wherever it is on — the indicator's one click. */
   | { kind: "stopAlwaysAllowCommands" }
+  /** What an agent's own request of one kind gets, at one layer — null (a
+   * workspace only): as the machine has it. */
+  | { kind: "setPermissionAnswer"; layer: "workspace" | "machine"; toolKind: PermissionKind; verdict: RuleVerdictView | null }
   /** File writes' add: the folder picker opens host-side, and the folder
    * lands switched on at `layer` — one added for this workspace is this
    * workspace's own, never on the machine's list. */
@@ -898,6 +902,50 @@ export function commandsRunUnasked(policy: CommandPolicyView): boolean {
   return policy.alwaysAllow || policy.unruled === "allow";
 }
 
+/** The kinds of an agent's own permission request the Permissions page
+ * answers — every kind but the two the file-write scope judges (edit,
+ * read), in the order the page lists them. */
+export type PermissionKind = Exclude<ToolCallKind, "edit" | "read">;
+export const PERMISSION_KINDS = ["execute", "delete", "move", "fetch", "search", "think", "switch_mode", "other"] as const satisfies readonly PermissionKind[];
+// Every such kind is listed: one missing doesn't build.
+void (true satisfies [Exclude<PermissionKind, (typeof PERMISSION_KINDS)[number]>] extends [never] ? true : never);
+
+export const isPermissionKind = (kind: ToolCallKind): kind is PermissionKind => (PERMISSION_KINDS as readonly string[]).includes(kind);
+
+/** What an agent's own request of each kind gets: ask (a card), allow (its
+ * allow-once option), or deny (its reject-once option). Ask is how every
+ * kind starts. */
+export type PermissionPolicyView = Readonly<Record<PermissionKind, RuleVerdictView>>;
+
+const kindsAll = <V>(value: V): Readonly<Record<PermissionKind, V>> =>
+  Object.fromEntries(PERMISSION_KINDS.map((k) => [k, value])) as Record<PermissionKind, V>;
+
+export const DEFAULT_PERMISSION_POLICY: PermissionPolicyView = kindsAll<RuleVerdictView>("ask");
+
+/** The answers as each layer holds them, and as they come out for this
+ * workspace: the workspace's answer for a kind where it gives one (null:
+ * it follows the machine's). */
+export interface PermissionPolicyLayersView {
+  machine: PermissionPolicyView;
+  workspace: Readonly<Record<PermissionKind, RuleVerdictView | null>>;
+  effective: PermissionPolicyView;
+}
+
+export const DEFAULT_PERMISSION_POLICY_LAYERS: PermissionPolicyLayersView = {
+  machine: DEFAULT_PERMISSION_POLICY,
+  workspace: kindsAll<RuleVerdictView | null>(null),
+  effective: DEFAULT_PERMISSION_POLICY,
+};
+
+export function effectivePermissionPolicy(machine: PermissionPolicyView, workspace: PermissionPolicyLayersView["workspace"]): PermissionPolicyView {
+  return Object.fromEntries(PERMISSION_KINDS.map((k) => [k, workspace[k] ?? machine[k]])) as Record<PermissionKind, RuleVerdictView>;
+}
+
+/** The kinds an agent's requests are allowed without anyone being asked. */
+export function permissionsAllowedUnasked(policy: PermissionPolicyView): PermissionKind[] {
+  return PERMISSION_KINDS.filter((k) => policy[k] === "allow");
+}
+
 /** The live-selection indicator's data (the ghost chip): every selection
  * of the editor the user is in, down the file — never none. Position only,
  * never the text — the text is read host-side at the moment the user
@@ -1320,17 +1368,8 @@ export interface NoticeBlock {
 
 /** ACP's own tool-call taxonomy (ToolKind) — carried verbatim so the card
  * icon can pattern-match by kind instead of a generic spinner-only look. */
-export type ToolCallKind =
-  | "read"
-  | "edit"
-  | "delete"
-  | "move"
-  | "search"
-  | "execute"
-  | "think"
-  | "fetch"
-  | "switch_mode"
-  | "other";
+export const TOOL_CALL_KINDS = ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"] as const;
+export type ToolCallKind = (typeof TOOL_CALL_KINDS)[number];
 
 /** A file a tool call reported, with the 1-based line the agent pointed at
  * (null when it named none). */
@@ -1982,6 +2021,9 @@ export interface AgentViewState {
   /** What stands around the command rules, at each layer and as it comes
    * out here — the same event feeds both channels. */
   commandPolicy: CommandPolicyLayersView;
+  /** What an agent's own requests of each kind get, at each layer and as
+   * it comes out here — the same event feeds both channels. */
+  permissionPolicy: PermissionPolicyLayersView;
   /** Live IDE selection — the ghost chip's presence signal (appears
    * only while the IDE has a selection). Position only; never the text. */
   liveSelection: LiveSelectionView | null;
@@ -2136,6 +2178,7 @@ export const initialAgentViewState: AgentViewState = {
   workspaceRoots: [],
   savedRoots: NO_SAVED_ROOTS,
   commandPolicy: DEFAULT_COMMAND_POLICY_LAYERS,
+  permissionPolicy: DEFAULT_PERMISSION_POLICY_LAYERS,
   workspace: null,
   liveSelection: null,
   openEditors: [],
@@ -2380,7 +2423,8 @@ export type AgentViewEvent =
   /** Both saved lists, complete — one event, both channels: Settings
    * manages them, the roots chip reads them. */
   | { kind: "savedRootsChanged"; savedRoots: SavedRootsView }
-  | { kind: "commandPolicyChanged"; commandPolicy: CommandPolicyLayersView };
+  | { kind: "commandPolicyChanged"; commandPolicy: CommandPolicyLayersView }
+  | { kind: "permissionPolicyChanged"; permissionPolicy: PermissionPolicyLayersView };
 
 function reduceAgents(
   agents: readonly AgentSummary[],
@@ -3060,6 +3104,8 @@ export function reduceAgentView(
       return { ...state, savedRoots: event.savedRoots };
     case "commandPolicyChanged":
       return { ...state, commandPolicy: event.commandPolicy };
+    case "permissionPolicyChanged":
+      return { ...state, permissionPolicy: event.permissionPolicy };
     default:
       return state; // events belonging only to the settings channel (same shared union)
   }
@@ -3155,7 +3201,7 @@ export type RuleVerdictView = (typeof RULE_VERDICTS)[number];
 export type CommandRuleView = AgentScoped &
   ({ kind: "command"; pattern: string; verdict: RuleVerdictView } | { kind: "word"; pattern: string; verdict: "ask" | "deny" });
 
-/** What the Commands page's tester runs a typed line as: the program and
+/** What the Terminal commands page's tester runs a typed line as: the program and
  * its arguments, no shell between — as `terminal/create` runs — or a
  * script handed to a shell whose scripts are read. */
 export type TesterShell = "none" | "bash" | "zsh";
@@ -3334,6 +3380,9 @@ export interface SettingsState {
   /** What stands around the command rules, at each layer and as it comes
    * out here — the same event feeds both channels. */
   commandPolicy: CommandPolicyLayersView;
+  /** What an agent's own requests of each kind get, at each layer and as
+   * it comes out here — the same event feeds both channels. */
+  permissionPolicy: PermissionPolicyLayersView;
   /** The workspace this window has open — null with none: "this
    * workspace" in every scope control. A constant of the window. */
   workspace: WorkspaceId | null;
@@ -3385,6 +3434,7 @@ export const initialSettingsState: SettingsState = {
   preferences: DEFAULT_PREFERENCES,
   savedRoots: NO_SAVED_ROOTS,
   commandPolicy: DEFAULT_COMMAND_POLICY_LAYERS,
+  permissionPolicy: DEFAULT_PERMISSION_POLICY_LAYERS,
   workspace: null,
 };
 
@@ -3502,6 +3552,8 @@ export function reduceSettings(
       return { ...state, savedRoots: event.savedRoots };
     case "commandPolicyChanged":
       return { ...state, commandPolicy: event.commandPolicy };
+    case "permissionPolicyChanged":
+      return { ...state, permissionPolicy: event.permissionPolicy };
     case "sectionChanged":
       return { ...state, section: event.section };
     default:

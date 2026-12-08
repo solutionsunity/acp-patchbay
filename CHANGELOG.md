@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Permissions: answer an agent's own requests without asking.** Patchbay
+  could already answer edits and reads (Edits) and its own terminal
+  (Commands), but every other request an agent sends — a command it runs
+  itself, a delete, a fetch, a plan to approve — always asked, so an
+  unattended run waited on a card. The new **Permissions** page sets each
+  kind to Ask, Allow or Reject, per machine and per workspace. Allow answers
+  with the agent's own allow-once option and Reject with its reject-once —
+  never an "always" option, which the agent would remember for itself. The
+  card still shows, settled, naming the answer; allowing a kind warns first
+  and shows in the header's unasked mark. **Commands** is now **Terminal
+  commands**, to say which request it covers. (#192)
+
 ## 1.0.2 — 2026-11-27
 
 Bug fixes: agents served as a `.zip` install on Linux, the sessions list keeps

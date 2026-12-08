@@ -29,6 +29,8 @@ export interface EraseTargets {
   machineRules: Wipeable;
   machineCommandPolicy: Wipeable;
   commandPolicy: Wipeable;
+  machinePermissionPolicy: Wipeable;
+  permissionPolicy: Wipeable;
   machineWriteScope: Wipeable;
   decisionAudit: Wipeable;
   lastConnected: Wipeable;
@@ -64,6 +66,8 @@ const ERASED_BY: Readonly<
   [STORAGE_KEYS.machineCommandRulesBefore092]: "machineRules",
   [STORAGE_KEYS.machineCommandPolicy]: "machineCommandPolicy",
   [STORAGE_KEYS.commandPolicy]: "commandPolicy",
+  [STORAGE_KEYS.machinePermissionPolicy]: "machinePermissionPolicy",
+  [STORAGE_KEYS.permissionPolicy]: "permissionPolicy",
   [STORAGE_KEYS.machineWriteScope]: "machineWriteScope",
   [STORAGE_KEYS.machineWriteScopeBefore092]: "machineWriteScope",
   [STORAGE_KEYS.savedRoots]: "savedRoots",

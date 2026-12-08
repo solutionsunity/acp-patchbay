@@ -30,6 +30,9 @@ import {
   type CommandPolicyLayersView,
   DEFAULT_COMMAND_POLICY,
   effectiveCommandPolicy,
+  effectivePermissionPolicy,
+  type PermissionKind,
+  type PermissionPolicyLayersView,
   type RuleMatchView,
   type RuleVerdictView,
   type SavedRootsView,
@@ -94,6 +97,7 @@ import { LastConnectedStore } from "./stores/last-connected";
 import { DefaultAgentFoldStore } from "./stores/default-agent-fold";
 import { type CommandRule, MachineRulesStore, PermissionRulesStore } from "./stores/permission-rules";
 import { MachineCommandPolicyStore, WorkspaceCommandPolicyStore } from "./stores/command-policy";
+import { MachinePermissionPolicyStore, WorkspacePermissionPolicyStore } from "./stores/permission-policy";
 import { ShellReader, type ShellGrammarFiles } from "./shell-reading";
 import { MachineWriteScopeStore, withWriteEntry, withWriteScope, writeScopeRows } from "./stores/write-scope";
 import type { AgentScope } from "../shared/agent-scope";
@@ -217,6 +221,8 @@ export class Orchestrator {
   readonly machineWriteScope: MachineWriteScopeStore;
   readonly machineCommandPolicy: MachineCommandPolicyStore;
   readonly commandPolicy: WorkspaceCommandPolicyStore;
+  readonly machinePermissionPolicy: MachinePermissionPolicyStore;
+  readonly permissionPolicy: WorkspacePermissionPolicyStore;
   readonly savedRoots: SavedRootsStore;
   readonly preferences: PreferencesStore;
   /** The newest Patchbay version this machine has run — the host weighs
@@ -305,6 +311,8 @@ export class Orchestrator {
     this.machineWriteScope = new MachineWriteScopeStore(machineKV);
     this.machineCommandPolicy = new MachineCommandPolicyStore(machineKV);
     this.commandPolicy = new WorkspaceCommandPolicyStore(place.workspaceKV);
+    this.machinePermissionPolicy = new MachinePermissionPolicyStore(machineKV);
+    this.permissionPolicy = new WorkspacePermissionPolicyStore(place.workspaceKV);
     this.savedRoots = new SavedRootsStore(
       machineKV,
       place.workspace === null ? null : { id: place.workspace, kv: place.workspaceKV },
@@ -404,6 +412,7 @@ export class Orchestrator {
         workspace: this.workspace,
         savedRoots: this.savedRootsView(),
         commandPolicy: this.commandPolicyView(),
+        permissionPolicy: this.permissionPolicyView(),
         preferences: this.preferences.get(),
       },
       reduceAgentView,
@@ -421,6 +430,7 @@ export class Orchestrator {
         preferences: this.preferences.get(),
         savedRoots: this.savedRootsView(),
         commandPolicy: this.commandPolicyView(),
+        permissionPolicy: this.permissionPolicyView(),
         workspace: this.workspace,
       },
       reduceSettings,
@@ -841,6 +851,7 @@ export class Orchestrator {
         return id === undefined || name === undefined ? null : { id, name, amongOthers: this.agentConfigs.list().length > 1 };
       },
       () => this.commandPolicyView().effective,
+      () => this.permissionPolicyView(),
     );
     this.clientHost = new ClientHost({
       broker: this.broker,
@@ -949,6 +960,8 @@ export class Orchestrator {
       machineWriteScope: this.machineWriteScope,
       machineCommandPolicy: this.machineCommandPolicy,
       commandPolicy: this.commandPolicy,
+      machinePermissionPolicy: this.machinePermissionPolicy,
+      permissionPolicy: this.permissionPolicy,
       decisionAudit: this.decisionAudit,
       lastActiveSession: this.lastActiveSession,
       lastConnected: this.lastConnected,
@@ -1458,6 +1471,25 @@ export class Orchestrator {
     this.publishCommandPolicy();
   }
 
+  /** The answers to an agent's own requests as each layer holds them now,
+   * and as they come out. */
+  permissionPolicyView(): PermissionPolicyLayersView {
+    const machine = this.machinePermissionPolicy.get();
+    const workspace = this.permissionPolicy.get();
+    return { machine, workspace, effective: effectivePermissionPolicy(machine, workspace) };
+  }
+
+  /** One layer's answer for one kind, written through that layer's store,
+   * then shown. Only a workspace may leave it to the machine: a machine
+   * told to is left as it was. */
+  async setPermissionAnswer(layer: "workspace" | "machine", kind: PermissionKind, verdict: RuleVerdictView | null): Promise<void> {
+    if (layer === "workspace") await this.permissionPolicy.set({ ...this.permissionPolicy.get(), [kind]: verdict });
+    else if (verdict !== null) await this.machinePermissionPolicy.set({ ...this.machinePermissionPolicy.get(), [kind]: verdict });
+    const event = { kind: "permissionPolicyChanged", permissionPolicy: this.permissionPolicyView() } as const;
+    this.settings.emit(event);
+    this.agentView.emit(event);
+  }
+
   publishSavedRoots(): void {
     const event = { kind: "savedRootsChanged", savedRoots: this.savedRootsView() } as const;
     this.settings.emit(event);
@@ -1478,7 +1510,7 @@ export class Orchestrator {
     return { rows: writeScopeRows(this.machineWriteScope.get(), this.permissionRules.get().writeScope), tempDir: tmpdir() };
   }
 
-  /** The Commands page's tester: how the gate would judge `line` run as
+  /** The Terminal commands page's tester: how the gate would judge `line` run as
    * `shell` by `agent` (null: an agent no rule names), with `draft`
    * counted as added — told to Settings. */
   async testCommand(line: string, shell: TesterShell, agent: PatchbayAgentId | null, draft: RuleMatchView | null): Promise<void> {

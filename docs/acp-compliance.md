@@ -185,7 +185,7 @@ block and shows as the card icon's tooltip: the card names the call by its
 | The tool call being asked about | ✅ | Read by the one tool-call reader (`readers/permission.ts` → `readers/tool-call.ts`) — the same reading as the session's `tool_call_update` — and shown over what the transcript holds for that `toolCallId`: its files (each diff openable), its content, and its raw input, open while pending. An edit is judged by every location and every diff path it carries; a read, by every location. |
 | The agent withdrawing a request (`$/cancel_request`) | ✅ | The card settles as withdrawn and the request is answered `-32800`; a later click answers nothing. |
 | Option kinds inform UI | ✅ | allow/reject × once/always rendered distinctly. |
-| Auto-resolution per user settings (MAY) | ✅ | Broker rules; a request a rule allows still shows its card, settled by the rule; per the capability rule, an auto-*rejection* is patchbay's own gate working and never marks the agent suspect. |
+| Auto-resolution per user settings (MAY) | ✅ | An edit or a read by the write scope; every other kind by the answer set for it on Permissions (#192), which picks the agent's own `allow_once` or `reject_once` — never an `_always` option, which the agent would remember for itself — and asks where the agent offers none (`broker.ts:resolveAgentPermissionRequest`). A request an answer settles still shows its card, settled, saying what decided it; per the capability rule, an auto-*rejection* is patchbay's own gate working and never marks the agent suspect. |
 | Cancelled turn → pending requests resolve `cancelled` | ✅ | See §7. |
 
 ## 12. File system (client-exposed)

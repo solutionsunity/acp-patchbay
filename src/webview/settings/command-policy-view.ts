@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// What the Commands page says about the two choices that stand around the
+// What the Terminal commands page says about the two choices that stand around the
 // rules — the always-allow switch, and what a command no rule decides gets
 // — and what it asks before a change that lets commands run unasked.
 import { ALWAYS_ALLOW_COMMANDS } from "../../shared/command-rules";
 import { effectiveCommandPolicy, type CommandPolicyLayersView, type RuleVerdictView } from "../../shared/protocol";
 
 export type PolicyLayer = "workspace" | "machine";
+
+/** A workspace's "as this machine", as its selects spell it. */
+export const AS_MACHINE = "machine";
 
 /** Where a layer's choice reaches. */
 export const LAYER_REACH: Readonly<Record<PolicyLayer, string>> = {
@@ -51,7 +54,7 @@ export function policyWarning(
     if (!change.on) return null;
     return {
       title: `Turn on "${ALWAYS_ALLOW_COMMANDS}"?`,
-      body: `Every terminal command an agent runs through Patchbay then runs without asking, with your privileges, in ${LAYER_REACH[layer]}. Your command rules are set aside while it is on, deny rules included. File writes and an agent's other requests still ask as they do now.`,
+      body: `Every terminal command an agent runs through Patchbay then runs without asking, with your privileges, in ${LAYER_REACH[layer]}. Your command rules are set aside while it is on, deny rules included. File writes, and the requests an agent makes itself (Permissions), are answered as they are now.`,
       confirm: "Turn on",
     };
   }
