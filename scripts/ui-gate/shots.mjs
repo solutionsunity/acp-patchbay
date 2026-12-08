@@ -3611,7 +3611,7 @@ if (runs("narrow")) {
     await p.waitForSelector(".prompt-editor");
     // every collapsed thing open, so what it holds is measured too
     // (a disclosure, not a menu: a popup's own pass opens it below)
-    for (const toggle of await p.$$('.chat [aria-expanded="false"]:not([aria-haspopup])')) await toggle.click().catch(() => {});
+    for (const toggle of await p.$$('.chat [aria-expanded="false"]:not([aria-haspopup]):not([role="combobox"])')) await toggle.click({ timeout: 2000 }).catch(() => {});
     await sweep(p, `everything long › agent view at ${width}px`);
     await p.screenshot({ path: `${OUT}/narrow-everything-long-${width}.png`, fullPage: true });
     for (const [trigger, slot, where] of [
@@ -3636,14 +3636,16 @@ if (runs("narrow")) {
     await sweep(p, `everything long › the / menu at ${width}px`);
     await p.close();
   }
-  // Settings at the narrow editor width the passes above use
+  // Settings at the narrow editor width the passes above use. A disclosure
+  // is opened to measure what it holds; a select is not — its open list
+  // would hold the page, and every click after it would wait for nothing.
   p = await page(browser, theme0, { width: 520, height: 900 });
   await renderView(p, "settings", lengthen(settingsState()));
   await p.waitForSelector(".section h1");
   for (const section of await p.$$eval(".nav .it", (items) => items.map((it) => it.textContent.trim()))) {
     await p.click(`.nav .it:has-text("${section}")`);
     await p.waitForFunction((name) => document.querySelector(".section h1")?.textContent === name, section, { timeout: 3000 }).catch(() => {});
-    for (const toggle of await p.$$('.section [aria-expanded="false"]:not([aria-haspopup])')) await toggle.click().catch(() => {});
+    for (const toggle of await p.$$('.section [aria-expanded="false"]:not([aria-haspopup]):not([role="combobox"])')) await toggle.click({ timeout: 2000 }).catch(() => {});
     await sweep(p, `everything long › settings › ${section}`);
     // a toggle may have opened a layer that holds the page (a dialog)
     await p.keyboard.press("Escape");
