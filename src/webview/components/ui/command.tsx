@@ -7,12 +7,35 @@ import { Command as CommandPrimitive } from "cmdk";
 
 import { cn } from "@/lib/utils";
 import { Icon } from "@/shared/icon";
+import { listStep, pageOf } from "@/shared/list-keys";
 
-function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
+/** A searchable list, keyed as every list is (the shared list-key rule):
+ * cmdk's arrows go round with `loop`, and its Home and End go to the ends;
+ * Page Up and Page Down — which cmdk doesn't take — move a page, stopping
+ * at the ends. The highlighted entry is held here, so a page's move can set
+ * it; it starts at `defaultValue`. */
+function Command({ className, onKeyDown, defaultValue, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
+  const [highlighted, setHighlighted] = React.useState(defaultValue ?? "");
   return (
     <CommandPrimitive
       data-slot="command"
+      loop
+      value={highlighted}
+      onValueChange={setHighlighted}
       className={cn("flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground", className)}
+      onKeyDown={(e) => {
+        onKeyDown?.(e);
+        if (e.defaultPrevented || (e.key !== "PageDown" && e.key !== "PageUp")) return;
+        e.preventDefault();
+        const items = [...e.currentTarget.querySelectorAll('[cmdk-item]:not([aria-disabled="true"])')];
+        const at = items.findIndex((item) => item.getAttribute("data-selected") === "true");
+        const to = items[listStep(e.key, at, items.length, pageOf(e.currentTarget.querySelector("[cmdk-list]"), items[0]))];
+        const value = to?.getAttribute("data-value");
+        if (value != null) {
+          setHighlighted(value);
+          to?.scrollIntoView({ block: "nearest" });
+        }
+      }}
       {...props}
     />
   );

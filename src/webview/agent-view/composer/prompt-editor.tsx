@@ -29,8 +29,7 @@ import {
   $isTextNode,
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
-  KEY_ARROW_DOWN_COMMAND,
-  KEY_ARROW_UP_COMMAND,
+  KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
   KEY_TAB_COMMAND,
@@ -43,6 +42,7 @@ import type { AvailableCommand, ContextChip, OpenEditorView, PromptPart, UserBlo
 import { promptPieces } from "../chat/prompt-pieces";
 import { useActions } from "../../shared/actions";
 import { basename } from "../../shared/path";
+import { isListKey, listStep, pageOf } from "../../shared/list-keys";
 import {
   buildMentionEntries,
   filterCommands,
@@ -639,23 +639,23 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
   // the send handler and the plain-text defaults.
   useEffect(() => {
     if (!menuOpen) return;
-    const move = (delta: number) => {
-      setSelected((s) => Math.min(Math.max(0, Math.min(s, optionCount - 1) + delta), optionCount - 1));
-    };
     const handled = (event: KeyboardEvent | null, run: () => void) => {
       event?.preventDefault();
       run();
       return true;
     };
     const unregister = [
-      editor.registerCommand<KeyboardEvent | null>(
-        KEY_ARROW_DOWN_COMMAND,
-        (e) => handled(e, () => move(1)),
-        COMMAND_PRIORITY_HIGH,
-      ),
-      editor.registerCommand<KeyboardEvent | null>(
-        KEY_ARROW_UP_COMMAND,
-        (e) => handled(e, () => move(-1)),
+      // the list's keys, the shared rule — Home and End move the list, not
+      // the caret, while it's open; with a modifier (Shift+Home selects)
+      // a key stays the editor's
+      editor.registerCommand<KeyboardEvent>(
+        KEY_DOWN_COMMAND,
+        (e) => {
+          const key = e.key;
+          if (!isListKey(key) || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
+          const list = refs.floating.current;
+          return handled(e, () => setSelected((s) => listStep(key, s, optionCount, pageOf(list, list?.querySelector(".it")))));
+        },
         COMMAND_PRIORITY_HIGH,
       ),
       editor.registerCommand<KeyboardEvent | null>(

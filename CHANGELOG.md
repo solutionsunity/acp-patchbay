@@ -29,6 +29,11 @@
   agent's model default in Settings, open with a search field: typing
   narrows the list by a model's name, description, id or provider, and says
   so when nothing matches. Nothing changes until you pick a model. (#190)
+- **Lists take the same keys everywhere.** In the composer's `/` and `@`
+  lists, the model list and every select, the arrows wrap from one end to
+  the other, Page Up / Page Down move a page, and Home / End go to the first
+  and last entry (in the composer, rather than moving the cursor, while a
+  list is open). Menus wrap too. (#198)
 
 ## 1.0.2 — 2026-11-27
 

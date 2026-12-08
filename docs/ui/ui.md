@@ -156,8 +156,13 @@ Context row (above):
 | Selection ghost chip | ⌖ dashed, lit | **the live-selection indicator**: appears only while the IDE has a selection; click puts it in the prompt as a token. With several selections it names the first and how many more ("a.ts:7-12 +1"), and a click adds each as its own token. Editor-side twin: right-click → add to context. These two are the whole selection story. Files have their own right-click entry — *Add to Patchbay Context* in the Explorer (every selected row, folders too), on an editor tab, and inside an editor as *Add File to Patchbay Context* beside the selection entry — which links each into the draft as the attach pickers do |
 | Adder | ＋ dashed | one popover: Selection · Current file · Problems · Attach files… · Attach folder… — each lands in the prompt as a token at the cursor. A pick is linked where it is, never read (an image too) |
 
-Input: placeholder teaches the two typed triggers; both menus navigate by
-arrow/Enter/Tab/Escape with focus never leaving the input. **`/`** →
+Input: placeholder teaches the two typed triggers; both menus are walked by
+the keyboard with focus never leaving the input — Enter or Tab picks, Escape
+closes, and the list keys every list takes: the arrows go round, past either
+end to the other; Page Up / Page Down move as many rows as show and stop at
+the ends; Home / End go to the first and the last row, not the caret's line
+ends, while a menu is open. Searched lists and selects take the same keys;
+a menu's arrows go round too, its Page keys going to the ends. **`/`** →
 advertised-commands menu (typed-only — a `/` *button* is a vendor-menu pattern
 that doesn't apply here); each row is one line — the command's name and input hint
 whole, its description cut short — and the selected row shows the description in

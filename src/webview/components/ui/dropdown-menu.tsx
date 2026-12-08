@@ -15,6 +15,9 @@ function DropdownMenuContent({ className, sideOffset = 4, ...props }: React.Comp
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
+        // the shared list-key rule: arrows go round; Radix's menus already
+        // take Home, End, Page Up and Page Down to the ends
+        loop
         sideOffset={sideOffset}
         className={cn(
           "z-50 min-w-[min(9rem,var(--radix-dropdown-menu-content-available-width))] max-w-[var(--radix-dropdown-menu-content-available-width)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-x-hidden overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md",

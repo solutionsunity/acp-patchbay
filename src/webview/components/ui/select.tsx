@@ -7,6 +7,7 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 
 import { cn } from "@/lib/utils";
 import { Icon } from "@/shared/icon";
+import { isListKey, listStep, pageOf } from "@/shared/list-keys";
 
 const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;
@@ -40,11 +41,26 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
   );
 }
 
-function SelectContent({ className, children, position = "popper", ...props }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+/** A select's open list, keyed as every list is (the shared list-key
+ * rule) — Radix's own keys stop at the ends and know no Page Up or Page
+ * Down, so these keys move the focus here, ahead of Radix. */
+function SelectContent({ className, children, position = "popper", onKeyDown, ...props }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         data-slot="select-content"
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          const key = e.key;
+          if (e.defaultPrevented || !isListKey(key) || e.altKey || e.ctrlKey || e.metaKey) return;
+          const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]:not([data-disabled])')];
+          const at = items.findIndex((item) => item === document.activeElement);
+          const to = items[listStep(key, at, items.length, pageOf(e.currentTarget.querySelector("[data-radix-select-viewport]"), items[0]))];
+          if (to === undefined) return;
+          e.preventDefault();
+          to.focus();
+          to.scrollIntoView({ block: "nearest" });
+        }}
         className={cn(
           "relative z-50 max-h-[min(24rem,var(--radix-select-content-available-height))] min-w-[min(8rem,var(--radix-select-content-available-width))] max-w-[var(--radix-select-content-available-width)] overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md",
           position === "popper" && "data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1",

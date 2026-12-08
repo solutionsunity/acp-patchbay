@@ -2048,6 +2048,65 @@ if (runs("report-failure")) {
 // pasted JSON shows the name agents will get; the matrix leaves an agent
 // that hasn't connected here blank — nothing known is not "not declared".
 // Theme-independent. ──
+// every list takes the same keys (#198): the arrows go round, Page Up and
+// Page Down move a page and stop at the ends, Home and End go to them — the
+// composer's / list, a searched list, a select.
+if (runs("list-keys")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
+  await renderView(p, "agent-view", agentViewState({ live: false }));
+  await p.waitForSelector(".prompt-editor");
+  // the / list: its highlighted row by position
+  await p.click(".prompt-editor");
+  await p.keyboard.type("/");
+  await p.waitForSelector(".pop .it.sel", { timeout: 3000 });
+  const slashAt = () => p.$$eval(".pop .it", (rows) => rows.findIndex((r) => r.classList.contains("sel")));
+  const slashCount = await p.locator(".pop .it").count();
+  const slashMoves = [];
+  for (const key of ["ArrowUp", "ArrowDown", "End", "Home", "PageDown", "PageUp"]) {
+    await p.keyboard.press(key);
+    slashMoves.push(await slashAt());
+  }
+  check(`[list keys] the / list: up from the first goes to the last, down from it back, End, Home, a page down and back (${JSON.stringify(slashMoves)} of ${slashCount})`,
+    slashCount > 2 && JSON.stringify(slashMoves.slice(0, 4)) === JSON.stringify([slashCount - 1, 0, slashCount - 1, 0]) && slashMoves[4] > 0 && slashMoves[5] === 0);
+  check("[list keys] …Home and End moved the list, the caret stayed behind the /", await p.evaluate(() => window.getSelection()?.anchorOffset === 1));
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Backspace");
+  // a searched list (the model list) and a select (effort), forty models long
+  const models = Array.from({ length: 40 }, (_, i) => ({ value: `m${i}`, name: `Model ${i}` }));
+  await p.evaluate((options) =>
+    window.__patch([{
+      kind: "sessionKnobsSet",
+      patchbaySessionId: "s1",
+      knobs: [
+        { id: "model", name: "Model", category: "model", type: "select", currentValue: "m0", options },
+        { id: "effort", name: "Effort", category: "thought_level", type: "select", currentValue: "low", options: [{ value: "low", name: "Low" }, { value: "mid", name: "Mid" }, { value: "high", name: "High" }] },
+      ],
+    }]), models);
+  await p.getByRole("combobox", { name: "Model" }).click();
+  const list = p.locator('[data-slot="popover-content"]');
+  await list.waitFor();
+  const highlighted = () => list.locator('[cmdk-item][data-selected="true"] > span:nth-child(2)').textContent();
+  const searched = [];
+  for (const key of ["ArrowUp", "ArrowDown", "PageDown", "End", "PageDown", "Home"]) {
+    await p.keyboard.press(key);
+    searched.push(await highlighted());
+  }
+  check(`[list keys] the model list: round past the ends, a page, End, Home (${JSON.stringify(searched)})`,
+    searched[0] === "Model 39" && searched[1] === "Model 0" && searched[2] !== "Model 0" && searched[2] !== "Model 1" && searched[3] === "Model 39" && searched[4] === "Model 39" && searched[5] === "Model 0");
+  await p.keyboard.press("Escape");
+  await p.locator(".input-foot [role=\"combobox\"]").nth(1).click();
+  await p.waitForSelector('[data-slot="select-content"] [role="option"]');
+  const focused = () => p.evaluate(() => document.activeElement?.textContent?.trim());
+  await p.waitForFunction(() => document.activeElement?.getAttribute("role") === "option");
+  const selected = [];
+  for (const key of ["ArrowUp", "ArrowDown", "End", "Home"]) {
+    await p.keyboard.press(key);
+    selected.push(await focused());
+  }
+  check(`[list keys] a select: round past the ends, End, Home (${JSON.stringify(selected)})`, JSON.stringify(selected) === JSON.stringify(["High", "Low", "High", "Low"]));
+  await p.close();
+}
+
 // an agent's model default is searched as the composer's model list is
 // (#190): the same list, its agent-default entry first.
 if (runs("model-defaults")) {
