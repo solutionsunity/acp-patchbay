@@ -3790,6 +3790,34 @@ if (runs("narrow")) {
 // its parents; one card per delegation, its messages collapsed inside; a
 // sub-agent's ask names it.
 // Theme-independent: run once. ──
+// a tool call names the sub-agent it works on (#197): a line in its details,
+// the sub-agent's name opening its transcript as its card does; a session
+// this window doesn't hold is said to be unknown, not dropped.
+if (runs("tool-session-ref")) {
+  const av = agentViewState({ live: false });
+  av.subagents = {
+    s1: [{ id: "s1/a", parentId: "s1", title: "Explore src", description: "general-purpose", conversationTitle: null, state: { state: "running" }, lastKnown: { state: "running" }, cancel: false, cwd: null, additionalDirectories: null, config: [] }],
+  };
+  const call = (id, ref) => ({ kind: "toolCall", id, title: `Task ${id}`, status: "in_progress", toolKind: "think", input: null, output: null, locations: [], content: [{ kind: "session", id: ref }], diffs: {}, denied: false });
+  av.transcripts = { ...av.transcripts, s1: [...av.transcripts.s1, call("task-1", "s1/a"), call("task-2", null)], "s1/a": [{ kind: "text", id: "sub-text", text: "Looking." }] };
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
+  await renderView(p, "agent-view", av);
+  await p.waitForSelector(".prompt-editor");
+  const card = (title) => p.locator(".card", { has: p.locator(".tool-hd", { hasText: title }) });
+  for (const title of ["Task task-1", "Task task-2"]) {
+    const toggle = card(title).locator('button[aria-label="Show details"]');
+    if ((await toggle.count()) > 0) await toggle.click();
+  }
+  const named = card("Task task-1").locator(".tool-session");
+  check(`[tool session] a call names the sub-agent it works on ("${(await named.textContent())?.trim()}")`, (await named.textContent())?.trim() === "Sub-agent:Explore src" && (await named.locator("button.session-link").count()) === 1);
+  check(`[tool session] …one this window doesn't hold is said to be unknown ("${(await card("Task task-2").locator(".tool-session").textContent())?.trim()}")`, (await card("Task task-2").locator(".tool-session").textContent())?.trim() === "Sub-agent:another session, not known here");
+  check("[tool session] …and no placeholder is left", (await p.getByText("session · not shown here").count()) === 0);
+  await card("Task task-1").screenshot({ path: `${OUT}/tool-session-ref.png` });
+  await named.locator("button.session-link").click();
+  check("[tool session] …its name opens the sub-agent's transcript", await p.waitForSelector('.subagent-bar .subagent-head:has-text("Explore src")', { timeout: 3000 }).then(() => true, () => false));
+  await p.close();
+}
+
 if (runs("subagents")) {
   const theme0 = Object.keys(THEMES)[0];
   const sub = (id, over) => ({

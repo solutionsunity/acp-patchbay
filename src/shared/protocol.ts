@@ -1247,7 +1247,13 @@ export type UserPart = ContentPart | { kind: "attachment"; name: string; path: s
  * part, or a terminal the call runs in (by the id `terminal/create`
  * returned — its block renders inside the card). Diff entries don't appear
  * here; they are the card's file rows. */
-export type ToolContentPart = ContentPart | { kind: "terminal"; terminalId: string };
+export type ToolContentPart =
+  | ContentPart
+  | { kind: "terminal"; terminalId: string }
+  /** Another session the call works on — a sub-agent it started, handed
+   * work to or waits on — by patchbay's id for it; null for a session this
+   * window doesn't know (the agent named one it never announced). */
+  | { kind: "session"; id: PatchbaySessionId | null };
 
 /** The transcript block a client terminal renders as — one spelling for the
  * host that creates it and the tool card that embeds it. */

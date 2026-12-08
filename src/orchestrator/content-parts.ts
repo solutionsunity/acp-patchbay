@@ -6,6 +6,7 @@
 // call's content — so a mention, an image or an embedded resource looks the
 // same wherever it arrives. Only kinds nothing can show yet (audio, binary
 // resources) fall to a labeled placeholder.
+import type { PatchbaySessionId } from "../shared/ids";
 import type { ContentPart, ToolContentPart } from "../shared/protocol";
 import { imageFileName, stashPreview } from "./attachments";
 import { forModelOnly, type ContentFact, type ToolContentFact } from "./readers/content";
@@ -62,7 +63,12 @@ function partOf(content: ContentFact, images: ImageStash): ContentPart {
 /** A tool call's `content` as its card shows it, in the agent's order. Text
  * is bounded like the raw fields (a tool's output can be a whole file);
  * diffs are left out — they are the card's file rows. */
-export function toolContentOf(content: readonly ToolContentFact[], images: ImageStash): ToolContentPart[] {
+export function toolContentOf(
+  content: readonly ToolContentFact[],
+  images: ImageStash,
+  /** Patchbay's id for the sub-agent the agent names by its own id. */
+  subagentOf: (sessionId: string) => PatchbaySessionId | undefined,
+): ToolContentPart[] {
   return content.flatMap((c): ToolContentPart[] => {
     switch (c.type) {
       case "content": {
@@ -73,9 +79,8 @@ export function toolContentOf(content: readonly ToolContentFact[], images: Image
         return [{ kind: "terminal", terminalId: c.terminalId }];
       case "diff":
         return [];
-      // No surface opens the session it names yet; the card says one is there.
       case "session":
-        return [{ kind: "unrendered", type: "session" }];
+        return [{ kind: "session", id: subagentOf(c.sessionId) ?? null }];
     }
   });
 }

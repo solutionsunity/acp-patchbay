@@ -734,7 +734,8 @@ export function CallDetails({
   rawPreview: boolean;
 }) {
   const send = useActions();
-  const shown = call.content.filter((p) => p.kind !== "terminal");
+  const shown = call.content.flatMap((p) => (p.kind === "terminal" || p.kind === "session" ? [] : [p]));
+  const sessions = call.content.flatMap((p) => (p.kind === "session" ? [p.id] : []));
   const openAt = (path: string, line: number | undefined) =>
     send(line === undefined ? { kind: "openFile", path } : { kind: "openFile", path, line });
   const openDiff = (path: string) => send({ kind: "openToolCallDiff", patchbaySessionId, toolCallId: call.id, path });
@@ -782,6 +783,15 @@ export function CallDetails({
           })}
         </div>
       )}
+      {/* the sessions the call works on — its sub-agents, each opening its
+          transcript as its card does */}
+      {sessions.map((id, i) => (
+        <div key={id ?? `unknown-${i}`} className="tool-session flex min-w-0 items-center gap-1.5 text-[12px]">
+          <Icon name="type-hierarchy-sub" />
+          <span className="shrink-0 text-muted-foreground">Sub-agent:</span>
+          <SessionLink id={id} fallback="another session, not known here" />
+        </div>
+      ))}
       {shown.map((part, i) => (
         <ContentPartView key={i} part={part} />
       ))}

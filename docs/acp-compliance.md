@@ -265,7 +265,7 @@ The per-command input hint rides through to the slash menu.
 | MUST NOT add custom root-level fields to spec types | ✅ | Patchbay adds none. |
 | SHOULD ignore unrecognized notifications | ✅ | The `default: break` — kept deliberately at *runtime* alongside the compile-time-exhaustive switch (§9): exhaustive over the SDK union, tolerant beyond it. |
 | Unknown custom methods → `-32601` | 🟡 | Expected from the SDK connection layer; not independently verified. → Verify list V2. |
-| Content `session` (a reference to another session the call works on) | ⚠️ | Read (`readers/content.ts`) and shown as a labeled placeholder in the card's details — the recorded floor content kinds without a renderer get; nothing opens the session it names yet. |
+| Content `session` (a reference to another session the call works on) | ✅ | Read (`readers/content.ts`); mapped (`content-parts.ts:toolContentOf`) to patchbay's id for the sub-agent the session holds by that id — the same roster `subagent_update` keeps. The card's details name it, a link opening its transcript, as its card does; display-only, as the spec says (no ownership, no control). A session this window doesn't hold — the spec says the client must know it already — is said to be unknown, never dropped. claude-agent-acp (0.115.1) adds one to every call that runs a sub-agent. |
 | `_meta` consumption / emission | ⛔ | Neither consumed nor emitted beyond the adopted extensions in `meta.ts` (declare flags there are the single source). No current integration needs more; W3C trace keys reserved by the spec are therefore trivially respected. Extension point visible, unfilled on purpose. |
 
 ## 19. Unstable SDK surface — adoption stances

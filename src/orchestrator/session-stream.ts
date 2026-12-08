@@ -155,7 +155,17 @@ export class SessionStream {
       emitSilent?(...events: AgentViewEvent[]): void;
     },
     private readonly log: Logger,
+    /** Patchbay's id for a sub-agent of the session `root`, by the agent's
+     * own id for it — undefined for one the session doesn't hold. */
+    private readonly subagentOf: (root: PatchbaySessionId, sessionId: string) => PatchbaySessionId | undefined = () => undefined,
   ) {}
+
+  /** The sub-agents a session's tool calls name, resolved against the
+   * session they hang in — a sub-agent's own transcript, its root's. */
+  private subagentsOf(patchbaySessionId: PatchbaySessionId): (sessionId: string) => PatchbaySessionId | undefined {
+    const root = this.roots.get(patchbaySessionId) ?? patchbaySessionId;
+    return (sessionId) => this.subagentOf(root, sessionId);
+  }
 
   /** A session/load's replay window opens: the transcript resets, its diff
    * texts with it, and every event until closeReplay reduces silently. */
@@ -545,7 +555,7 @@ export class SessionStream {
       ...boundedRaw("output", call.rawOutput),
       ...(call.locations !== undefined ? { locations: call.locations } : {}),
       ...(call.content !== undefined
-        ? { content: toolContentOf(call.content, this.imageStash(patchbaySessionId, "tool")) }
+        ? { content: toolContentOf(call.content, this.imageStash(patchbaySessionId, "tool"), this.subagentsOf(patchbaySessionId)) }
         : {}),
       ...this.stashToolDiffs(patchbaySessionId, call.toolCallId, call.content),
     });
@@ -611,7 +621,7 @@ export class SessionStream {
         locations: call.locations ?? known?.locations ?? [],
         content:
           call.content !== undefined
-            ? toolContentOf(call.content, this.imageStash(patchbaySessionId, "permission"))
+            ? toolContentOf(call.content, this.imageStash(patchbaySessionId, "permission"), this.subagentsOf(patchbaySessionId))
             : (known?.content ?? []),
         diffs: Object.fromEntries(
           Object.entries(stats).map(([path, stat]) => {

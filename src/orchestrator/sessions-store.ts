@@ -472,7 +472,10 @@ export class SessionsStore {
     /** Output-channel seam (logger.ts). */
     private readonly log: Logger = nullLogger,
   ) {
-    this.stream = new SessionStream(hooks, log);
+    this.stream = new SessionStream(hooks, log, (root, sessionId) => {
+      const patchbayAgentId = this.agentFor(root);
+      return patchbayAgentId === undefined ? undefined : this.childAt(patchbayAgentId, sessionId)?.child.id;
+    });
     this.notes = new NoteLog(log);
   }
 

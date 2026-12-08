@@ -14,17 +14,16 @@
   and shows in the header's unasked mark. **Commands** is now **Terminal
   commands**, to say which request it covers. (#192)
 - **ACP SDK 2.13.** Patchbay is on the current ACP SDK, which the next
-  protocol features build on. A tool call can now name another session it
-  works on, such as a sub-agent; its card shows that a reference is there.
-  The unstable protocol surfaces patchbay uses are listed in code with the
-  proposal each comes from, and checked at every release. (#184)
+  protocol features build on. The unstable protocol surfaces patchbay uses
+  are listed in code with the proposal each comes from, and checked at every
+  release. (#184)
 - **Fast mode is marked as speed.** An option the agent tags as speed (fast
   mode in Claude and Codex) shows ⚡ beside its switch in the composer, in
-  place of its name, which its tooltip gives with its state. The composer and Settings now take an option's icon from one
-  table of ACP's categories; an option with no known category shows the
-  same icon in both, where they had differed. An agent's auto-connect
-  switch now shows the connect icon, so the speed icon means speed alone.
-  (#189)
+  place of its name, which its tooltip gives with its state. The composer
+  and Settings now take an option's icon from one table of ACP's categories;
+  an option with no known category shows the same icon in both, where they
+  had differed. An agent's auto-connect switch now shows the connect icon,
+  so the speed icon means speed alone. (#189)
 - **Search the model list.** The model picker in the composer, and an
   agent's model default in Settings, open with a search field: typing
   narrows the list by a model's name, description, id or provider, and says
@@ -38,6 +37,9 @@
   prompts queued behind it. They now stay, paused: the first one waits for
   its Send, and the rest follow it. A new prompt you send goes first, and
   the queued ones after it. (#196)
+- **A tool call names its sub-agent.** A call that runs a sub-agent (Claude
+  marks each one) names it in its details, and the name opens the
+  sub-agent's transcript. (#197)
 
 ## 1.0.2 — 2026-11-27
 

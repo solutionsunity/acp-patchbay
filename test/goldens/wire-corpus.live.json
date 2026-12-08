@@ -279,8 +279,8 @@
       "locations": [],
       "content": [
         {
-          "kind": "unrendered",
-          "type": "session"
+          "kind": "session",
+          "id": "<session>/child-1"
         }
       ],
       "diffs": {},
