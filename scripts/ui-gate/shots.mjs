@@ -56,10 +56,26 @@ function check(label, ok) {
 //
 // `--only` may be given more than once; `--theme` keeps the per-theme parts
 // to the themes named.
+//
+//   node scripts/ui-gate/shots.mjs --shard 2/4       one share of the whole run
+//
+// The run's units are each plain part and each theme of a per-theme part;
+// `--shard k/n` runs every n-th unit from the k-th, so the n shards run in
+// parallel cover the whole run once — the gate runs it so.
 const flag = (name) => process.argv.flatMap((arg, i, all) => (arg === name && all[i + 1] !== undefined ? [all[i + 1]] : []));
 const ONLY = flag("--only");
 const ONLY_THEMES = flag("--theme");
 const LISTING = process.argv.includes("--list");
+const SHARD = (() => {
+  const [given] = flag("--shard");
+  if (given === undefined) return null;
+  const [k, n] = given.split("/").map(Number);
+  if (!(Number.isInteger(k) && Number.isInteger(n) && k >= 1 && k <= n)) {
+    console.error(`ui-gate: --shard takes k/n with 1 ≤ k ≤ n, not "${given}"`);
+    process.exit(2);
+  }
+  return { k, n };
+})();
 const PARTIAL = ONLY.length > 0 || ONLY_THEMES.length > 0;
 const unknownThemes = ONLY_THEMES.filter((theme) => !Object.keys(THEMES).includes(theme));
 if (unknownThemes.length > 0) {
@@ -68,18 +84,25 @@ if (unknownThemes.length > 0) {
 }
 /** Every part met, in order: whether it ran, and when it started. */
 const parts = [];
+/** Units met so far — the shard a unit falls to is its count. */
+let units = 0;
+const mine = () => SHARD === null || units++ % SHARD.n === SHARD.k - 1;
+
+const named = (name) => !LISTING && (ONLY.length === 0 || ONLY.some((wanted) => name.includes(wanted)));
 
 /** Whether the part named runs — met once, where the part begins. */
 function runs(name) {
-  const run = !LISTING && (ONLY.length === 0 || ONLY.some((wanted) => name.includes(wanted)));
+  const run = named(name) && mine();
   parts.push({ name, run, at: Date.now() });
   return run;
 }
 
-/** The themes a per-theme part runs under — none where the part doesn't. */
+/** The themes a per-theme part runs under — none where the part doesn't;
+ * each theme is a unit of its own, for the shards to share. */
 function themesOf(name) {
-  const themes = Object.keys(THEMES).filter((theme) => ONLY_THEMES.length === 0 || ONLY_THEMES.includes(theme));
-  return runs(name) ? themes : [];
+  const themes = named(name) ? Object.keys(THEMES).filter((theme) => (ONLY_THEMES.length === 0 || ONLY_THEMES.includes(theme)) && mine()) : [];
+  parts.push({ name, run: themes.length > 0, at: Date.now() });
+  return themes;
 }
 
 /** Waits until the page's finite animations have run out — an entry rise,
@@ -3896,6 +3919,10 @@ if (PARTIAL) {
   }
   const themes = ONLY_THEMES.length > 0 ? `, under ${ONLY_THEMES.join(", ")} only` : "";
   console.log(`\nui-gate: PARTIAL — ${ran.length} of ${parts.length} parts ran (${ran.join(", ")})${themes}. ${failures === 0 ? "They pass" : `${failures} failed`}; the gate is the whole run.`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+if (SHARD !== null) {
+  console.log(`\nui-gate: shard ${SHARD.k}/${SHARD.n} — ${failures === 0 ? "its checks pass" : `${failures} FAILURE(S)`}; the gate is every shard.`);
   process.exit(failures === 0 ? 0 : 1);
 }
 console.log(failures === 0 ? `\nui-gate: all checks passed → ${OUT}/` : `\nui-gate: ${failures} FAILURE(S)`);

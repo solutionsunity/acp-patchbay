@@ -21,7 +21,10 @@ Thanks for your interest in acp-patchbay. Contributions are welcome.
     npm test          # unit tests only (vitest)
     npm run build     # esbuild bundle
 
-`npm run check` is the source of truth for "green." The electron suite needs a
+`npm run check` is the source of truth for "green." It runs what doesn't
+depend on each other at once — the static checks and the build, then the unit
+tests, the UI gate split across several browsers (`--shard k/n`) and the
+electron suite — and ends with how long each stage took. The electron suite needs a
 VS Code test host and skips loudly where one isn't available — run it where a
 host can be downloaded before you rely on it. Every pull request runs the same
 gate in CI on Linux, and the unit tests on Windows, so a suite you can't run
@@ -37,7 +40,8 @@ before you commit:
     npx vscode-test --run out-test/test/vscode/editor-state.test.js   # one editor suite (after `npm run pretest:vscode`)
 
 A partial run of the UI gate says so in its last line and prints how long
-each part took. It is never the gate: `npm run check` runs every part.
+each part took, and so does one shard of it. Neither is the gate: `npm run
+check` runs every part, and every shard.
 
 ## Pull requests
 
