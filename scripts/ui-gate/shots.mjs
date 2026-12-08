@@ -2025,6 +2025,27 @@ if (runs("report-failure")) {
 // pasted JSON shows the name agents will get; the matrix leaves an agent
 // that hasn't connected here blank — nothing known is not "not declared".
 // Theme-independent. ──
+// an agent's model default is searched as the composer's model list is
+// (#190): the same list, its agent-default entry first.
+if (runs("model-defaults")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 900, height: 1000 });
+  const st = settingsState();
+  const agent = st.agents[0];
+  const models = { knobs: [{ id: "model", name: "Model", category: "model", type: "select", values: [{ value: "opus", name: "Opus" }, { value: "sonnet", name: "Sonnet" }] }] };
+  await renderView(p, "settings", { ...st, agentKnobs: { [agent.id]: models } });
+  await p.locator(".card", { hasText: agent.name }).first().getByRole("button", { name: "Settings", exact: true }).click();
+  const trigger = p.getByRole("combobox", { name: "Model" });
+  await trigger.click();
+  const list = p.locator('[data-slot="popover-content"]');
+  const entries = await list.locator("[cmdk-item] > span:nth-child(2)").allTextContents();
+  check(`[defaults] the model default is a search list, the agent's default first (${JSON.stringify(entries)})`, (await list.locator('[data-slot="command-input"]').count()) === 1 && JSON.stringify(entries) === JSON.stringify(["(agent default)", "Opus", "Sonnet"]));
+  await list.locator('[data-slot="command-input"]').fill("son");
+  await p.keyboard.press("Enter");
+  const saved = await p.evaluate(() => window.__actions.filter((a) => a.kind === "addOrUpdateAgentConfig").at(-1));
+  check(`[defaults] a pick saves the default (${JSON.stringify(saved?.config?.defaults)})`, saved?.config?.defaults?.model === "sonnet");
+  await p.close();
+}
+
 if (runs("settings-forms")) {
   const p = await page(browser, Object.keys(THEMES)[0], { width: 900, height: 1000 });
   const st = settingsState();
@@ -2162,6 +2183,7 @@ if (runs("options-and-plan")) {
               { value: "fast", name: "Sonnet", description: "Fast" },
               { value: "deep", name: "Sonnet", description: "Deep" },
               { value: "opus", name: "Opus", description: "Most capable" },
+              { group: "openai", name: "OpenAI", options: [{ value: "gpt-5", name: "GPT-5" }] },
             ],
           },
         ],
@@ -2178,11 +2200,37 @@ if (runs("options-and-plan")) {
   );
   const trigger = p.locator('.input-foot [role="combobox"]');
   check(`a same-named option shows its description in the pill ("${(await trigger.textContent())?.trim()}")`, (await trigger.textContent())?.includes("Sonnet · Deep") === true);
+  // the model list searches (#190): a search, always shown, that narrows the
+  // list by name, description and group, and picks nothing until a pick
+  const list = p.locator('[data-slot="popover-content"]');
+  const shown = () => list.locator("[cmdk-item] > span:nth-child(2)").allTextContents();
+  const search = list.locator('[data-slot="command-input"]');
+  const sentKnobs = () => p.evaluate(() => window.__actions.filter((a) => a.kind === "setSessionKnob").length);
+  const before = await sentKnobs();
   await trigger.click();
-  const described = await p.locator('[data-slot="select-content"] .select-item-description').allTextContents();
+  check("the model list opens with its search field, the cursor in it", (await search.count()) === 1 && (await search.evaluate((el) => el === document.activeElement)));
+  const described = await list.locator(".select-item-description").allTextContents();
   check(`an option's description shows in the list, unless its label already carries it (${JSON.stringify(described)})`, JSON.stringify(described) === JSON.stringify(["Most capable"]));
-  await p.locator('[data-slot="select-content"]').screenshot({ path: `${OUT}/knob-options-described.png` });
+  check("a group keeps its heading", (await list.locator("[cmdk-group-heading]", { hasText: "OpenAI" }).count()) === 1);
+  await list.screenshot({ path: `${OUT}/knob-options-described.png` });
+  await search.fill("openai");
+  check(`typing narrows the list by a group's name (${JSON.stringify(await shown())})`, JSON.stringify(await shown()) === JSON.stringify(["GPT-5"]));
+  await search.fill("capable");
+  check(`…and by a description (${JSON.stringify(await shown())})`, JSON.stringify(await shown()) === JSON.stringify(["Opus"]));
+  await search.fill("opcap"); // o-p of Opus, c-a-p of its "capable": letters, not a word
+  check(`…by words, never by letters scattered across an entry (${JSON.stringify(await shown())})`, (await shown()).length === 0);
+  await search.fill("zzz");
+  const empty = (await list.locator("[cmdk-empty]").textContent())?.trim();
+  check(`…and says so when nothing matches ("${empty}")`, empty === "No model matches “zzz”");
+  await list.screenshot({ path: `${OUT}/knob-search-empty.png` });
   await p.keyboard.press("Escape");
+  check("closing the list picks nothing", (await list.count()) === 0 && (await trigger.textContent())?.includes("Sonnet · Deep") === true && (await sentKnobs()) === before);
+  await trigger.click();
+  check("each open starts from the whole list", (await search.inputValue()) === "" && (await shown()).length === 4);
+  await search.fill("gpt");
+  await p.keyboard.press("Enter");
+  const picked = await p.evaluate(() => window.__actions.filter((a) => a.kind === "setSessionKnob").at(-1));
+  check("a pick sends the model", picked?.knobId === "model" && picked?.value === "gpt-5" && (await list.count()) === 0);
   await p.click(".readout-strip .chip.plan");
   check("a plan entry shows its priority", (await p.locator(".plan-panel .prio", { hasText: "high" }).count()) === 1);
   // a speed option shows its icon in place of its name, beside its switch,
@@ -2920,7 +2968,7 @@ if (runs("narrow")) {
   await p.keyboard.press("Escape");
   await opened(p, 'button[aria-label^="Other sessions"]', "popover-content", "other sessions");
   await p.keyboard.press("Escape");
-  await opened(p, '.input-foot [role="combobox"]', "select-content", "a knob's options");
+  await opened(p, '.input-foot [role="combobox"]', "popover-content", "the model list");
   await p.keyboard.press("Escape");
   await opened(p, '[data-streamdown="mermaid-block-actions"] button[title="Download diagram"]', "dropdown-menu-content", "a diagram's download menu");
   await p.keyboard.press("Escape");

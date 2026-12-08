@@ -25,6 +25,10 @@
   same icon in both, where they had differed. An agent's auto-connect
   switch now shows the connect icon, so the speed icon means speed alone.
   (#189)
+- **Search the model list.** The model picker in the composer, and an
+  agent's model default in Settings, open with a search field: typing
+  narrows the list by a model's name, description, id or provider, and says
+  so when nothing matches. Nothing changes until you pick a model. (#190)
 
 ## 1.0.2 — 2026-11-27
 

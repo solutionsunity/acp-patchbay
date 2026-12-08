@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { KNOB_CATEGORIES, knobIcon, knobNameIcon } from "../src/webview/shared/knob-categories";
+import { KNOB_CATEGORIES, knobIcon, knobNameIcon, knobSearchNoun } from "../src/webview/shared/knob-categories";
 
 type Schema = { $defs: { SessionConfigOptionCategory: { anyOf: { const?: string }[] } } };
 
@@ -17,6 +17,13 @@ const schema = JSON.parse(
 const defined = schema.$defs.SessionConfigOptionCategory.anyOf.flatMap((v) => v.const ?? []);
 
 describe("option categories", () => {
+  it("a model choice is a list to search, and no other is", () => {
+    expect(knobSearchNoun("model")).toBe("model");
+    expect([...Object.keys(KNOB_CATEGORIES).filter((c) => c !== "model"), undefined, "_vendor"].map(knobSearchNoun)).toEqual(
+      Array(Object.keys(KNOB_CATEGORIES).length + 1).fill(null),
+    );
+  });
+
   it("are every category ACP defines, and no other", () => {
     expect(Object.keys(KNOB_CATEGORIES).sort()).toEqual([...defined].sort());
   });

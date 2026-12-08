@@ -14,7 +14,8 @@ import { agentCardControls, runnableLoginMethods } from "./card-controls";
 import { capabilityOneLiner } from "../../shared/capability-format";
 import { Dot } from "../shared/dot";
 import { Icon } from "../shared/icon";
-import { knobIcon } from "../shared/knob-categories";
+import { knobIcon, knobSearchNoun } from "../shared/knob-categories";
+import { SearchSelect } from "../shared/search-select";
 import { optionText } from "../shared/option-label";
 import { ElicitationCard } from "../shared/question-card";
 import { VersionChip } from "../shared/version-chip";
@@ -331,6 +332,9 @@ const BOOL_OFF = "__off__";
 function DefaultKnob(props: {
   icon: string;
   label: string;
+  /** The noun its search field names, when the option is a list long
+   * enough to search (a model); null keeps a plain select. */
+  searchNoun: string | null;
   offered: readonly { value: string; name: string; description?: string }[] | null;
   value: string | boolean;
   onChange(value: string | boolean): void;
@@ -340,14 +344,28 @@ function DefaultKnob(props: {
   // the BOOL_ON/BOOL_OFF sentinels the same way.
   const selectValue =
     props.value === "" ? DEFAULT_SENTINEL : typeof props.value === "boolean" ? (props.value ? BOOL_ON : BOOL_OFF) : props.value;
+  const pick = (v: string) => props.onChange(v === DEFAULT_SENTINEL ? "" : v === BOOL_ON ? true : v === BOOL_OFF ? false : v);
+  if (props.searchNoun !== null && props.offered !== null) {
+    const offered = props.offered;
+    return (
+      <label className="knob-default">
+        <Icon name={props.icon} /> {props.label}
+        <SearchSelect
+          items={[{ value: DEFAULT_SENTINEL, label: "(agent default)" }, ...offered.map((v) => ({ value: v.value, ...optionText(v, offered) }))]}
+          value={selectValue}
+          onPick={pick}
+          noun={props.searchNoun}
+          label={props.label}
+        />
+      </label>
+    );
+  }
   return (
     <label className="knob-default">
       <Icon name={props.icon} /> {props.label}
       <Select
         value={selectValue}
-        onValueChange={(v) =>
-          props.onChange(v === DEFAULT_SENTINEL ? "" : v === BOOL_ON ? true : v === BOOL_OFF ? false : v)
-        }
+        onValueChange={pick}
       >
         <SelectTrigger><SelectValue /></SelectTrigger>
         <SelectContent>
@@ -733,6 +751,7 @@ export function AgentsSection(props: {
                             <DefaultKnob
                               key={knob.id}
                               icon={knobIcon(knob.category)}
+                              searchNoun={knobSearchNoun(knob.category)}
                               label={knob.name}
                               offered={knob.type === "boolean" ? null : knob.values}
                               value={effectiveConfig.defaults[knob.id] ?? ""}

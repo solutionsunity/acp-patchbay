@@ -12,7 +12,8 @@ import { useEffect, useState } from "react";
 import type { SessionKnobView } from "../../../shared/protocol";
 import { useActions } from "../../shared/actions";
 import { Icon } from "../../shared/icon";
-import { knobIcon, knobNameIcon } from "../../shared/knob-categories";
+import { knobIcon, knobNameIcon, knobSearchNoun } from "../../shared/knob-categories";
+import { SearchSelect, type SearchEntry, type SearchGroup } from "../../shared/search-select";
 import { optionText } from "../../shared/option-label";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -35,6 +36,13 @@ function OptionItem({ value, text }: { value: string; text: { label: string; des
       {text.label}
     </SelectItem>
   );
+}
+
+/** A select knob's options as a searchable list shows them: labelled as
+ * the select's are, in their groups. */
+function searchItems(knob: Extract<SessionKnobView, { type: "select" }>): (SearchEntry | SearchGroup)[] {
+  const entry = (v: { value: string; name: string; description?: string }): SearchEntry => ({ value: v.value, ...optionText(v, allOptions(knob)) });
+  return knob.options.map((e) => ("group" in e ? { name: e.name, entries: e.options.map(entry) } : entry(e)));
 }
 
 /** A select knob's options, out of their groups. */
@@ -91,6 +99,7 @@ export function Knobs(props: {
     <>
       {props.knobs.map((k) => {
         const nameIcon = k.type === "boolean" ? knobNameIcon(k.category) : null;
+        const searchNoun = k.type === "select" ? knobSearchNoun(k.category) : null;
         return (
           // a knob whose icon stands in for its name is named by its tooltip
           <span className="knob" key={k.id} title={nameIcon === null ? k.name : undefined}>
@@ -99,23 +108,34 @@ export function Knobs(props: {
             ) : (
               <>
                 <Icon name={knobIcon(k.category)} />
-                <Select value={k.currentValue} onValueChange={(value) => set(k.id, value)}>
-                  <SelectTrigger className={KNOB_TRIGGER}><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {k.options.map((entry) =>
-                      "group" in entry ? (
-                        <SelectGroup key={entry.group}>
-                          <SelectLabel>{entry.name}</SelectLabel>
-                          {entry.options.map((v) => (
-                            <OptionItem key={v.value} value={v.value} text={optionText(v, allOptions(k))} />
-                          ))}
-                        </SelectGroup>
-                      ) : (
-                        <OptionItem key={entry.value} value={entry.value} text={optionText(entry, allOptions(k))} />
-                      ),
-                    )}
-                  </SelectContent>
-                </Select>
+                {searchNoun !== null ? (
+                  <SearchSelect
+                    items={searchItems(k)}
+                    value={k.currentValue}
+                    onPick={(value) => set(k.id, value)}
+                    noun={searchNoun}
+                    label={k.name}
+                    className={KNOB_TRIGGER}
+                  />
+                ) : (
+                  <Select value={k.currentValue} onValueChange={(value) => set(k.id, value)}>
+                    <SelectTrigger className={KNOB_TRIGGER}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {k.options.map((entry) =>
+                        "group" in entry ? (
+                          <SelectGroup key={entry.group}>
+                            <SelectLabel>{entry.name}</SelectLabel>
+                            {entry.options.map((v) => (
+                              <OptionItem key={v.value} value={v.value} text={optionText(v, allOptions(k))} />
+                            ))}
+                          </SelectGroup>
+                        ) : (
+                          <OptionItem key={entry.value} value={entry.value} text={optionText(entry, allOptions(k))} />
+                        ),
+                      )}
+                    </SelectContent>
+                  </Select>
+                )}
               </>
             )}
             {pending[k.id] && <span className="knob-pending spin" />}

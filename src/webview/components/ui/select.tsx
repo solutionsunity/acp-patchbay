@@ -16,16 +16,18 @@ function SelectValue(props: React.ComponentProps<typeof SelectPrimitive.Value>) 
   return <SelectPrimitive.Value data-slot="select-value" {...props} />;
 }
 
-/** Sized to its value, never past the box it sits in: a value too long for
- * it is cut short with an ellipsis — the open list shows it whole. */
+/** A select trigger's look — also worn by a searchable list's trigger, so
+ * the two read as one control. Sized to its value, never past the box it
+ * sits in: a value too long for it is cut short with an ellipsis — the open
+ * list shows it whole. */
+const SELECT_TRIGGER =
+  "flex h-7 w-fit min-w-0 max-w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-md border border-input bg-transparent px-2 py-1 text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-input-placeholder *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate";
+
 function SelectTrigger({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
-      className={cn(
-        "flex h-7 w-fit min-w-0 max-w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-md border border-input bg-transparent px-2 py-1 text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-input-placeholder *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate",
-        className,
-      )}
+      className={cn(SELECT_TRIGGER, className)}
       {...props}
     >
       {children}
@@ -99,4 +101,4 @@ function SelectItem({
   );
 }
 
-export { Select, SelectGroup, SelectLabel, SelectValue, SelectTrigger, SelectContent, SelectItem };
+export { Select, SelectGroup, SelectLabel, SelectValue, SelectTrigger, SelectContent, SelectItem, SELECT_TRIGGER };
