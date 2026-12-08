@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// model · mode · effort — one pill per agent-offered knob only; an
+// model · mode · effort · speed — one control per agent-offered knob only; an
 // unoffered knob renders nothing. The list
 // arrives already normalized by the orchestrator's knob processor
 // (knobs.ts) — this component never sees the wire's modes/configOptions
@@ -12,8 +12,10 @@ import { useEffect, useState } from "react";
 import type { SessionKnobView } from "../../../shared/protocol";
 import { useActions } from "../../shared/actions";
 import { Icon } from "../../shared/icon";
+import { knobIcon, knobNameIcon } from "../../shared/knob-categories";
 import { optionText } from "../../shared/option-label";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Select,
   SelectContent,
@@ -40,8 +42,31 @@ function allOptions(knob: Extract<SessionKnobView, { type: "select" }>): readonl
   return knob.options.flatMap((e) => ("group" in e ? e.options : [e]));
 }
 
-function glyphFor(category: string | undefined): string {
-  return category === "model" ? "sparkle" : category === "thought_level" ? "dashboard" : "gear";
+/** A yes/no option: a named on/off state — its name and a switch (a
+ * state, not an act), never a bare glyph to decode. Where its category
+ * says what it is (speed), the category's icon stands in for the name, and
+ * the tooltip gives the name with its state. */
+function BooleanKnob(props: { name: string; icon: string | null; on: boolean; onChange: (on: boolean) => void }) {
+  const field = (
+    <label className="flex cursor-pointer items-center gap-1 text-[10.5px]">
+      {props.icon !== null ? <Icon name={props.icon} /> : props.name}
+      <Switch
+        className="h-3 w-5.5 [&_[data-slot=switch-thumb]]:h-2 [&_[data-slot=switch-thumb]]:w-2 [&_[data-slot=switch-thumb]]:data-[state=checked]:translate-x-3"
+        aria-label={props.icon !== null ? props.name : undefined}
+        checked={props.on}
+        onCheckedChange={(v) => props.onChange(v === true)}
+      />
+    </label>
+  );
+  if (props.icon === null) return field;
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>{field}</TooltipTrigger>
+        <TooltipContent>{`${props.name}: ${props.on ? "on" : "off"}`}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
 }
 
 export function Knobs(props: {
@@ -64,45 +89,39 @@ export function Knobs(props: {
 
   return (
     <>
-      {props.knobs.map((k) => (
-        <span className="knob" key={k.id} title={k.name}>
-          {k.type === "boolean" ? (
-            // A boolean knob is a named on/off state: its own title + a
-            // switch (a state, not an act), not a glyph the user must
-            // decode + a bare checkbox.
-            <label className="flex cursor-pointer items-center gap-1 text-[10.5px]">
-              {k.name}
-              <Switch
-                className="h-3 w-5.5 [&_[data-slot=switch-thumb]]:h-2 [&_[data-slot=switch-thumb]]:w-2 [&_[data-slot=switch-thumb]]:data-[state=checked]:translate-x-3"
-                checked={k.currentValue}
-                onCheckedChange={(v) => set(k.id, v === true)}
-              />
-            </label>
-          ) : (
-            <>
-              <Icon name={glyphFor(k.category)} />
-              <Select value={k.currentValue} onValueChange={(value) => set(k.id, value)}>
-                <SelectTrigger className={KNOB_TRIGGER}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {k.options.map((entry) =>
-                    "group" in entry ? (
-                      <SelectGroup key={entry.group}>
-                        <SelectLabel>{entry.name}</SelectLabel>
-                        {entry.options.map((v) => (
-                          <OptionItem key={v.value} value={v.value} text={optionText(v, allOptions(k))} />
-                        ))}
-                      </SelectGroup>
-                    ) : (
-                      <OptionItem key={entry.value} value={entry.value} text={optionText(entry, allOptions(k))} />
-                    ),
-                  )}
-                </SelectContent>
-              </Select>
-            </>
-          )}
-          {pending[k.id] && <span className="knob-pending spin" />}
-        </span>
-      ))}
+      {props.knobs.map((k) => {
+        const nameIcon = k.type === "boolean" ? knobNameIcon(k.category) : null;
+        return (
+          // a knob whose icon stands in for its name is named by its tooltip
+          <span className="knob" key={k.id} title={nameIcon === null ? k.name : undefined}>
+            {k.type === "boolean" ? (
+              <BooleanKnob name={k.name} icon={nameIcon} on={k.currentValue} onChange={(v) => set(k.id, v)} />
+            ) : (
+              <>
+                <Icon name={knobIcon(k.category)} />
+                <Select value={k.currentValue} onValueChange={(value) => set(k.id, value)}>
+                  <SelectTrigger className={KNOB_TRIGGER}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {k.options.map((entry) =>
+                      "group" in entry ? (
+                        <SelectGroup key={entry.group}>
+                          <SelectLabel>{entry.name}</SelectLabel>
+                          {entry.options.map((v) => (
+                            <OptionItem key={v.value} value={v.value} text={optionText(v, allOptions(k))} />
+                          ))}
+                        </SelectGroup>
+                      ) : (
+                        <OptionItem key={entry.value} value={entry.value} text={optionText(entry, allOptions(k))} />
+                      ),
+                    )}
+                  </SelectContent>
+                </Select>
+              </>
+            )}
+            {pending[k.id] && <span className="knob-pending spin" />}
+          </span>
+        );
+      })}
     </>
   );
 }

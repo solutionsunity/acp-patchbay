@@ -2185,6 +2185,29 @@ if (runs("options-and-plan")) {
   await p.keyboard.press("Escape");
   await p.click(".readout-strip .chip.plan");
   check("a plan entry shows its priority", (await p.locator(".plan-panel .prio", { hasText: "high" }).count()) === 1);
+  // a speed option shows its icon in place of its name, beside its switch,
+  // and is named with its state by its tooltip (#189)
+  const speed = (on) => ({
+    kind: "sessionKnobsSet",
+    patchbaySessionId: "s1",
+    knobs: [
+      { id: "model", name: "Model", category: "model", type: "select", currentValue: "opus", options: [{ value: "opus", name: "Opus" }] },
+      { id: "fast", name: "Fast mode", category: "speed", type: "boolean", currentValue: on },
+    ],
+  });
+  await p.evaluate((patch) => window.__patch([patch]), speed(true));
+  const fast = p.getByRole("switch", { name: "Fast mode" });
+  const field = p.locator(".input-foot .knob", { has: fast });
+  check("the model option shows the model icon", (await p.locator(".input-foot .knob .codicon-sparkle").count()) === 1);
+  check("fast mode is the speed icon and its switch, its name not written", (await field.locator(".codicon-zap").count()) === 1 && !(await field.innerText()).includes("Fast mode"));
+  check("…the switch on", (await fast.getAttribute("aria-checked")) === "true");
+  await field.hover();
+  const tip = (await p.locator('[data-slot="tooltip-content"]').first().textContent())?.trim();
+  check(`…named with its state by its tooltip ("${tip}")`, tip?.startsWith("Fast mode: on") === true);
+  await p.locator(".input-foot").screenshot({ path: `${OUT}/knob-speed-on.png` });
+  await p.mouse.move(0, 0);
+  await p.evaluate((patch) => window.__patch([patch]), speed(false));
+  check("…and off, its icon still there", (await fast.getAttribute("aria-checked")) === "false" && (await field.locator(".codicon-zap").count()) === 1);
   await p.close();
 }
 

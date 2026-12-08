@@ -243,6 +243,15 @@ same guarded route (`applySeed`), rejections swallowed because the agent's own
 responses are the display truth. The `session.configOptions` client capability
 (incl. `boolean`) is declared (§2) — the consumption and the claim match.
 
+An option's `category` is UX-only, as the spec requires: it picks the option's icon
+and nothing else, from one table of the categories the spec defines
+(`webview/shared/knob-categories.ts`, held to the SDK's schema by a test); a missing,
+unknown or `_` custom category takes the fallback icon. `speed` (the speed config
+option category RFD, Completed 2026-11-26) shows a speed icon; a boolean speed
+option is that icon beside its switch, in place of its name. The RFD's other examples are
+declined for now: the option keeps the agent's order rather than moving next to the
+model selector, and no keyboard shortcut is bound.
+
 ## 17. Slash commands — ✅
 
 `available_commands_update` consumed dynamically; invocation is plain text in the

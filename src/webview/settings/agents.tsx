@@ -14,6 +14,7 @@ import { agentCardControls, runnableLoginMethods } from "./card-controls";
 import { capabilityOneLiner } from "../../shared/capability-format";
 import { Dot } from "../shared/dot";
 import { Icon } from "../shared/icon";
+import { knobIcon } from "../shared/knob-categories";
 import { optionText } from "../shared/option-label";
 import { ElicitationCard } from "../shared/question-card";
 import { VersionChip } from "../shared/version-chip";
@@ -79,7 +80,7 @@ function AgentConfigForm(props: {
         </div>
       )}
       <Field label="auto-connect" hint="connect this agent when the window opens">
-        <Toggle icon="zap" label="connect on window open" checked={autoConnect} onChange={setAutoConnect} />
+        <Toggle icon="plug" label="connect on window open" checked={autoConnect} onChange={setAutoConnect} />
       </Field>
       <Field label="environment variables" hint="KEY=value, one per line — stored in VS Code SecretStorage">
         <Textarea
@@ -317,15 +318,6 @@ function LoginControl(props: {
     </span>
   );
 }
-
-/** Category is UX-only in ACP ("MUST NOT be required for correctness") — it
- * decorates a knob with an icon when reported, and an unknown or missing
- * category still renders fine. */
-const KNOB_ICON: Record<string, string> = {
-  model: "sparkle",
-  mode: "gear",
-  thought_level: "dashboard",
-};
 
 const DEFAULT_SENTINEL = "__agent_default__";
 const BOOL_ON = "__on__";
@@ -717,7 +709,7 @@ export function AgentsSection(props: {
                     // (whatever the agent actually offered), never a wrap soup
                     <div className="mt-2 flex flex-col items-start gap-2">
                       <Toggle
-                        icon="zap"
+                        icon="plug"
                         label="auto-connect"
                         title="connect this agent when the window opens"
                         checked={effectiveConfig.autoConnect}
@@ -740,7 +732,7 @@ export function AgentsSection(props: {
                           {offeredKnobs.map((knob) => (
                             <DefaultKnob
                               key={knob.id}
-                              icon={(knob.category !== undefined ? KNOB_ICON[knob.category] : undefined) ?? "settings"}
+                              icon={knobIcon(knob.category)}
                               label={knob.name}
                               offered={knob.type === "boolean" ? null : knob.values}
                               value={effectiveConfig.defaults[knob.id] ?? ""}

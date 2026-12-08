@@ -18,6 +18,13 @@
   works on, such as a sub-agent; its card shows that a reference is there.
   The unstable protocol surfaces patchbay uses are listed in code with the
   proposal each comes from, and checked at every release. (#184)
+- **Fast mode is marked as speed.** An option the agent tags as speed (fast
+  mode in Claude and Codex) shows ⚡ beside its switch in the composer, in
+  place of its name, which its tooltip gives with its state. The composer and Settings now take an option's icon from one
+  table of ACP's categories; an option with no known category shows the
+  same icon in both, where they had differed. An agent's auto-connect
+  switch now shows the connect icon, so the speed icon means speed alone.
+  (#189)
 
 ## 1.0.2 — 2026-11-27
 
