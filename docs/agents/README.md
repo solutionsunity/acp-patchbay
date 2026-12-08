@@ -50,6 +50,7 @@ Identity: package, distribution, vendor channel
 - [auggie.md](auggie.md) — Augment's Auggie CLI
 - [claude-agent-acp.md](claude-agent-acp.md) — the Claude Agent SDK bridge
 - [codex-acp.md](codex-acp.md) — the Codex bridge
+- [cursor.md](cursor.md) — the Cursor CLI's `agent acp`
 - [gemini-cli.md](gemini-cli.md) — Google's Gemini CLI
 - [opencode.md](opencode.md) — OpenCode
 

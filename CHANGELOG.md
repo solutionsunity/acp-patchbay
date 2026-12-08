@@ -40,6 +40,12 @@
 - **A tool call names its sub-agent.** A call that runs a sub-agent (Claude
   marks each one) names it in its details, and the name opens the
   sub-agent's transcript. (#197)
+- **Cursor's model settings are their own selects.** Cursor now sends its
+  model list as plain model names, with the current model's settings —
+  context size, effort, fast — as separate selects, instead of one entry per
+  combination of them. A Cursor model remembered from before (last used, or
+  a saved default) is offered again only once chosen anew; Cursor itself
+  keeps your model. (#191)
 
 ## 1.0.2 — 2026-11-27
 

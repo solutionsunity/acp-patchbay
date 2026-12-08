@@ -14,6 +14,9 @@
 //     `declare: true` entries — each is a recorded adoption decision, one
 //     line of diff here),
 //   - what patchbay can *parse* back off the wire (the schemas).
+// A declaration whose answer comes back as standard protocol, with no
+// `_meta` of its own to read, is declare-only: it names where its answer
+// arrives instead of a schema.
 //
 // The table is keyed by protocol site, then key: the same mechanism carries
 // unrelated shapes for unrelated consumers depending on where it appears,
@@ -121,12 +124,25 @@ const META_EXTENSIONS = {
     terminal_output_delta: { schema: terminalOutputDeltaSchema, declare: false },
     terminal_exit: { schema: terminalExitSchema, declare: false },
   },
-} as const satisfies Record<string, Record<string, { schema: z.ZodType; declare: boolean }>>;
+  clientCapabilities: {
+    // Adopted 2026-12-09: Cursor's CLI (`agent acp`, 2026.12.04) sends its
+    // model picker as base models plus one select per setting of the
+    // current model (context, effort, fast) only to a client declaring
+    // this; otherwise one Model list with every setting combination built
+    // into the model ids. Declare-only: the answer is standard session
+    // config options, which the knob normalizer reads like any other — no
+    // `_meta` comes back. An agent that doesn't know the key ignores it (the
+    // spec: no assumptions about `_meta`). Retire it when Cursor sends that
+    // picker unasked, or ACP gives the choice a declaration of its own.
+    parameterizedModelPicker: { answeredBy: "session config options", declare: true },
+  },
+} as const satisfies Record<string, Record<string, { schema: z.ZodType; declare: boolean } | { answeredBy: string; declare: true }>>;
 
 /** What patchbay advertises in `clientCapabilities._meta` — derived from
- * the table, so a declared key without a parser (or a parser for a key we
- * hide from agents) cannot exist. Declaration is per key: understanding an
- * extension is one claim, wherever it may appear. */
+ * the table, so a declared key has either a parser or a named standard
+ * answer (a declare-only entry), and nothing declared goes unrecorded.
+ * Declaration is per key: understanding an extension is one claim, wherever
+ * it may appear. */
 export function clientMetaWire(): Record<string, true> {
   const wire: Record<string, true> = {};
   for (const site of Object.values(META_EXTENSIONS)) {

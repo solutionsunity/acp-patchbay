@@ -114,11 +114,11 @@ describe("planUsageOf (usageUpdate site: _claude/rateLimit)", () => {
 
 describe("client _meta declaration", () => {
   it("clientMetaWire carries every adopted key — consume-only entries stay undeclared", () => {
-    expect(clientMetaWire()).toEqual({ "terminal-auth": true });
+    expect(clientMetaWire()).toEqual({ "terminal-auth": true, parameterizedModelPicker: true });
   });
 
   it("clientCapabilitiesWire rides the declaration — declared and parsed can't drift", () => {
-    expect(clientCapabilitiesWire()._meta).toEqual({ "terminal-auth": true });
+    expect(clientCapabilitiesWire()._meta).toEqual(clientMetaWire());
   });
 });
 
