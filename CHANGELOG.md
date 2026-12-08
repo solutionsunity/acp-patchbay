@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-12-09
+
+Answer every agent request by kind from the new Permissions page, search the
+model list, see Cursor's model settings as their own selects, and keep queued
+prompts through a Stop — on the current ACP SDK.
 
 - **Permissions: answer an agent's own requests without asking.** Patchbay
   could already answer edits and reads (Edits) and its own terminal
