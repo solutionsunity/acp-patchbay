@@ -2353,6 +2353,22 @@ if (runs("held-prompt")) {
   );
   const att = await p.waitForSelector(".queue-row .att", { timeout: 3000 }).then(async (el) => ({ text: (await el.textContent()).trim(), title: await el.getAttribute("title") }), () => null);
   check(`a held prompt shows the chips it carries (${JSON.stringify(att)})`, att?.text === "2" && att.title === "Selection A, Selection B");
+  // words a Stop paused (#196): the front row says why it waits and sends
+  // by its own Send; the row behind it just waits
+  await p.evaluate(() =>
+    window.__patch([
+      { kind: "promptQueueCleared", patchbaySessionId: "s1" },
+      { kind: "promptQueued", patchbaySessionId: "s1", prompt: { id: "q1", text: "held one", stopped: true } },
+      { kind: "promptQueued", patchbaySessionId: "s1", prompt: { id: "q2", text: "held two" } },
+    ]),
+  );
+  const paused = p.locator(".queue-row.stopped");
+  check(`the front of what a Stop paused says why it waits ("${(await paused.locator(".why").textContent())?.trim()}")`, (await paused.count()) === 1 && (await paused.locator(".why").textContent())?.trim() === "stopped —" && (await paused.textContent())?.includes("held one") === true);
+  check("…and only it has a Send", (await p.locator('.queue-row [title="Send"]').count()) === 1);
+  await p.locator(".queue-band").screenshot({ path: `${OUT}/queue-stopped.png` });
+  await paused.locator('[title="Send"]').click();
+  const sentHeld = await p.evaluate(() => window.__actions.at(-1));
+  check("…which sends those words", sentHeld?.kind === "sendHeldPrompt" && sentHeld?.promptId === "q1");
   await p.close();
 }
 

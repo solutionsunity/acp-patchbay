@@ -141,7 +141,10 @@ removes; the tail row takes back into the composer, its words and its
 attachments together. A message an agent crash cut off mid-answer comes back in front,
 marked **cut off** (warning border): it sends only by its own Send again —
 the agent may already have acted on it — and the rows behind it wait on it;
-removing it lets them go. The band takes at most a quarter of the panel: a deeper
+removing it lets them go. A **Stop** pauses the band in the same way: the front row
+reads **stopped —** and sends by its own Send, the rows behind it waiting on it;
+a prompt sent meanwhile goes ahead of them, and they follow it; removing the
+front row passes the wait to the next. The band takes at most a quarter of the panel: a deeper
 queue scrolls inside it, the newest row in view.
 
 Binding rule: **above the input = what the agent will see (context, nouns); below

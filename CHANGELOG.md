@@ -34,6 +34,10 @@
   the other, Page Up / Page Down move a page, and Home / End go to the first
   and last entry (in the composer, rather than moving the cursor, while a
   list is open). Menus wrap too. (#198)
+- **Stop keeps your queued prompts.** Stopping a turn used to discard the
+  prompts queued behind it. They now stay, paused: the first one waits for
+  its Send, and the rest follow it. A new prompt you send goes first, and
+  the queued ones after it. (#196)
 
 ## 1.0.2 — 2026-11-27
 

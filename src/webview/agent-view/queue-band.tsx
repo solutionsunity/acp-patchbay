@@ -9,8 +9,9 @@
 // the tail is the one row whose place a resend keeps. Take-back is refused
 // while the composer holds text — merging two messages into one is the
 // user's call, made with Copy — and the button says so rather than hiding.
-// A cut turn's words (QueuedPrompt.cut) wait on the user in front: they say
-// why, and send only by the row's own Send.
+// Words that wait on the user in front — a cut turn's (QueuedPrompt.cut), or
+// the front of what a Stop paused (QueuedPrompt.stopped) — say why, and send
+// only by the row's own Send; the rows behind them wait with them.
 // The band is bounded: past its cap the rows scroll inside it, so no depth of
 // queue takes the chat or the composer. It follows its tail — the prompt just
 // held is the one the user looks for, and the only one that edits — and
@@ -24,6 +25,15 @@ import { COMPOSER_HAS_TEXT } from "./composer/composer-controls";
 import type { PatchbaySessionId } from "../../shared/ids";
 
 const CUT = "The agent stopped before this turn finished — it may or may not have received these words. Send them again, or remove them.";
+const STOPPED = "You stopped the turn these words were held behind, so they wait for you — the ones after them too. Send them, or remove them; a prompt you send goes first, and these after it.";
+
+/** Why held words wait on the user, as their row says it — null for words
+ * that just wait their turn. */
+function waitOf(prompt: QueuedPrompt): { cls: string; icon: string; why: string; title: string; send: string } | null {
+  if (prompt.cut === true) return { cls: "cut", icon: "warning", why: "cut off —", title: CUT, send: "Send again" };
+  if (prompt.stopped === true) return { cls: "stopped", icon: "debug-pause", why: "stopped —", title: STOPPED, send: "Send" };
+  return null;
+}
 
 export function QueueBand({
   patchbaySessionId,
@@ -70,10 +80,11 @@ function QueueRow({
 }) {
   const send = useActions();
   const { copied, copy } = useCopy();
+  const wait = waitOf(prompt);
   return (
-    <div className={prompt.cut ? "queue-row cut" : "queue-row"} title={prompt.cut ? `${CUT}\n\n${prompt.text}` : prompt.text}>
-      <Icon name={prompt.cut ? "warning" : "history"} />
-      {prompt.cut && <span className="why">cut off —</span>}
+    <div className={wait !== null ? `queue-row ${wait.cls}` : "queue-row"} title={wait !== null ? `${wait.title}\n\n${prompt.text}` : prompt.text}>
+      <Icon name={wait?.icon ?? "history"} />
+      {wait !== null && <span className="why">{wait.why}</span>}
       <span className="txt">{prompt.text}</span>
       {/* what goes with these words — the chips staged when they were held */}
       {prompt.chips !== undefined && prompt.chips.length > 0 && (
@@ -82,11 +93,11 @@ function QueueRow({
           {prompt.chips.length}
         </span>
       )}
-      {prompt.cut && (
+      {wait !== null && (
         <span
           className="act"
           role="button"
-          title="Send again"
+          title={wait.send}
           onClick={() => send({ kind: "sendHeldPrompt", patchbaySessionId, promptId: prompt.id })}
         >
           <Icon name="send" />

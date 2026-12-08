@@ -216,7 +216,8 @@ export type Action =
   | { kind: "cancelSubagent"; patchbaySessionId: PatchbaySessionId; subagentId: PatchbaySessionId }
   /** Remove one still-queued prompt (see QueuedPrompt) before it fires. */
   | { kind: "removeQueuedPrompt"; patchbaySessionId: PatchbaySessionId; promptId: string }
-  /** Send a held prompt that waits on the user (QueuedPrompt.cut). */
+  /** Send a held prompt that waits on the user (QueuedPrompt.cut or
+   * QueuedPrompt.stopped). */
   | { kind: "sendHeldPrompt"; patchbaySessionId: PatchbaySessionId; promptId: string }
   /** Take the tail of the queue back into the composer: the row leaves the
    * queue and its editor state becomes the session draft. Tail only — the
@@ -481,6 +482,11 @@ export interface QueuedPrompt {
    * user to send again or remove, never fired on their own, and the words
    * held behind them wait too. */
   cut?: true;
+  /** Words held when the user stopped the turn: the queue pauses on them —
+   * the front of what was held waits for the user's Send, and the words
+   * behind it wait too. A prompt the user sends meanwhile goes ahead of
+   * them and ends the pause. */
+  stopped?: true;
 }
 
 /** A context chip as persisted in the session-continuity store. Bytes never
@@ -2370,9 +2376,9 @@ export type AgentViewEvent =
   /** One queued prompt left the queue — fired (drain) or removed by hand. */
   | { kind: "promptUnqueued"; patchbaySessionId: PatchbaySessionId; promptId: string }
   | { kind: "sessionDraftChanged"; patchbaySessionId: PatchbaySessionId; draft: string }
-  /** The queue's rows leave at once — a deliberate Stop discarding them,
-   * or the prelude of a drain-failure resync (immediately re-emitted as
-   * promptQueued rows in firing order; nothing discarded). */
+  /** The queue's rows leave at once — the prelude of a resync, every row
+   * re-emitted at once as promptQueued in firing order (a cut turn's words
+   * back in front, a row's wait set or released); nothing discarded. */
   | { kind: "promptQueueCleared"; patchbaySessionId: PatchbaySessionId }
   /** Full replace, always — every knob-bearing wire fact (a create/load/fork
    * response, a config_option_update or current_mode_update notification, a

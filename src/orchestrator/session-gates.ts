@@ -147,6 +147,13 @@ export class SessionGates {
   prompt(patchbaySessionId: PatchbaySessionId, words: Omit<QueuedPrompt, "id">): Promise<void> {
     const running = this.turnLine.held(patchbaySessionId).length > 0;
     const locked = this.sessions.locked(patchbaySessionId);
+    // Sent while a Stop's pause holds the queue: these words go first, and
+    // the held ones after them, as they would have.
+    if (this.sessions.pausedByStop(patchbaySessionId)) {
+      this.sessions.sendAheadOfPaused(patchbaySessionId, words);
+      if (!running && !locked) this.drain(patchbaySessionId);
+      return Promise.resolve();
+    }
     if (running || locked || this.sessions.hasHeld(patchbaySessionId)) {
       this.sessions.hold(patchbaySessionId, words);
       // Held only by order — words whose release died with an earlier
@@ -158,8 +165,9 @@ export class SessionGates {
     return this.turn(patchbaySessionId, words);
   }
 
-  /** The user sends a cut turn's held words: they take their place in
-   * the held ones, and go when the session can take a turn. */
+  /** The user sends held words that wait on them — a cut turn's, or the
+   * front of what a Stop paused: they take their place in the held ones,
+   * and go when the session can take a turn. */
   sendHeld(patchbaySessionId: PatchbaySessionId, promptId: string): void {
     if (this.sessions.releaseHeld(patchbaySessionId, promptId)) this.drain(patchbaySessionId);
   }
@@ -170,13 +178,14 @@ export class SessionGates {
     if (this.sessions.removeQueuedPrompt(patchbaySessionId, promptId)?.cut === true) this.drain(patchbaySessionId);
   }
 
-  /** Stop: the session's turn ends, and its held words go with it — Stop
-   * means stop; draining them after a deliberate stop would restart what
-   * the user just ended. Words asked after the Stop go once the stopped
-   * turn has wound down. A turn already told to stop, still owed its
-   * agent's answer, ends here at this Stop. */
+  /** Stop: the session's turn ends, and its held words pause — Stop means
+   * stop, so nothing held goes on its own after it (that would restart what
+   * the user just ended), and nothing the user wrote is lost: the words
+   * wait for the user's Send, or go after a prompt the user sends. A turn
+   * already told to stop, still owed its agent's answer, ends here at this
+   * Stop. */
   stop(patchbaySessionId: PatchbaySessionId): Promise<void> {
-    this.sessions.clearHeld(patchbaySessionId);
+    this.sessions.pauseHeld(patchbaySessionId);
     this.sessions.endStoppedTurn(patchbaySessionId);
     return this.turnLine.end(patchbaySessionId, "stop");
   }

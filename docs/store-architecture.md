@@ -262,8 +262,15 @@ change made during a turn is re-applied when the turn ends, however it ends,
 ahead of the next held words. A repeat joins: a second open of a session still
 attaching, a second Reload, the same knob value set again.
 
-Four doors end a turn. **Stop** ends it and drops the held words — Stop means
-stop; words sent after it go once the stopped turn has wound down. **Reload**
+Four doors end a turn. **Stop** ends it and pauses the held words — Stop
+means stop, so nothing held goes on its own after it, and nothing written is
+lost: the front of the held words is marked as waiting on the user
+(`QueuedPrompt.stopped`, saved with the row as a cut turn's mark is), and
+everything behind it waits with it. The user's Send on it releases them in
+order; a prompt the user sends meanwhile goes ahead of them and ends the
+pause, so they follow it; removing the waiting words passes the wait to the
+next. *(Refined 2026-12-08, #196: Stop used to drop the held words, which
+lost what the user had typed behind a turn they only meant to end.)* **Reload**
 ends it (words that never reached the wire go back to the front of the held
 ones), reads the session again, then lets the held words go. **Delete** and
 **Close** end the turn and drop the attach work, then the session leaves —

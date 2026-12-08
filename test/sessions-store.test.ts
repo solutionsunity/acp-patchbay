@@ -300,6 +300,72 @@ describe("SessionsStore", () => {
     await h.pool.stop("sm3" as PatchbayAgentId);
   });
 
+  // A Stop pauses what is held (#196): the words written behind the stopped
+  // turn stay, unsent, until the user sends them — or a prompt the user
+  // sends goes first, and they follow it.
+  describe("a Stop pauses the held prompts (#196)", () => {
+    const users = (h: ReturnType<typeof harness>, id: PatchbaySessionId) =>
+      (h.state().transcripts[id] ?? []).flatMap((b) => (b.kind === "user" ? [userPartsText(b.parts)] : []));
+    const stopWithHeld = async (h: ReturnType<typeof harness>, agent: string) => {
+      await h.connect(spec({ turn: [{ type: "chunk", text: "a" }, { type: "chunk", text: "b" }], stepDelayMs: 150 }, agent));
+      const id = await h.gates.create(agent as PatchbayAgentId, "Fake Agent", cwd);
+      const first = h.gates.prompt(id, { text: "first" }).catch(() => {});
+      await untilTurnOnWire(h, id);
+      await h.gates.prompt(id, { text: "held one" });
+      await h.gates.prompt(id, { text: "held two" });
+      await h.gates.stop(id);
+      await first;
+      return id;
+    };
+
+    it("the held words stay, the front one waiting for the user — nothing goes on its own", async () => {
+      const h = harness();
+      const id = await stopWithHeld(h, "sp1");
+      await new Promise((r) => setTimeout(r, 400));
+      expect(h.state().promptQueue[id]).toMatchObject([{ text: "held one", stopped: true }, { text: "held two" }]);
+      expect(h.state().promptQueue[id]![1]!.stopped).toBeUndefined();
+      expect(users(h, id)).toEqual(["first"]);
+      // the user's Send: the queue goes on as it would have
+      h.gates.sendHeld(id, h.state().promptQueue[id]![0]!.id);
+      await vi.waitFor(() => expect(users(h, id)).toEqual(["first", "held one", "held two"]), SETTLE);
+      expect(h.state().promptQueue[id] ?? []).toEqual([]);
+      await h.pool.stop("sp1" as PatchbayAgentId);
+    }, 15000);
+
+    it("a prompt sent while they wait goes first, and the held words after it", async () => {
+      const h = harness();
+      const id = await stopWithHeld(h, "sp2");
+      await h.gates.prompt(id, { text: "new" });
+      await vi.waitFor(() => expect(users(h, id)).toEqual(["first", "new", "held one", "held two"]), SETTLE);
+      expect(h.state().promptQueue[id] ?? []).toEqual([]);
+      await h.pool.stop("sp2" as PatchbayAgentId);
+    }, 15000);
+
+    it("removing the waiting words passes the wait to the next — removing the last ends it", async () => {
+      const h = harness();
+      const id = await stopWithHeld(h, "sp3");
+      h.gates.removeHeld(id, h.state().promptQueue[id]![0]!.id);
+      expect(h.state().promptQueue[id]).toMatchObject([{ text: "held two", stopped: true }]);
+      await new Promise((r) => setTimeout(r, 400));
+      expect(users(h, id)).toEqual(["first"]);
+      h.gates.removeHeld(id, h.state().promptQueue[id]![0]!.id);
+      expect(h.state().promptQueue[id] ?? []).toEqual([]);
+      // nothing held: the next prompt is a turn at once
+      await h.gates.prompt(id, { text: "next" });
+      expect(users(h, id)).toEqual(["first", "next"]);
+      await h.pool.stop("sp3" as PatchbayAgentId);
+    }, 15000);
+
+    it("the wait outlives the window: the saved row keeps it", async () => {
+      const kv = new MemoryKV();
+      const h = harness({ machineKV: kv });
+      await stopWithHeld(h, "sp4");
+      const row = new SessionContinuityStore(kv).list()[0]!;
+      expect(row.queue).toMatchObject([{ text: "held one", stopped: true }, { text: "held two" }]);
+      await h.pool.stop("sp4" as PatchbayAgentId);
+    }, 15000);
+  });
+
   // ACP: after session/cancel the agent MUST answer the prompt — the turn
   // waits for that answer, however long the agent takes to wind down; no
   // clock ends it. It reads "stopping" meanwhile.
@@ -427,34 +493,6 @@ describe("SessionsStore", () => {
     const users = () => h.state().transcripts[patchbaySessionId]!.filter((x) => x.kind === "user");
     await vi.waitFor(() => expect(users().map((x) => x.kind === "user" && userPartsText(x.parts))).toEqual(["first", "second", "third"]), SETTLE);
     await h.pool.stop("smq4" as PatchbayAgentId);
-  });
-
-  it("stop clears the queue — a deliberate stop never restarts from it", async () => {
-    const h = harness();
-    await h.connect(
-      spec(
-        { turn: [{ type: "chunk", text: "a" }, { type: "chunk", text: "b" }], stepDelayMs: 150 },
-        "smq2",
-      ),
-    );
-    const patchbaySessionId = await h.gates.create("smq2" as PatchbayAgentId, "Fake Agent", cwd);
-
-    const promptDone = h.gates.prompt(patchbaySessionId, { text: "first" }).catch((err: unknown) => err);
-    await untilTurnOnWire(h, patchbaySessionId);
-    await h.gates.prompt(patchbaySessionId, { text: "second" });
-    await h.gates.stop(patchbaySessionId);
-    expect(await promptDone).toMatchObject({ by: "stop" });
-
-    expect(h.state().promptQueue[patchbaySessionId] ?? []).toEqual([]);
-    // Words asked after a Stop go through the same drain once the stopped
-    // turn has wound down — had "second" survived the Stop, it would stand
-    // ahead of them and fire first.
-    await h.gates.prompt(patchbaySessionId, { text: "third" });
-    const users = () =>
-      h.state().transcripts[patchbaySessionId]!.flatMap((b) => (b.kind === "user" ? [userPartsText(b.parts)] : []));
-    await vi.waitFor(() => expect(users()).toContain("third"), SETTLE);
-    expect(users()).toEqual(["first", "third"]); // "second" never fired
-    await h.pool.stop("smq2" as PatchbayAgentId);
   });
 
   // The turn-start door: a standing auth lock is a running turn's peer — words

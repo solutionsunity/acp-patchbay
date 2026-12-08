@@ -1052,6 +1052,17 @@ body {
   color: var(--pb-warn);
 }
 
+/* Words a Stop paused: waiting on the user, not a warning — a solid border
+ * in the text's own colour, the reason beside them. */
+.queue-row.stopped {
+  border-style: solid;
+}
+
+.queue-row.stopped .why {
+  flex-shrink: 0;
+  color: var(--pb-text-dim);
+}
+
 .queue-row .x {
   flex-shrink: 0;
   cursor: pointer;

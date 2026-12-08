@@ -396,6 +396,18 @@ function mintPatchbaySessionId(): PatchbaySessionId {
   return randomUUID() as PatchbaySessionId;
 }
 
+/** Held words that wait on the user before anything behind them goes: a
+ * cut turn's, or the front of what a Stop paused. */
+function waitsOnUser(q: QueuedPrompt): boolean {
+  return q.cut === true || q.stopped === true;
+}
+
+/** Held words the user has sent: they wait no more. */
+function released(q: QueuedPrompt): QueuedPrompt {
+  const { cut: _cut, stopped: _stopped, ...words } = q;
+  return words;
+}
+
 export class SessionsStore {
   private sessions = new Map<PatchbaySessionId, LiveSession>();
   /** Every session known to exist right now (see KnownSession), by
@@ -2138,7 +2150,7 @@ export class SessionsStore {
   }
 
   /** Words that wait their turn — the held prompts, saved on the
-   * session's row; only the user discards them (Stop, the row's ×, close).
+   * session's row; only the user discards them (the row's ×, close).
    * Ids outlive the window with the row, so they are unique anywhere. */
   hold(patchbaySessionId: PatchbaySessionId, words: Omit<QueuedPrompt, "id">): void {
     if (!this.known.has(patchbaySessionId)) return;
@@ -2167,31 +2179,53 @@ export class SessionsStore {
   }
 
   /** The held words next in line, taken off the row to start their turn —
-   * with their own chips. A cut turn's words in front wait on the user (QueuedPrompt.cut),
-   * and everything behind them waits with them. */
+   * with their own chips. Words in front that wait on the user — a cut
+   * turn's (QueuedPrompt.cut), or the front of what a Stop paused
+   * (QueuedPrompt.stopped) — hold everything behind them. */
   takeHeld(patchbaySessionId: PatchbaySessionId): QueuedPrompt | undefined {
     const [next, ...rest] = this.saved(patchbaySessionId).queue ?? [];
-    if (next === undefined || next.cut === true) return undefined;
+    if (next === undefined || waitsOnUser(next)) return undefined;
     this.save(patchbaySessionId, { queue: rest });
     this.hooks.emit({ kind: "promptUnqueued", patchbaySessionId, promptId: next.id });
     return { ...next, chips: next.chips ?? [] };
   }
 
-  /** The user's word on a cut turn's held words: send them — they fire
-   * like any held words, in their place. False when they wait no more (a
-   * repeat click, a row gone). */
+  /** The user's word on held words that wait on them: send them — they
+   * fire like any held words, in their place. False when they wait no more
+   * (a repeat click, a row gone). */
   releaseHeld(patchbaySessionId: PatchbaySessionId, promptId: string): boolean {
     const queue = this.saved(patchbaySessionId).queue ?? [];
-    if (!queue.some((q) => q.id === promptId && q.cut === true)) return false;
+    if (!queue.some((q) => q.id === promptId && waitsOnUser(q))) return false;
     this.requeue(
       patchbaySessionId,
-      queue.map((q) => {
-        if (q.id !== promptId) return q;
-        const { cut: _sent, ...words } = q;
-        return words;
-      }),
+      queue.map((q) => (q.id === promptId ? released(q) : q)),
     );
     return true;
+  }
+
+  /** A Stop pauses what is held: the front words wait for the user's Send,
+   * and the words behind them with them — nothing the user wrote is lost,
+   * and nothing restarts what they just ended. Words already waiting in
+   * front (a cut turn's) hold the queue as they are. */
+  pauseHeld(patchbaySessionId: PatchbaySessionId): void {
+    const [front, ...rest] = this.saved(patchbaySessionId).queue ?? [];
+    if (front === undefined || waitsOnUser(front)) return;
+    this.requeue(patchbaySessionId, [{ ...front, stopped: true }, ...rest]);
+  }
+
+  /** Whether the held words wait on a Stop's pause. */
+  pausedByStop(patchbaySessionId: PatchbaySessionId): boolean {
+    return this.saved(patchbaySessionId).queue?.[0]?.stopped === true;
+  }
+
+  /** Words the user sends while a Stop's pause holds the queue: they go
+   * ahead of the held words, and the pause ends — once they have had their
+   * turn, the held words go as they would have. */
+  sendAheadOfPaused(patchbaySessionId: PatchbaySessionId, words: Omit<QueuedPrompt, "id">): void {
+    const [front, ...rest] = this.saved(patchbaySessionId).queue ?? [];
+    if (front === undefined) return;
+    this.save(patchbaySessionId, { queue: [released(front), ...rest] });
+    this.reHold(patchbaySessionId, words);
   }
 
   /** Whether the session's agent stands signed out — its turns hold, never
@@ -2576,7 +2610,15 @@ export class SessionsStore {
     const queue = this.saved(patchbaySessionId).queue ?? [];
     const removed = queue.find((q) => q.id === promptId);
     if (removed === undefined) return undefined;
-    this.save(patchbaySessionId, { queue: queue.filter((q) => q.id !== promptId) });
+    const rest = queue.filter((q) => q.id !== promptId);
+    // A Stop's pause outlives the words that held it: the next in line
+    // takes their place, still waiting.
+    const [next, ...behind] = rest;
+    if (removed.stopped === true && next !== undefined && !waitsOnUser(next)) {
+      this.requeue(patchbaySessionId, [{ ...next, stopped: true }, ...behind]);
+      return removed;
+    }
+    this.save(patchbaySessionId, { queue: rest });
     this.hooks.emit({ kind: "promptUnqueued", patchbaySessionId, promptId });
     return removed;
   }
@@ -2607,15 +2649,6 @@ export class SessionsStore {
     );
     // its chips come back staged with its words
     if (chips.length > 0) void this.rehydrateChips(patchbaySessionId, chips).catch(logCatch(this.log, `session ${patchbaySessionId}: chips`));
-  }
-
-  /** Stop means stop: the held words go with the turn the user ended —
-   * draining them after a deliberate stop would restart what they just
-   * ended. */
-  clearHeld(patchbaySessionId: PatchbaySessionId): void {
-    if (!this.hasHeld(patchbaySessionId)) return;
-    this.save(patchbaySessionId, { queue: [] });
-    this.hooks.emit({ kind: "promptQueueCleared", patchbaySessionId });
   }
 
   /** The call a permission request in this session asks about, as its
