@@ -46,6 +46,11 @@
   combination of them. A Cursor model remembered from before (last used, or
   a saved default) is offered again only once chosen anew; Cursor itself
   keeps your model. (#191)
+- **A `~` in an agent's environment means your home folder.** A value such
+  as `CLAUDE_CONFIG_DIR=~/.claude-work` was passed on as written, so the
+  agent and its login each made a folder named `~` where they started — two
+  different places — and the login signed in where the agent never looked.
+  It is now read as the home folder, as a shell would. (#199)
 
 ## 1.0.2 — 2026-11-27
 

@@ -58,6 +58,23 @@ export function mergeEnv<T extends string | undefined>(
   return { ...Object.fromEntries(Object.entries(base).filter(([k]) => !named.has(k.toUpperCase()))), ...over };
 }
 
+/** An agent's env values with `~` read as the home folder, as a shell
+ * reads an assignment: a value that starts with `~` alone or `~/`, and —
+ * outside Windows — each `:`-separated entry likewise (`PATH=~/bin:…`).
+ * No shell starts an agent or its login, so without this a `~` stays
+ * literal, and every program that takes the value as a path makes a folder
+ * named `~` in the folder it started in — the agent's and its login's are
+ * not the same, so the two would keep a sign-in in different places. `~user`
+ * stays as written. */
+export function homeExpanded(env: Readonly<Record<string, string>>, home: string, platform: NodeJS.Platform = process.platform): Record<string, string> {
+  const path = platform === "win32" ? win32 : posix;
+  const homeFirst = platform === "win32" ? /^~[/\\]/ : /^~\//;
+  const one = (entry: string) => (entry === "~" ? home : homeFirst.test(entry) ? path.join(home, entry.slice(2)) : entry);
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [name, platform === "win32" ? one(value) : value.split(":").map(one).join(":")]),
+  );
+}
+
 export function isFileSync(p: string): boolean {
   try {
     return statSync(p).isFile();

@@ -563,7 +563,13 @@ flowchart TD
   leaves it as it is and says what differs between the two recipes'
   env (against the user's own env, values unshown, when there is no old
   recipe — an edited agent's Reset, a record from before recipes were
-  kept). The registry is read right before
+  kept). At launch a `~` in the env is the home folder, as a shell reads
+  an assignment — a value starting with `~` or `~/`, and outside Windows
+  each `:`-separated entry (`spawn-resolve.ts:homeExpanded`, applied where
+  the launch is assembled): no shell starts the agent or its login, and the
+  two start in different folders, so a literal `~` would have each keep its
+  sign-in in a folder of that name inside its own (#199). The values stay
+  as written everywhere else. The registry is read right before
   the download; its word wins while it still lists that version, the pinned
   copy after it moves on — and the prompt says only what is known: checked,
   none published, or the registry couldn't be read. It is checked on the downloaded bytes before anything

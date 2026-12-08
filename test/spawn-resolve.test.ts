@@ -5,7 +5,7 @@
 // CVE-2024-27980) with shell-active args refused rather than quoted-and-hoped.
 // The .cmd files here aren't npm's: none can be read.
 import { describe, expect, it } from "vitest";
-import { commandFound, mergeEnv, resolveSpawn, resolveExecutableWin32 } from "../src/orchestrator/spawn-resolve";
+import { commandFound, homeExpanded, mergeEnv, resolveSpawn, resolveExecutableWin32 } from "../src/orchestrator/spawn-resolve";
 import { warmupSpawn } from "../src/orchestrator/launcher-health";
 import type { LaunchSpec } from "../src/orchestrator/pool";
 import type { PatchbayAgentId } from "../src/shared/ids";
@@ -205,5 +205,32 @@ describe("commandFound — whether a configured command is runnable here", () =>
     expect(commandFound("node", winEnv, "win32", winFiles)).toBe(true);
     expect(commandFound("claude", winEnv, "win32", winFiles)).toBe(false);
     expect(commandFound("C:\\tools\\gone.exe", winEnv, "win32", winFiles)).toBe(false);
+  });
+});
+
+// No shell starts an agent or its login, so a `~` in the agent's env is read
+// here, as a shell reads an assignment (#199) — otherwise the agent and its
+// login, started in different folders, would each make their own `~`.
+describe("homeExpanded", () => {
+  it("a value starting with ~ alone or ~/ is the home folder", () => {
+    expect(homeExpanded({ A: "~", B: "~/.claude-work", C: "/abs", D: "~user/x", E: "a~/b" }, "/home/me", "linux")).toEqual({
+      A: "/home/me",
+      B: "/home/me/.claude-work",
+      C: "/abs",
+      D: "~user/x",
+      E: "a~/b",
+    });
+  });
+
+  it("outside Windows each :-separated entry too, as in PATH=~/bin:…", () => {
+    expect(homeExpanded({ PATH: "~/bin:/usr/bin:~" }, "/home/me", "darwin")).toEqual({ PATH: "/home/me/bin:/usr/bin:/home/me" });
+  });
+
+  it("on Windows a whole value only, either slash", () => {
+    expect(homeExpanded({ A: "~\\cfg", B: "~/cfg", C: "C:\\x;~\\y" }, "C:\\Users\\me", "win32")).toEqual({
+      A: "C:\\Users\\me\\cfg",
+      B: "C:\\Users\\me\\cfg",
+      C: "C:\\x;~\\y",
+    });
   });
 });

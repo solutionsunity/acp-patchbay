@@ -7,6 +7,7 @@
 // ending whatever it holds.
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, symlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FAKE_AGENT, fakeAgentPackage, fakeConfig } from "./support/fake-agent";
@@ -1142,6 +1143,19 @@ describe("the gates", () => {
     expect(handed).toHaveLength(1);
     expect(handed[0]).toMatchObject({ command: "opencode", args: ["auth", "login"] });
     expect(handed[0]!.env).toMatchObject({ USER_KEY: "k-1", SHARED: "recipe" });
+    await h.gates.stopAll();
+  });
+
+  it("a ~ in the agent's env is the home folder, for the agent and its login alike (#199)", async () => {
+    const handed: { env?: Record<string, string> }[] = [];
+    const h = harness({ ports: { runLoginTask: async (_name, recipe) => (handed.push(recipe), 0) } });
+    const config = fakeConfig("oc2", { authMethods: [{ id: "login", name: "Login", _meta: { "terminal-auth": { command: "opencode", args: ["auth", "login"] } } }] });
+    await h.saveAgent({ ...config, env: { ...config.env, CLAUDE_CONFIG_DIR: "~/.claude-work" } });
+    await h.gates.connect("oc2" as PatchbayAgentId);
+    await h.gates.login("oc2" as PatchbayAgentId, "login");
+    expect(handed[0]!.env).toMatchObject({ CLAUDE_CONFIG_DIR: join(homedir(), ".claude-work") });
+    // the agent ran with the same path
+    expect(h.pool.get("oc2" as PatchbayAgentId)?.spec.env).toMatchObject({ CLAUDE_CONFIG_DIR: join(homedir(), ".claude-work") });
     await h.gates.stopAll();
   });
 

@@ -14,6 +14,7 @@
 // its facts moves.
 // vscode-free: the login task, warnings, the sessions side and the views
 // are hooks; the questions before a connection ends are the caller's.
+import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -46,7 +47,7 @@ import { checkPathDivergence } from "./launcher-health";
 import { logCatch, nullLogger, type Logger } from "./logger";
 import type { TerminalAuthRecipe } from "./meta";
 import type { AgentPool, LaunchSpec } from "./pool";
-import { mergeEnv, resolveExecutableWin32 } from "./spawn-resolve";
+import { homeExpanded, mergeEnv, resolveExecutableWin32 } from "./spawn-resolve";
 import { type AcpRegistryStore, packageLaunch, type RegistryAgent, resolveDistribution } from "./stores/acp-registry";
 import type { RegistryReadMoment } from "../shared/registry-reads";
 import type { AgentConfig, AgentConfigStore, AgentLink } from "./stores/agent-configs";
@@ -420,10 +421,12 @@ export class AgentsStore implements ConnectionOperations {
     return config === undefined ? undefined : this.launchOf(config);
   }
 
-  /** A config's launch with its SecretStorage env merged — saved or not. */
+  /** A config's launch with its SecretStorage env merged — saved or not —
+   * a `~` in it read as the home folder: what the agent and its logins run
+   * with. The values stay as the user wrote them everywhere else. */
   private async launchOf(config: AgentConfig): Promise<LaunchSpec> {
     const spec = this.specFromConfig(config);
-    return { ...spec, env: mergeEnv(spec.env, await this.deps.env.get(config.id)) };
+    return { ...spec, env: homeExpanded(mergeEnv(spec.env, await this.deps.env.get(config.id)), homedir()) };
   }
 
   /** A linked agent on the registry's newer version. The link it replaces is
