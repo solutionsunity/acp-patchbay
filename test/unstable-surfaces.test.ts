@@ -71,7 +71,7 @@ describe("the unstable surfaces patchbay uses", () => {
     expect(unlisted).toEqual([]);
   });
 
-  it("each name the RFD they come from", () => {
-    for (const { rfd } of Object.values(UNSTABLE_SURFACES)) expect(rfd).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+  it("each names its RFD as a slug — or none, where no RFD carries it", () => {
+    for (const { rfd } of Object.values(UNSTABLE_SURFACES).filter((s) => s.rfd !== null)) expect(rfd).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   });
 });

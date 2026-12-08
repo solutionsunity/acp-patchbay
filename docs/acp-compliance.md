@@ -277,7 +277,7 @@ Since SDK 2.0 its default entrypoint carries the stable v1 surface alone, and it
 checks what an agent sends against that. Patchbay uses unstable surfaces, so it speaks the
 SDK through the `/unstable` entrypoint, the full v1 surface, in one module (`acp.ts`; no
 other file imports the SDK) — the SDK's own rule is one entrypoint for everything. Which
-unstable surfaces it uses is `acp.ts:UNSTABLE_SURFACES`, each with its RFD; a test holds
+unstable surfaces it uses is `acp.ts:UNSTABLE_SURFACES`, each with its RFD where one carries it; a test holds
 the list against the SDK's two schemas both ways (an entry gone stable leaves it; a
 surface the source names joins it), blind only to a field read from a raw object, and
 each release checks every listed RFD's stage. The entrypoint widens what patchbay can

@@ -10,7 +10,9 @@
 export * from "@agentclientprotocol/sdk/unstable";
 
 /** The surfaces patchbay uses that the protocol still marks unstable, each
- * by the name the protocol's schema gives it, with the RFD it comes from.
+ * by the name the protocol's schema gives it, with the RFD it comes from —
+ * null for one no RFD carries (the schema marks it unstable, and nothing
+ * proposes it), whose only watch is the SDK's schema.
  * When an RFD reaches Completed its surface joins the stable schema and
  * leaves this list; when one is withdrawn, what patchbay built on it goes
  * with it. Two of them are read only to be carried: each sits behind a
@@ -18,7 +20,7 @@ export * from "@agentclientprotocol/sdk/unstable";
  * anyway is shown as it sent it. */
 export const UNSTABLE_SURFACES = {
   "session/fork": { rfd: "session-fork", use: "Fork: a session copied, to continue apart" },
-  Usage: { rfd: "session-usage", use: "the token counts a turn's answer carries" },
+  Usage: { rfd: null, use: "the token counts a turn's answer carries" },
   cursor_update: { rfd: "session-cursors", use: "carried" },
   prompt_suggestions_update: { rfd: "prompt-suggestions", use: "carried" },
-} as const satisfies Record<string, { rfd: string; use: string }>;
+} as const satisfies Record<string, { rfd: string | null; use: string }>;
