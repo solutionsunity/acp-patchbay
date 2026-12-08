@@ -73,6 +73,9 @@ export function toolContentOf(content: readonly ToolContentFact[], images: Image
         return [{ kind: "terminal", terminalId: c.terminalId }];
       case "diff":
         return [];
+      // No surface opens the session it names yet; the card says one is there.
+      case "session":
+        return [{ kind: "unrendered", type: "session" }];
     }
   });
 }

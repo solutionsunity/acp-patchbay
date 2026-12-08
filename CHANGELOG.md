@@ -13,6 +13,11 @@
   card still shows, settled, naming the answer; allowing a kind warns first
   and shows in the header's unasked mark. **Commands** is now **Terminal
   commands**, to say which request it covers. (#192)
+- **ACP SDK 2.13.** Patchbay is on the current ACP SDK, which the next
+  protocol features build on. A tool call can now name another session it
+  works on, such as a sub-agent; its card shows that a reference is there.
+  The unstable protocol surfaces patchbay uses are listed in code with the
+  proposal each comes from, and checked at every release. (#184)
 
 ## 1.0.2 — 2026-11-27
 

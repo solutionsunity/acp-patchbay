@@ -257,6 +257,37 @@
       "payload": "{\n  \"planId\": \"p-1\"\n}"
     },
     {
+      "kind": "carried",
+      "id": "<id-22>",
+      "updateKind": "cursor_update",
+      "payload": "{\n  \"cursorId\": \"k-1\",\n  \"anchor\": {\n    \"messageId\": \"m-1\",\n    \"position\": \"before\",\n    \"type\": \"user_message\"\n  }\n}"
+    },
+    {
+      "kind": "carried",
+      "id": "<id-23>",
+      "updateKind": "prompt_suggestions_update",
+      "payload": "{\n  \"suggestions\": []\n}"
+    },
+    {
+      "kind": "toolCall",
+      "id": "<id-24>",
+      "title": "Explore",
+      "status": "in_progress",
+      "toolKind": "think",
+      "input": null,
+      "output": null,
+      "locations": [],
+      "content": [
+        {
+          "kind": "unrendered",
+          "type": "session"
+        }
+      ],
+      "diffs": {},
+      "denied": false,
+      "interrupted": true
+    },
+    {
       "kind": "sessionMessage",
       "id": "message:sm-1",
       "direction": "from",
@@ -270,12 +301,12 @@
     },
     {
       "kind": "text",
-      "id": "<id-22>",
+      "id": "<id-25>",
       "text": "Done."
     },
     {
       "kind": "turnEnd",
-      "id": "<id-23>",
+      "id": "<id-26>",
       "startedAt": "<time>",
       "endedAt": "<time>",
       "stopReason": "end_turn",

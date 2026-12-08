@@ -52,6 +52,7 @@ describe("readToolCall", () => {
         { type: "terminal", terminalId: "x" },
         { type: "diff", path: "/a", newText: "n" },
         { type: "diff", path: "/b", oldText: "o", newText: "n" },
+        { type: "session", sessionId: "child-1" },
       ],
       _meta: { vendor: 1 },
     });
@@ -60,6 +61,7 @@ describe("readToolCall", () => {
       { type: "terminal", terminalId: "x" },
       { type: "diff", path: "/a", newText: "n" },
       { type: "diff", path: "/b", oldText: "o", newText: "n" },
+      { type: "session", sessionId: "child-1" },
     ]);
   });
 });
@@ -116,6 +118,25 @@ describe("readSessionUpdate", () => {
     const fact = readSessionUpdate({ sessionUpdate: "plan_removed", planId: "p-1" } as SessionUpdate, said);
     expect(fact).toEqual({ kind: "carried", updateKind: "plan_removed", payload: { planId: "p-1" } });
     expect(said).toHaveBeenCalledWith("plan_removed has no surface yet — shown as the agent sent it");
+  });
+
+  it("a cursor and prompt suggestions, each behind a capability patchbay doesn't declare, are carried", () => {
+    const said = vi.fn();
+    const anchor = { type: "user_message", messageId: "m-1", position: "before" } as const;
+    expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-1", anchor }, said)).toEqual({
+      kind: "carried",
+      updateKind: "cursor_update",
+      payload: { cursorId: "k-1", anchor },
+    });
+    expect(readSessionUpdate({ sessionUpdate: "prompt_suggestions_update", suggestions: [] }, said)).toEqual({
+      kind: "carried",
+      updateKind: "prompt_suggestions_update",
+      payload: { suggestions: [] },
+    });
+    expect(said.mock.calls).toEqual([
+      ["cursor_update has no surface yet — shown as the agent sent it"],
+      ["prompt_suggestions_update has no surface yet — shown as the agent sent it"],
+    ]);
   });
 
   it("a sub-agent's association keeps the patch rules: absent is unchanged, null clears, a value replaces", () => {

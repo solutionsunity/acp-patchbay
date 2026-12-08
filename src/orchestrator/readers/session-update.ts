@@ -122,7 +122,9 @@ export function readSessionUpdate(update: SessionUpdate, note: Note): SessionUpd
     // Each of these sits behind a client capability patchbay doesn't
     // declare — an agent that sends one anyway is shown, not silenced.
     case "plan_update":
-    case "plan_removed": {
+    case "plan_removed":
+    case "cursor_update":
+    case "prompt_suggestions_update": {
       const { sessionUpdate, ...payload } = update;
       note(`${sessionUpdate} has no surface yet — shown as the agent sent it`);
       return { kind: "carried", updateKind: sessionUpdate, payload };

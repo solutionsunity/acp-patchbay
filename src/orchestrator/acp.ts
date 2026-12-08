@@ -2,9 +2,23 @@
 // Copyright 2026 Solutions Unity
 
 // The ACP SDK, at the one entrypoint patchbay speaks it through. The SDK's
-// default entrypoint is the stable protocol alone; patchbay reads surfaces
-// still marked unstable (fork, a prompt's usage, the plan-update and
-// sub-agent kinds an agent may send), so every protocol type and the client
+// default entrypoint is the stable protocol alone, and its client checks
+// what an agent sends against that; patchbay uses surfaces still marked
+// unstable (UNSTABLE_SURFACES below), so every protocol type and the client
 // connection come from the unstable entrypoint — one choice, made here, so
 // no two files see two different protocols.
 export * from "@agentclientprotocol/sdk/unstable";
+
+/** The surfaces patchbay uses that the protocol still marks unstable, each
+ * by the name the protocol's schema gives it, with the RFD it comes from.
+ * When an RFD reaches Completed its surface joins the stable schema and
+ * leaves this list; when one is withdrawn, what patchbay built on it goes
+ * with it. Two of them are read only to be carried: each sits behind a
+ * client capability patchbay doesn't declare, so an agent that sends one
+ * anyway is shown as it sent it. */
+export const UNSTABLE_SURFACES = {
+  "session/fork": { rfd: "session-fork", use: "Fork: a session copied, to continue apart" },
+  Usage: { rfd: "session-usage", use: "the token counts a turn's answer carries" },
+  cursor_update: { rfd: "session-cursors", use: "carried" },
+  prompt_suggestions_update: { rfd: "prompt-suggestions", use: "carried" },
+} as const satisfies Record<string, { rfd: string; use: string }>;

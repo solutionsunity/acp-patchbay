@@ -187,8 +187,12 @@ const CORPUS: SessionUpdate[] = [
   // kinds behind client capabilities patchbay doesn't declare
   { sessionUpdate: "plan_update", plan: { type: "markdown", planId: "p-1", content: "# Plan" } },
   { sessionUpdate: "plan_removed", planId: "p-1" } as SessionUpdate,
+  { sessionUpdate: "cursor_update", cursorId: "k-1", anchor: { type: "user_message", messageId: "m-1", position: "before" } },
+  { sessionUpdate: "prompt_suggestions_update", suggestions: [] },
   // a sub-agent, and its reply streamed to the session
   { sessionUpdate: "subagent_update", sessionId: "child-1", title: "Explore", state: { state: "running" } },
+  // the call that started it, naming the session it works on
+  { sessionUpdate: "tool_call", toolCallId: "task-1", title: "Explore", kind: "think", status: "in_progress", content: [{ type: "session", sessionId: "child-1" }] },
   { sessionUpdate: "session_message", messageId: "sm-1", senderSessionId: "child-1", content: [{ type: "text", text: "found " }] },
   { sessionUpdate: "session_message_chunk", messageId: "sm-1", content: { type: "text", text: "it" } },
   // the closing words

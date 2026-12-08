@@ -35,7 +35,11 @@ export type ToolContentFact =
   | { type: "content"; content: ContentFact }
   | { type: "diff"; path: string; oldText?: string; newText: string }
   /** A terminal the call runs in, by the id the agent gave it. */
-  | { type: "terminal"; terminalId: string };
+  | { type: "terminal"; terminalId: string }
+  /** Another session the call works on — a sub-agent it started, handed
+   * work to or waits on — by its id. A reference only: it says nothing of
+   * what that session did. */
+  | { type: "session"; sessionId: string };
 
 export function readContent(block: ContentBlock): ContentFact {
   const audience = block.annotations?.audience ?? undefined;
@@ -93,6 +97,8 @@ export function readToolContent(content: readonly ToolCallContent[]): ToolConten
         return { type: "diff", path: c.path, ...present("oldText", c.oldText), newText: c.newText };
       case "terminal":
         return { type: "terminal", terminalId: c.terminalId };
+      case "session":
+        return { type: "session", sessionId: c.sessionId };
     }
   });
 }
