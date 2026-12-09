@@ -401,6 +401,9 @@ export type Action =
    * fullscreen maxes out at the sidebar column; the files area is where a
    * big diagram can breathe. */
   | { kind: "openDiagram"; svg: string }
+  /** A plan the agent wrote as a document, whole in an editor tab — read
+   * from what the session holds when the tab asks. */
+  | { kind: "openPlanDocument"; patchbaySessionId: PatchbaySessionId; planId: string }
   /** A webview-side runtime error (uncaught, rejection, CSP violation) —
    * logged to the Patchbay Output channel, the durable record the in-view
    * "errors (N)" chip points at. */
@@ -1501,6 +1504,14 @@ export interface PlanEntry {
   priority?: string;
 }
 
+/** A plan the agent keeps for a session, by its id for it: a checklist, or a
+ * markdown document — with the absolute path of its file where the agent
+ * keeps one. `planId` null: the one checklist of ACP's whole-replace `plan`
+ * update, which carries no id. */
+export type PlanView =
+  | { planId: string | null; type: "items"; entries: readonly PlanEntry[] }
+  | { planId: string; type: "markdown"; content: string; path?: string };
+
 /** One broker path for every gated action — ACP session/request_permission,
  * and patchbay's own fs.write /
  * terminal handlers, all render the same card shape. */
@@ -1995,12 +2006,12 @@ export interface AgentViewState {
   /** Each session's sub-agents, nested ones included, in the order they
    * were announced — rebuilt by replay like the transcript. */
   subagents: Readonly<Record<string, readonly SubagentView[]>>;
-  /** The pinned plan widget's source — the most recent plan snapshot, or
-   * none. A plan is *session-level* state spanning many prompts
-   * it never enters the per-turn
-   * transcript, so an update replaces this snapshot instead of repeating a
-   * card per turn. */
-  activePlan: Readonly<Record<string, readonly PlanEntry[] | null>>;
+  /** The plans each session's agent keeps, the most recently changed
+   * first — what the read-out strip's plan chips show. A plan is
+   * *session-level* state spanning many prompts: it never enters the
+   * per-turn transcript, so an update replaces the plan with its id instead
+   * of repeating a card per turn. Absent = none. */
+  plans: Readonly<Record<string, readonly PlanView[]>>;
   /** ISO start time of the in-flight turn, per session — the live elapsed
    * ticker's basis; cleared when the turn's TurnEndBlock lands. */
   activeTurn: Readonly<Record<string, string>>;
@@ -2196,7 +2207,7 @@ export const initialAgentViewState: AgentViewState = {
   registryAgents: [],
   transcripts: {},
   subagents: {},
-  activePlan: {},
+  plans: {},
   activeTurn: {},
   commandsBySession: {},
   promptSuggestions: {},
@@ -2346,8 +2357,12 @@ export type AgentViewEvent =
    * call was still open — the sessions store's turn-end sweep, the tool-call
    * analogue of the asks store's stop for the asks a turn left open. */
   | { kind: "toolCallInterrupted"; patchbaySessionId: PatchbaySessionId; blockId: string }
-  /** Replaces the session's pinned plan snapshot — never a transcript block. */
-  | { kind: "planUpdated"; patchbaySessionId: PatchbaySessionId; entries: readonly PlanEntry[] }
+  /** The plan with this id, whole — whatever it was before, even of another
+   * type; session state, never a transcript block. */
+  | { kind: "planUpdated"; patchbaySessionId: PatchbaySessionId; plan: PlanView }
+  /** The agent dismissed the plan with this id; one the session doesn't hold
+   * changes nothing. */
+  | { kind: "planRemoved"; patchbaySessionId: PatchbaySessionId; planId: string }
   /** A prompt turn began (send time) / resolved — the turnEnd block carries
    * both timestamps so the reducer never has to reconstruct them. The
    * nullable trio is the replay-synthesized boundary (see TurnEndBlock):
@@ -2657,7 +2672,7 @@ function withoutSubagents(state: AgentViewState, patchbaySessionId: PatchbaySess
     ...state,
     subagents,
     transcripts: keep(state.transcripts),
-    activePlan: keep(state.activePlan),
+    plans: keep(state.plans),
     sessionUsage: keep(state.sessionUsage),
   };
 }
@@ -2792,7 +2807,7 @@ export function reduceAgentView(
       const { [event.patchbaySessionId]: _t, ...transcripts } = base.transcripts;
       const { [event.patchbaySessionId]: _c, ...commandsBySession } = base.commandsBySession;
       const { [event.patchbaySessionId]: _g, ...promptSuggestions } = state.promptSuggestions;
-      const { [event.patchbaySessionId]: _p, ...activePlan } = base.activePlan;
+      const { [event.patchbaySessionId]: _p, ...plans } = base.plans;
       const { [event.patchbaySessionId]: _a, ...activeTurn } = state.activeTurn;
       const { [event.patchbaySessionId]: _x, ...contextChips } = state.contextChips;
       const { [event.patchbaySessionId]: _k, ...sessionKnobs } = state.sessionKnobs;
@@ -2813,7 +2828,7 @@ export function reduceAgentView(
         transcripts,
         commandsBySession,
         promptSuggestions,
-        activePlan,
+        plans,
         activeTurn,
         contextChips,
         sessionKnobs,
@@ -2836,11 +2851,13 @@ export function reduceAgentView(
       // the same replay — a stale strip must not outlive its source. Same
       // for a stale ticker: no turn survives a transcript rebuild. A
       // reloaded session offers no suggestions until its agent sends some.
+      const base = withoutSubagents(state, event.patchbaySessionId);
       const { [event.patchbaySessionId]: _a, ...activeTurn } = state.activeTurn;
       const { [event.patchbaySessionId]: _g, ...promptSuggestions } = state.promptSuggestions;
+      const { [event.patchbaySessionId]: _p, ...plans } = base.plans;
       return {
-        ...withTranscript(withoutSubagents(state, event.patchbaySessionId), event.patchbaySessionId, []),
-        activePlan: { ...state.activePlan, [event.patchbaySessionId]: null },
+        ...withTranscript(base, event.patchbaySessionId, []),
+        plans,
         activeTurn,
         promptSuggestions,
       };
@@ -2931,8 +2948,15 @@ export function reduceAgentView(
         ...b,
         interrupted: true,
       }));
-    case "planUpdated":
-      return { ...state, activePlan: { ...state.activePlan, [event.patchbaySessionId]: event.entries } };
+    case "planUpdated": {
+      const held = (state.plans[event.patchbaySessionId] ?? []).filter((p) => p.planId !== event.plan.planId);
+      return { ...state, plans: { ...state.plans, [event.patchbaySessionId]: [event.plan, ...held] } };
+    }
+    case "planRemoved": {
+      const held = state.plans[event.patchbaySessionId] ?? [];
+      if (!held.some((p) => p.planId === event.planId)) return state;
+      return { ...state, plans: { ...state.plans, [event.patchbaySessionId]: held.filter((p) => p.planId !== event.planId) } };
+    }
     case "turnStarted":
       return {
         ...state,

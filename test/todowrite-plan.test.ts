@@ -64,7 +64,7 @@ describe("todowrite plan rewriter", () => {
   it("a completed write is the plan, its stored list as said — `cancelled` kept, no card", () => {
     const out = run(liveWrite("w-1", TODOS, "completed"));
     expect(kinds(out)).toEqual([[], [], ["plan"]]);
-    expect(out[2]![0]).toEqual({ kind: "plan", entries: TODOS });
+    expect(out[2]![0]).toEqual({ kind: "plan", plan: { planId: null, type: "items", entries: TODOS } });
   });
 
   it("the proposed list is never the plan: a rejected write lands as sent, frames in order", () => {
@@ -82,7 +82,7 @@ describe("todowrite plan rewriter", () => {
       { sessionUpdate: "tool_call", toolCallId: "w-1", title: "2 todos", kind: "other", status: "pending", locations: [], rawInput: { todos: TODOS } },
       { sessionUpdate: "tool_call_update", toolCallId: "w-1", status: "completed", title: "2 todos", rawOutput: { output: "[…]", metadata: { todos: TODOS } } },
     ]);
-    expect(out).toEqual([[], [{ kind: "plan", entries: TODOS }]]);
+    expect(out).toEqual([[], [{ kind: "plan", plan: { planId: null, type: "items", entries: TODOS } }]]);
   });
 
   it("a completed write whose stored list doesn't read lands as sent", () => {
@@ -133,10 +133,11 @@ describe("todowrite plan, end to end", () => {
     await gates.prompt(id, { text: "go" });
 
     const seen = () => ({
-      plan: h.agentView.state().activePlan[id],
+      plans: h.agentView.state().plans[id],
       calls: (h.agentView.state().transcripts[id] ?? []).flatMap((b) => (b.kind === "toolCall" ? [[b.id, b.status]] : [])),
     });
-    const expected = { plan: TODOS, calls: [["w-2", "failed"]] };
+    // the session's one checklist: OpenCode's list carries no id
+    const expected = { plans: [{ planId: null, type: "items", entries: TODOS }], calls: [["w-2", "failed"]] };
     expect(seen()).toEqual(expected);
 
     await gates.reload(id);

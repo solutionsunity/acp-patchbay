@@ -184,7 +184,11 @@ deliverable.
   output, images, embedded files — with the exact arguments and raw result
   one click away; a command it runs in a terminal streams inside it.
 - When the agent maintains a task list / plan of more than one task, the
-  user can follow it live alongside the chat.
+  user can follow it live alongside the chat — every list it keeps, and in a
+  sub-agent's conversation that sub-agent's. A plan the agent writes as a
+  document (one approved in plan mode, a design) shows rendered beside it,
+  opens whole in an editor tab, and opens as its file where the agent keeps
+  one; a plan the agent drops goes *(#186)*.
 - User can paste an image and any agent receives it in the best form it supports —
   paste is never disabled. A sent prompt shows the image as a token among its
   words, as the prompt box did; hovering or focusing the token shows the

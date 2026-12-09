@@ -267,6 +267,9 @@ export class SessionStream {
       case "plan":
         this.applyReading(patchbaySessionId, session, update, emit);
         break;
+      case "planRemoved":
+        emit({ kind: "planRemoved", patchbaySessionId, planId: update.planId });
+        break;
       case "commands":
         emit({ kind: "commandsAdvertised", patchbaySessionId, commands: update.commands });
         break;
@@ -409,9 +412,9 @@ export class SessionStream {
       this.applyToolCall(patchbaySessionId, session, read.call, read.announced, emit);
       return;
     }
-    // Session-level state, not a transcript event — replaces the pinned
-    // widget's snapshot; it neither appends a block nor interrupts a run.
-    emit({ kind: "planUpdated", patchbaySessionId, entries: read.entries });
+    // Session-level state, not a transcript event — replaces the plan with
+    // its id; it neither appends a block nor interrupts a run.
+    emit({ kind: "planUpdated", patchbaySessionId, plan: read.plan });
   }
 
   /** A user message's chunk. Replay-only by design: a live send appends its

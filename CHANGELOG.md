@@ -13,6 +13,11 @@
   the box, and it is sent only when you send it. With several, Tab opens the
   list. Predicting costs the agent a model call per turn; Preferences ›
   Prompt suggestions turns it off. (#187)
+- **Plans by id.** Patchbay takes ACP's plan operations: an agent can keep
+  several plans and drop one. Checklists share the Plan chip, newest first;
+  a plan written as a document — Claude's approved plan-mode plan — gets a
+  Plan document chip, rendered, that opens whole in an editor tab or as its
+  file. Inside a sub-agent's conversation the strip shows its plans. (#186)
 
 ## 1.2.0 — 2026-12-09
 

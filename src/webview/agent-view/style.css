@@ -228,6 +228,54 @@ body {
   overflow: hidden;
 }
 
+.readout-strip .chip.plan-doc {
+  flex: 0 0 auto;
+}
+
+/* the checklists stacked, newest first, a rule between */
+.overlay-panel .checklist + .checklist {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--pb-border);
+}
+
+/* a plan document renders as the agent's messages do — its own blocks,
+   not the panel's item rows */
+.overlay-panel.plan-doc-panel .items div {
+  padding: 0;
+}
+
+.overlay-panel .plan-doc + .plan-doc {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pb-border);
+}
+
+.overlay-panel .plan-doc {
+  font-size: var(--vscode-font-size, 13px);
+  color: var(--pb-text);
+}
+
+.overlay-panel .plan-doc-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.overlay-panel .plan-doc-actions button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--pb-text-dim);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.overlay-panel .plan-doc-actions button:hover {
+  color: var(--pb-text);
+}
+
 .readout-strip .chip.subagents {
   flex: 0 1 auto;
   overflow: hidden;

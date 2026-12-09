@@ -38,6 +38,9 @@ const CLIENT_DECLARES: {
    * judged by the session's rules over its own root set, and only a
    * granted cancel reaches it. */
   subagents: boolean;
+  /** Plan operations: the agent may keep several plans, each by its id — a
+   * checklist or a markdown document — and remove one. */
+  plan: boolean;
   authTerminal: boolean;
 } = {
   fs: true,
@@ -67,6 +70,10 @@ const CLIENT_DECLARES: {
   // makes routes to it: without that, declaring would turn the agent's
   // delegated work into requests refused for an unknown session.
   subagents: true,
+  // No matrix row: the plan chips are the claim's visible proof. Declared
+  // only because both kinds show and removal is honored — declaring alone
+  // would move an agent's checklist to an update patchbay didn't read.
+  plan: true,
 };
 
 /** What the user decides patchbay declares — read when an agent starts, so
@@ -91,6 +98,7 @@ export function clientCapabilitiesWire(choices: ClientChoices): ClientCapabiliti
     ...(Object.keys(session).length > 0 ? { session } : {}),
     ...(CLIENT_DECLARES.authTerminal ? { auth: { terminal: true } } : {}),
     ...(CLIENT_DECLARES.subagents ? { subagents: {} } : {}),
+    ...(CLIENT_DECLARES.plan ? { plan: {} } : {}),
     // Adopted _meta extensions (meta.ts — the declare flags there are the
     // single source; nothing here names a key).
     ...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),

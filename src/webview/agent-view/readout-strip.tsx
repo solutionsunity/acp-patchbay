@@ -4,8 +4,8 @@
 // The read-out strip between chat and composer: what the agent has done this
 // session, at the eye's resting point, deliberately OUTSIDE the composer — its
 // binding rule ("above the input = what the agent will see") stays intact
-// because nothing here is context. The plan has a row of its own, its label
-// carrying the current step. Below it the sub-agents (subagents-chip.tsx) on
+// because nothing here is context. The plans have a row of their own: the
+// checklist, its label carrying the current step, and the plan documents. Below it the sub-agents (subagents-chip.tsx) on
 // the left, all of them and those at work, then the prompts (prompts-chip.tsx)
 // and the edited files (files-chip.tsx) on the right. Absent when none has anything to show. Each opens a panel growing
 // up from the strip over the chat (readout-panel.tsx); they are sibling
@@ -14,8 +14,10 @@
 // yanking the view open.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PatchbaySessionId } from "../../shared/ids";
-import type { OpenEditorView, PlanEntry, SubagentView, UserBlock } from "../../shared/protocol";
+import type { OpenEditorView, PlanEntry, PlanView, SubagentView, UserBlock } from "../../shared/protocol";
+import { useActions } from "../shared/actions";
 import { Icon } from "../shared/icon";
+import { AgentMarkdown, LocalLinks } from "./chat/markdown";
 import { FilesChip } from "./files-chip";
 import { PromptsChip } from "./prompts-chip";
 import { ReadoutPanel } from "./readout-panel";
@@ -23,11 +25,18 @@ import { atWorkRows, atWorkSummary, rosterLabel, rosterRows } from "./subagent-c
 import { SubagentDot } from "./subagent-head";
 import { SubagentsChip } from "./subagents-chip";
 
-type PanelId = "plan" | "subagents" | "atWork" | "prompts" | "files";
+type PanelId = "plan" | "documents" | "subagents" | "atWork" | "prompts" | "files";
+
+type Checklist = Extract<PlanView, { type: "items" }>;
+type PlanDocument = Extract<PlanView, { type: "markdown" }>;
 
 export function ReadoutStrip(props: {
   patchbaySessionId: PatchbaySessionId;
-  plan: readonly PlanEntry[] | null;
+  /** The plans of the conversation in view — the session's, or the
+   * sub-agent's being read — the most recently changed first. */
+  plans: readonly PlanView[];
+  /** Whose plans they are: the session, or the sub-agent in view. */
+  plansOf: PatchbaySessionId;
   /** The session's sub-agents, nested ones included. */
   subagents: readonly SubagentView[];
   /** Opens a sub-agent's transcript in the chat. */
@@ -53,24 +62,40 @@ export function ReadoutStrip(props: {
   const openChange = (id: PanelId) => (open: boolean) =>
     setOpenId((current) => (open ? id : current === id ? null : current));
 
-  // A plan needs more than one task to be worth a chip.
-  const hasPlan = props.plan !== null && props.plan.length > 1;
+  // A checklist needs more than one task to be worth a chip; a document,
+  // words.
+  const checklists = props.plans.filter((p): p is Checklist => p.type === "items" && p.entries.length > 1);
+  const documents = props.plans.filter((p): p is PlanDocument => p.type === "markdown" && p.content.trim() !== "");
+  const hasPlan = checklists.length > 0;
+  const hasDocuments = documents.length > 0;
   const atWork = atWorkRows(props.subagents, props.patchbaySessionId);
   const anyAtWork = atWork.length > 0;
   // A panel whose chip went away closes with it — left open, it would
   // spring back the moment its chip returns, unasked.
   useEffect(() => {
-    setOpenId((current) => ((current === "plan" && !hasPlan) || (current === "atWork" && !anyAtWork) ? null : current));
-  }, [hasPlan, anyAtWork]);
+    setOpenId((current) =>
+      (current === "plan" && !hasPlan) || (current === "documents" && !hasDocuments) || (current === "atWork" && !anyAtWork) ? null : current,
+    );
+  }, [hasPlan, hasDocuments, anyAtWork]);
   const hasRow = props.subagents.length > 0 || props.prompts.length > 0 || props.files.length > 0;
-  if (!hasPlan && !hasRow) return null;
+  if (!hasPlan && !hasDocuments && !hasRow) return null;
   const atWorkShown = atWorkSummary(atWork.map((row) => row.subagent));
 
   return (
     <div className="readout-strip" ref={stripRef}>
-      {hasPlan && (
+      {(hasPlan || hasDocuments) && (
         <div className="chips">
-          <PlanChip plan={props.plan!} open={openId === "plan"} onOpenChange={openChange("plan")} anchor={stripRef} />
+          {hasPlan && <PlanChip checklists={checklists} open={openId === "plan"} onOpenChange={openChange("plan")} anchor={stripRef} />}
+          {hasDocuments && (
+            <DocumentsChip
+              documents={documents}
+              session={props.patchbaySessionId}
+              plansOf={props.plansOf}
+              open={openId === "documents"}
+              onOpenChange={openChange("documents")}
+              anchor={stripRef}
+            />
+          )}
         </div>
       )}
       {hasRow && (
@@ -138,17 +163,21 @@ const PLAN_STATUS_ICONS = new Map([
   ["cancelled", "circle-slash"],
 ]);
 
+/** The checklists: the chip reads the most recently changed one; its panel
+ * lists each, newest first. ACP gives a plan no title, and its id is the
+ * agent's own, so they are told apart by order alone. */
 function PlanChip({
-  plan,
+  checklists,
   open,
   onOpenChange,
   anchor,
 }: {
-  plan: readonly PlanEntry[];
+  checklists: readonly Checklist[];
   open: boolean;
   onOpenChange(open: boolean): void;
   anchor: RefObject<HTMLDivElement | null>;
 }) {
+  const plan = checklists[0]!.entries;
   const done = plan.filter((e) => e.status === "completed").length;
   const [pulse, setPulse] = useState(false);
   const prevDone = useRef(done);
@@ -182,16 +211,83 @@ function PlanChip({
         </button>
       }
     >
-      {plan.map((e, i) => {
-        const icon = PLAN_STATUS_ICONS.get(e.status);
-        return (
-          <div key={i} className={icon !== undefined ? e.status : undefined}>
-            <Icon name={icon ?? "circle-large"} /> {e.content}
-            {icon === undefined && <span className="prio"> · {e.status}</span>}
-            {e.priority !== undefined && <span className="prio"> · {e.priority}</span>}
+      {checklists.map((checklist) => (
+        <section key={checklist.planId ?? ""} className="checklist">
+          {checklist.entries.map((e, i) => (
+            <PlanEntryRow key={i} entry={e} />
+          ))}
+        </section>
+      ))}
+    </ReadoutPanel>
+  );
+}
+
+function PlanEntryRow({ entry: e }: { entry: PlanEntry }) {
+  const icon = PLAN_STATUS_ICONS.get(e.status);
+  return (
+    <div className={icon !== undefined ? e.status : undefined}>
+      <Icon name={icon ?? "circle-large"} /> {e.content}
+      {icon === undefined && <span className="prio"> · {e.status}</span>}
+      {e.priority !== undefined && <span className="prio"> · {e.priority}</span>}
+    </div>
+  );
+}
+
+/** The plans the agent wrote as documents — a plan it had approved, a design —
+ * each rendered as its messages are, newest first. Its file opens where the
+ * agent keeps one; any of them opens whole in an editor tab. */
+function DocumentsChip({
+  documents,
+  session,
+  plansOf,
+  open,
+  onOpenChange,
+  anchor,
+}: {
+  documents: readonly PlanDocument[];
+  session: PatchbaySessionId;
+  plansOf: PatchbaySessionId;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  anchor: RefObject<HTMLDivElement | null>;
+}) {
+  const send = useActions();
+  // a local link in a plan opens against where its agent works, as one in
+  // the conversation does
+  const openLink = (href: string) =>
+    send(plansOf === session ? { kind: "openLink", patchbaySessionId: session, href } : { kind: "openLink", patchbaySessionId: session, subagentId: plansOf, href });
+  const count = documents.length > 1 ? <span className="frac">{documents.length}</span> : null;
+  return (
+    <ReadoutPanel
+      open={open}
+      onOpenChange={onOpenChange}
+      anchor={anchor}
+      className="plan-doc-panel"
+      title={<>Plan document {count}</>}
+      chip={
+        <button type="button" className={`chip plan-doc ${open ? "active" : ""}`}>
+          <Icon name={open ? "chevron-down" : "chevron-right"} /> Plan document {count}
+        </button>
+      }
+    >
+      {documents.map((doc) => (
+        <section key={doc.planId} className="plan-doc">
+          <div className="plan-doc-actions">
+            {doc.path !== undefined ? (
+              <button type="button" title={doc.path} onClick={() => send({ kind: "openFile", path: doc.path! })}>
+                <Icon name="go-to-file" /> Open file
+              </button>
+            ) : (
+              <button type="button" onClick={() => send({ kind: "openPlanDocument", patchbaySessionId: plansOf, planId: doc.planId })}>
+                <Icon name="link-external" /> Open in editor
+              </button>
+            )}
           </div>
-        );
-      })}
+          <LocalLinks.Provider value={openLink}>
+            <AgentMarkdown text={doc.content} live={false} />
+          </LocalLinks.Provider>
+        </section>
+      ))}
     </ReadoutPanel>
   );
 }

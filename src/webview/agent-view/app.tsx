@@ -10,7 +10,7 @@ import { FailuresOfAgent, ReportFailure } from "../shared/report-failure";
 import { crashOf } from "../shared/shown-failures";
 import { restartOffered } from "../shared/agent-work";
 import { useMemo, useState } from "react";
-import { attaching, type AgentViewState, type PromptSuggestionView, type SubagentView, type UserBlock } from "../../shared/protocol";
+import { attaching, type AgentViewState, type PlanView, type PromptSuggestionView, type SubagentView, type UserBlock } from "../../shared/protocol";
 import { elsewhere, sessionMark, waitingOn } from "../../shared/attention";
 import { useActions } from "../shared/actions";
 import { Icon } from "../shared/icon";
@@ -36,6 +36,7 @@ type Drawer = "agents" | "sessions" | null;
 /** One instance, so a session with no sub-agents keeps its derived view. */
 const NO_SUBAGENTS: readonly SubagentView[] = [];
 const NO_SUGGESTIONS: readonly PromptSuggestionView[] = [];
+const NO_PLANS: readonly PlanView[] = [];
 
 export function App({
   state,
@@ -253,7 +254,8 @@ export function App({
           <ReadoutStrip
             key={active.id}
             patchbaySessionId={active.id}
-            plan={state.activePlan[active.id] ?? null}
+            plans={state.plans[viewed?.id ?? active.id] ?? NO_PLANS}
+            plansOf={viewed?.id ?? active.id}
             subagents={roster}
             onOpenSubagent={(subagent) => setViewing({ session: active.id, subagent })}
             prompts={derived.totals.prompts}

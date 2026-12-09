@@ -184,9 +184,11 @@ const CORPUS: SessionUpdate[] = [
   { sessionUpdate: "compaction_update", compactionId: "c-2", status: "failed", error: "Context too large to summarize" },
   // a notice: live only — the replay never brings it back
   { sessionUpdate: "notice", severity: "warning", title: "Rate limit near", description: "80% used" },
-  // kinds behind client capabilities patchbay doesn't declare
+  // plans by id: a document, a checklist, and a removal
   { sessionUpdate: "plan_update", plan: { type: "markdown", planId: "p-1", content: "# Plan" } },
-  { sessionUpdate: "plan_removed", planId: "p-1" } as SessionUpdate,
+  { sessionUpdate: "plan_update", plan: { type: "items", planId: "p-2", entries: [{ content: "one", status: "pending", priority: "low" }] } },
+  { sessionUpdate: "plan_removed", planId: "p-1" },
+  // a kind behind a client capability patchbay doesn't declare
   { sessionUpdate: "cursor_update", cursorId: "k-1", anchor: { type: "user_message", messageId: "m-1", position: "before" } },
   // the prompts it predicts: offered live, never brought back by the replay
   {
@@ -210,7 +212,7 @@ function rendered(state: AgentViewState, patchbaySessionId: PatchbaySessionId): 
   const view = {
     title: state.sessions.find((s) => s.id === patchbaySessionId)?.title,
     transcript: state.transcripts[patchbaySessionId],
-    plan: state.activePlan[patchbaySessionId],
+    plans: state.plans[patchbaySessionId],
     commands: state.commandsBySession[patchbaySessionId],
     suggestions: state.promptSuggestions[patchbaySessionId],
     usage: state.sessionUsage[patchbaySessionId],

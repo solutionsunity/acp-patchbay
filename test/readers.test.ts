@@ -113,11 +113,32 @@ describe("forModelOnly", () => {
 describe("readSessionUpdate", () => {
   const note = () => {};
 
-  it("a kind with no surface is carried — its name and payload — and noted", () => {
+  it("plans: the whole-replace checklist has no id; a plan update is its id's whole plan; a removal names one", () => {
     const said = vi.fn();
-    const fact = readSessionUpdate({ sessionUpdate: "plan_removed", planId: "p-1" } as SessionUpdate, said);
-    expect(fact).toEqual({ kind: "carried", updateKind: "plan_removed", payload: { planId: "p-1" } });
-    expect(said).toHaveBeenCalledWith("plan_removed has no surface yet — shown as the agent sent it");
+    const entries = [{ content: "Step 1", priority: "high", status: "pending" }] as const;
+    expect(readSessionUpdate({ sessionUpdate: "plan", entries: [...entries] }, said)).toEqual({ kind: "plan", plan: { planId: null, type: "items", entries } });
+    expect(readSessionUpdate({ sessionUpdate: "plan_update", plan: { type: "items", planId: "plan", entries: [...entries] } }, said)).toEqual({
+      kind: "plan",
+      plan: { planId: "plan", type: "items", entries },
+    });
+    expect(
+      readSessionUpdate({ sessionUpdate: "plan_update", plan: { type: "markdown", planId: "design", content: "## Steps", path: "/home/u/PLAN.md" } }, said),
+    ).toEqual({ kind: "plan", plan: { planId: "design", type: "markdown", content: "## Steps", path: "/home/u/PLAN.md" } });
+    expect(readSessionUpdate({ sessionUpdate: "plan_update", plan: { type: "markdown", planId: "plan-mode", content: "## Steps", path: null } }, said)).toEqual({
+      kind: "plan",
+      plan: { planId: "plan-mode", type: "markdown", content: "## Steps" },
+    });
+    expect(readSessionUpdate({ sessionUpdate: "plan_removed", planId: "p-1" }, said)).toEqual({ kind: "planRemoved", planId: "p-1" });
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it("a markdown plan's file named by a path that isn't absolute: noted and left out, the plan still read", () => {
+    const said = vi.fn();
+    expect(readSessionUpdate({ sessionUpdate: "plan_update", plan: { type: "markdown", planId: "design", content: "## Steps", path: "PLAN.md" } }, said)).toEqual({
+      kind: "plan",
+      plan: { planId: "design", type: "markdown", content: "## Steps" },
+    });
+    expect(said.mock.calls).toEqual([["plan design: its file's path isn't absolute — the plan shows without it"]]);
   });
 
   it("a cursor, behind a capability patchbay doesn't declare, is carried", () => {

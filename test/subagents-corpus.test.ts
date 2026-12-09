@@ -37,7 +37,7 @@ function rendered(state: AgentViewState, patchbaySessionId: PatchbaySessionId): 
     subagents: subagents.map((s) => ({
       ...s,
       transcript: state.transcripts[s.id],
-      plan: state.activePlan[s.id],
+      plans: state.plans[s.id],
       usage: state.sessionUsage[s.id],
     })),
   };

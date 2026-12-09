@@ -397,6 +397,12 @@ describe("session client claims", () => {
   });
 });
 
+describe("plan client claim", () => {
+  it("declares plan operations — several plans by id, documents and removal all shown", () => {
+    expect(clientCapabilitiesWire(DEFAULT_PREFERENCES).plan).toEqual({});
+  });
+});
+
 describe("auth.terminal client opt-in", () => {
   it("rides initialize — an agent gating its terminal login offers on it sees the claim", () => {
     expect((clientCapabilitiesWire(DEFAULT_PREFERENCES) as { auth?: unknown }).auth).toEqual({ terminal: true });

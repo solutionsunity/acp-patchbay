@@ -28,7 +28,7 @@ import {
 import type { FakeAgentScript } from "./fake-agent/main";
 import { readUpdate } from "./support/read-update";
 import { orchestratorHarness, type OrchestratorHarnessOptions } from "./support/orchestrator-harness";
-import { methods } from "../src/orchestrator/acp";
+import { methods, type SessionUpdate } from "../src/orchestrator/acp";
 import type { PatchbayAgentId, PatchbayMcpServerId, PatchbaySessionId } from "../src/shared/ids";
 import { deriveTranscript } from "../src/webview/agent-view/chat/view-model";
 import { STORAGE_KEYS } from "../src/orchestrator/stores/storage-keys";
@@ -268,10 +268,16 @@ describe("SessionsStore", () => {
     expect(toolBlock).toMatchObject({ title: "Reading file", status: "completed" });
 
     // A plan is session-level state (ui-rendering-strategy § Plans): it
-    // updates the pinned widget's snapshot and never enters the transcript.
-    expect(state.activePlan[patchbaySessionId]).toEqual([
-      { content: "step one", status: "completed", priority: "medium" },
-      { content: "step two", status: "in_progress", priority: "medium" },
+    // replaces the session's checklist and never enters the transcript.
+    expect(state.plans[patchbaySessionId]).toEqual([
+      {
+        planId: null,
+        type: "items",
+        entries: [
+          { content: "step one", status: "completed", priority: "medium" },
+          { content: "step two", status: "in_progress", priority: "medium" },
+        ],
+      },
     ]);
     expect(state.commandsBySession[patchbaySessionId]).toEqual([
       { name: "review", description: "fake review" },
@@ -279,6 +285,43 @@ describe("SessionsStore", () => {
     ]);
 
     await h.pool.stop("sm2" as PatchbayAgentId);
+  });
+
+  it("plans by their ids: each update its id's whole plan, newest first, even of another type; a removal drops one, an unknown id nothing; a reload rebuilds them", async () => {
+    const h = harness();
+    const agent = "pl1" as PatchbayAgentId;
+    const step = (update: SessionUpdate) => ({ type: "update" as const, update });
+    const a = { content: "step a", status: "completed" as const, priority: "medium" as const };
+    const b = { content: "step b", status: "pending" as const, priority: "medium" as const };
+    await h.connect(
+      spec(
+        {
+          declare: { loadSession: true },
+          turn: [
+            step({ sessionUpdate: "plan_update", plan: { type: "items", planId: "plan", entries: [{ ...a, status: "in_progress" }, b] } }),
+            step({ sessionUpdate: "plan_update", plan: { type: "markdown", planId: "plan-mode", content: "## Do it" } }),
+            step({ sessionUpdate: "plan_update", plan: { type: "items", planId: "plan", entries: [a, b] } }),
+            step({ sessionUpdate: "plan_update", plan: { type: "markdown", planId: "design", content: "## Shape" } }),
+            step({ sessionUpdate: "plan_update", plan: { type: "items", planId: "design", entries: [b] } }),
+            step({ sessionUpdate: "plan_removed", planId: "never-sent" }),
+            step({ sessionUpdate: "plan_removed", planId: "plan-mode" }),
+          ],
+        },
+        "pl1",
+      ),
+    );
+    const id = await h.gates.create(agent, "Fake Agent", cwd);
+    await h.gates.prompt(id, { text: "plan it" });
+    const expected = [
+      { planId: "design", type: "items", entries: [b] },
+      { planId: "plan", type: "items", entries: [a, b] },
+    ];
+    expect(h.state().plans[id]).toEqual(expected);
+    expect(h.state().transcripts[id]!.some((block) => block.kind === "carried")).toBe(false);
+
+    await h.gates.reload(id);
+    expect(h.state().plans[id]).toEqual(expected);
+    await h.pool.stop(agent);
   });
 
   it("stop turn cancels and reports live=false with no crash", async () => {

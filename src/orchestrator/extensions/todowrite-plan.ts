@@ -76,7 +76,7 @@ export function createTodoWritePlanRewriter(): ToolCallRewriter {
       if (status !== "completed" && status !== "failed") return [];
       held.delete(id);
       const plan = status === "completed" ? storedPlan(fact.call) : null;
-      return plan !== null ? [{ kind: "plan", entries: plan }] : frames;
+      return plan !== null ? [{ kind: "plan", plan: { planId: null, type: "items", entries: plan } }] : frames;
     },
     release() {
       const frames = [...held.values()].flat();

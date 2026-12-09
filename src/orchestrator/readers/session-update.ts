@@ -8,8 +8,9 @@
 // noted — until a surface of its own is decided. Nothing an agent sends is
 // dropped without a word.
 import { readConfigOptions } from "./config-options";
-import type { ContentBlock, SessionUpdate } from "../acp";
-import type { AvailableCommand, PlanEntry, PlanUsageInfo, SessionKnobView } from "../../shared/protocol";
+import { isAbsolute } from "node:path";
+import type { ContentBlock, PlanUpdateContent, SessionUpdate } from "../acp";
+import type { AvailableCommand, PlanEntry, PlanUsageInfo, PlanView, SessionKnobView } from "../../shared/protocol";
 import { answerEndOf } from "../extensions";
 import { planUsageOf } from "../meta";
 import { present, readContent, type ContentFact } from "./content";
@@ -31,7 +32,11 @@ export type SessionUpdateFact =
   | { kind: "chunk"; channel: ChunkChannel; messageId: string | null; content: ContentFact }
   /** `announced`: a `tool_call` — the call whole, defaults filled. */
   | { kind: "toolCall"; announced: boolean; call: ToolCallFact }
-  | { kind: "plan"; entries: readonly PlanEntry[] }
+  /** A plan, whole: ACP's whole-replace `plan` (the one checklist with no
+   * id), or a `plan_update` replacing the plan with its id. */
+  | { kind: "plan"; plan: PlanView }
+  /** The agent dismissed the plan with this id. */
+  | { kind: "planRemoved"; planId: string }
   | { kind: "commands"; commands: readonly AvailableCommand[] }
   /** A context reading. `cost` absent = the agent didn't say this time. */
   | { kind: "usage"; used: number; size: number; cost?: { amount: number; currency: string }; answerEnd?: "prompted" | "unprompted"; plan?: Readonly<Record<string, PlanUsageInfo>> }
@@ -80,7 +85,11 @@ export function readSessionUpdate(update: SessionUpdate, note: Note): SessionUpd
     case "tool_call_update":
       return { kind: "toolCall", announced: false, call: readToolCall(update) };
     case "plan":
-      return { kind: "plan", entries: update.entries.map((e) => ({ content: e.content, status: e.status, ...present("priority", e.priority) })) };
+      return { kind: "plan", plan: { planId: null, type: "items", entries: planEntriesOf(update.entries) } };
+    case "plan_update":
+      return { kind: "plan", plan: readPlan(update.plan, note) };
+    case "plan_removed":
+      return { kind: "planRemoved", planId: update.planId };
     case "available_commands_update":
       return {
         kind: "commands",
@@ -128,16 +137,28 @@ export function readSessionUpdate(update: SessionUpdate, note: Note): SessionUpd
       return readSessionMessageChunk(update);
     case "prompt_suggestions_update":
       return { kind: "suggestions", suggestions: readSuggestions(update.suggestions, note) };
-    // Each of these sits behind a client capability patchbay doesn't
-    // declare — an agent that sends one anyway is shown, not silenced.
-    case "plan_update":
-    case "plan_removed":
+    // Behind a client capability patchbay doesn't declare — an agent that
+    // sends it anyway is shown, not silenced.
     case "cursor_update": {
       const { sessionUpdate, ...payload } = update;
       note(`${sessionUpdate} has no surface yet — shown as the agent sent it`);
       return { kind: "carried", updateKind: sessionUpdate, payload };
     }
   }
+}
+
+function planEntriesOf(entries: readonly { content: string; status: string; priority?: string | null }[]): PlanEntry[] {
+  return entries.map((e) => ({ content: e.content, status: e.status, ...present("priority", e.priority) }));
+}
+
+/** A `plan_update`'s plan. A markdown plan's file is named by an absolute
+ * path, as ACP requires; one that isn't is noted and left out — the
+ * content, which is the plan, still shows. */
+function readPlan(plan: PlanUpdateContent, note: Note): PlanView {
+  if (plan.type === "items") return { planId: plan.planId, type: "items", entries: planEntriesOf(plan.entries) };
+  const path = plan.path ?? undefined;
+  if (path !== undefined && !isAbsolute(path)) note(`plan ${plan.planId}: its file's path isn't absolute — the plan shows without it`);
+  return { planId: plan.planId, type: "markdown", content: plan.content, ...(path !== undefined && isAbsolute(path) ? { path } : {}) };
 }
 
 /** The suggestions patchbay can offer, in the agent's order. One carrying a

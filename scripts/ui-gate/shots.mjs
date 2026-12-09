@@ -597,9 +597,9 @@ for (const theme of themesOf("themed")) {
   const planOf = (n) => Array.from({ length: n }, (_, i) => ({ content: `step ${i + 1}`, status: i === 0 ? "in_progress" : "pending", priority: "medium" }));
   await p.click(".readout-strip .chip.plan");
   await p.waitForSelector(".plan-panel", { timeout: 3000 });
-  await p.evaluate((entries) => window.__patch([{ kind: "planUpdated", patchbaySessionId: "s1", entries }]), planOf(1));
+  await p.evaluate((entries) => window.__patch([{ kind: "planUpdated", patchbaySessionId: "s1", plan: { planId: null, type: "items", entries } }]), planOf(1));
   await p.waitForSelector(".readout-strip .chip.plan", { state: "detached", timeout: 3000 });
-  await p.evaluate((entries) => window.__patch([{ kind: "planUpdated", patchbaySessionId: "s1", entries }]), planOf(3));
+  await p.evaluate((entries) => window.__patch([{ kind: "planUpdated", patchbaySessionId: "s1", plan: { planId: null, type: "items", entries } }]), planOf(3));
   await p.waitForSelector(".readout-strip .chip.plan", { timeout: 3000 });
   await settled(p);
   check(`[${theme}] a returning plan arrives collapsed`, (await p.$(".plan-panel")) === null);
@@ -2273,10 +2273,14 @@ if (runs("options-and-plan")) {
       {
         kind: "planUpdated",
         patchbaySessionId: "s1",
-        entries: [
-          { content: "ship it", status: "in_progress", priority: "high" },
-          { content: "tell people", status: "pending" },
-        ],
+        plan: {
+          planId: null,
+          type: "items",
+          entries: [
+            { content: "ship it", status: "in_progress", priority: "high" },
+            { content: "tell people", status: "pending" },
+          ],
+        },
       },
     ]),
   );
@@ -3972,6 +3976,72 @@ if (runs("tool-session-ref")) {
   await card("Task task-1").screenshot({ path: `${OUT}/tool-session-ref.png` });
   await named.locator("button.session-link").click();
   check("[tool session] …its name opens the sub-agent's transcript", await p.waitForSelector('.subagent-bar .subagent-head:has-text("Explore src")', { timeout: 3000 }).then(() => true, () => false));
+  await p.close();
+}
+
+// ── plans by id (#186): the checklists stacked under one chip, newest
+// first; a plan the agent wrote as a document under a chip of its own,
+// rendered as its messages are, its file or the whole plan a click away; a
+// removed plan gone; and the strip following the conversation in view — a
+// sub-agent's plans inside it. Theme-independent. ──
+if (runs("plans")) {
+  const av = agentViewState({ live: false });
+  av.subagents = {
+    s1: [{ id: "s1/a", parentId: "s1", title: "Explore src", description: "general-purpose", conversationTitle: null, state: { state: "running" }, lastKnown: { state: "running" }, cancel: false, cwd: null, additionalDirectories: null, config: [] }],
+  };
+  const call = { kind: "toolCall", id: "task-1", title: "Task task-1", status: "in_progress", toolKind: "think", input: null, output: null, locations: [], content: [{ kind: "session", id: "s1/a" }], diffs: {}, denied: false };
+  av.transcripts = { ...av.transcripts, s1: [...av.transcripts.s1, call], "s1/a": [{ kind: "text", id: "sub-text", text: "Looking." }] };
+  av.plans = { ...av.plans, "s1/a": [{ planId: "plan", type: "items", entries: [{ content: "read a", status: "completed" }, { content: "read b", status: "in_progress" }, { content: "read c", status: "pending" }] }] };
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
+  await renderView(p, "agent-view", av);
+  await p.waitForSelector(".readout-strip .chip.plan");
+  const patch = (events) => p.evaluate((e) => window.__patch(e), events);
+  const chipText = (sel) => p.locator(sel).textContent({ timeout: 2000 }).then((t) => t.trim(), () => null);
+  const last = (kind) => p.evaluate((k) => window.__actions.filter((a) => a.kind === k).at(-1), kind);
+
+  await patch([{ kind: "planUpdated", patchbaySessionId: "s1", plan: { planId: "plan", type: "items", entries: [{ content: "write it", status: "in_progress" }, { content: "test it", status: "pending" }] } }]);
+  await p.waitForFunction(() => document.querySelector(".readout-strip .chip.plan")?.textContent?.includes("0/2"), null, { timeout: 3000 }).catch(() => {});
+  check(`[plans] the checklist chip reads the most recently changed checklist (${await chipText(".readout-strip .chip.plan")})`, (await chipText(".readout-strip .chip.plan"))?.startsWith("Plan 0/2 — write it") === true);
+  await p.click(".readout-strip .chip.plan");
+  await p.waitForSelector(".plan-panel .checklist");
+  const lists = await p.$$eval(".plan-panel .checklist", (els) => els.map((el) => el.textContent.trim().slice(0, 12)));
+  check(`[plans] its panel stacks every checklist, newest first (${JSON.stringify(lists)})`, lists.length === 2 && lists[0].startsWith("write it"));
+  await p.locator(".plan-panel").screenshot({ path: `${OUT}/plans-checklists.png` });
+  await p.click(".plan-panel .head .close");
+
+  check("[plans] no document, no document chip", (await p.locator(".readout-strip .chip.plan-doc").count()) === 0);
+  await patch([{ kind: "planUpdated", patchbaySessionId: "s1", plan: { planId: "plan-mode", type: "markdown", content: "## Ship the fix\n\n1. Write the test in [the parser](src/parser.ts)\n2. Make it pass" } }]);
+  await p.waitForSelector(".readout-strip .chip.plan-doc", { timeout: 3000 });
+  await p.click(".readout-strip .chip.plan-doc");
+  await p.waitForSelector(".plan-doc-panel .plan-doc");
+  check(
+    `[plans] a plan written as a document opens rendered, as the agent's messages are ("${await p.locator(".plan-doc-panel .plan-doc h2").textContent().catch(() => null)}")`,
+    (await p.locator(".plan-doc-panel .plan-doc h2").textContent().catch(() => null)) === "Ship the fix" && (await p.locator(".plan-doc-panel .plan-doc ol li").count()) === 2,
+  );
+  await p.locator(".plan-doc-panel").screenshot({ path: `${OUT}/plans-document.png` });
+  await p.click('.plan-doc-panel a:has-text("the parser")');
+  check(`[plans] a local link in a plan opens against where its agent works (${JSON.stringify(await last("openLink"))})`, JSON.stringify(await last("openLink")) === JSON.stringify({ kind: "openLink", patchbaySessionId: "s1", href: "src/parser.ts" }));
+  await p.click('.plan-doc-panel button:has-text("Open in editor")');
+  check(`[plans] without a file, Open in editor asks for the whole plan in a tab (${JSON.stringify(await last("openPlanDocument"))})`, JSON.stringify(await last("openPlanDocument")) === JSON.stringify({ kind: "openPlanDocument", patchbaySessionId: "s1", planId: "plan-mode" }));
+  await patch([{ kind: "planUpdated", patchbaySessionId: "s1", plan: { planId: "design", type: "markdown", content: "Design notes", path: "/home/u/project/PLAN.md" } }]);
+  await p.waitForFunction(() => document.querySelectorAll(".plan-doc-panel .plan-doc").length === 2, null, { timeout: 3000 }).catch(() => {});
+  check("[plans] two documents: both in the panel, the chip counts them", (await p.locator(".plan-doc-panel .plan-doc").count()) === 2 && (await chipText(".readout-strip .chip.plan-doc")) === "Plan document 2");
+  await p.click('.plan-doc-panel button:has-text("Open file")');
+  check(`[plans] with a file, Open file opens it (${JSON.stringify(await last("openFile"))})`, (await last("openFile"))?.path === "/home/u/project/PLAN.md");
+  await patch([
+    { kind: "planRemoved", patchbaySessionId: "s1", planId: "plan-mode" },
+    { kind: "planRemoved", patchbaySessionId: "s1", planId: "design" },
+  ]);
+  await p.waitForSelector(".readout-strip .chip.plan-doc", { state: "detached", timeout: 3000 }).catch(() => {});
+  check("[plans] removed plans go, their chip and its panel with them", (await p.locator(".readout-strip .chip.plan-doc").count()) === 0 && (await p.locator(".plan-doc-panel").count()) === 0);
+
+  const card = p.locator(".card", { has: p.locator(".tool-hd", { hasText: "Task task-1" }) });
+  const toggle = card.locator('button[aria-label="Show details"]');
+  if ((await toggle.count()) > 0) await toggle.click();
+  await card.locator(".tool-session button.session-link").click();
+  await p.waitForSelector(".subagent-bar", { timeout: 3000 });
+  await p.waitForFunction(() => document.querySelector(".readout-strip .chip.plan")?.textContent?.includes("1/3"), null, { timeout: 3000 }).catch(() => {});
+  check(`[plans] inside a sub-agent's conversation, the strip shows its plan (${await chipText(".readout-strip .chip.plan")})`, (await chipText(".readout-strip .chip.plan"))?.startsWith("Plan 1/3 — read b") === true);
   await p.close();
 }
 

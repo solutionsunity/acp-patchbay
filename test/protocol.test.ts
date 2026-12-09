@@ -253,11 +253,11 @@ describe("plan strip mirrors only what the agent reports", () => {
       {
         kind: "planUpdated",
         patchbaySessionId: "s1" as PatchbaySessionId,
-        entries: [{ content: "step", status: "in_progress" }],
+        plan: { planId: null, type: "items", entries: [{ content: "step", status: "in_progress" }] },
       },
       { kind: "transcriptReset", patchbaySessionId: "s1" as PatchbaySessionId },
     ]);
-    expect(s.activePlan.s1).toBeNull();
+    expect(s.plans.s1).toBeUndefined();
     expect(s.transcripts.s1).toEqual([]);
   });
 });

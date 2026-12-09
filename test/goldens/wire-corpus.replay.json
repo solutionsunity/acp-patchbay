@@ -258,24 +258,12 @@
     {
       "kind": "carried",
       "id": "<id-21>",
-      "updateKind": "plan_update",
-      "payload": "{\n  \"plan\": {\n    \"planId\": \"p-1\",\n    \"content\": \"# Plan\",\n    \"type\": \"markdown\"\n  }\n}"
-    },
-    {
-      "kind": "carried",
-      "id": "<id-22>",
-      "updateKind": "plan_removed",
-      "payload": "{\n  \"planId\": \"p-1\"\n}"
-    },
-    {
-      "kind": "carried",
-      "id": "<id-23>",
       "updateKind": "cursor_update",
       "payload": "{\n  \"cursorId\": \"k-1\",\n  \"anchor\": {\n    \"messageId\": \"m-1\",\n    \"position\": \"before\",\n    \"type\": \"user_message\"\n  }\n}"
     },
     {
       "kind": "toolCall",
-      "id": "<id-24>",
+      "id": "<id-22>",
       "title": "Explore",
       "status": "in_progress",
       "toolKind": "think",
@@ -306,33 +294,50 @@
     },
     {
       "kind": "text",
-      "id": "<id-25>",
+      "id": "<id-23>",
       "text": "Done."
     },
     {
       "kind": "turnEnd",
-      "id": "<id-26>",
+      "id": "<id-24>",
       "startedAt": null,
       "endedAt": null,
       "stopReason": null,
       "usage": null
     }
   ],
-  "plan": [
+  "plans": [
     {
-      "content": "Read the code",
-      "status": "completed",
-      "priority": "high"
+      "planId": "p-2",
+      "type": "items",
+      "entries": [
+        {
+          "content": "one",
+          "status": "pending",
+          "priority": "low"
+        }
+      ]
     },
     {
-      "content": "Make the change",
-      "status": "in_progress",
-      "priority": "medium"
-    },
-    {
-      "content": "Run the tests",
-      "status": "pending",
-      "priority": "low"
+      "planId": null,
+      "type": "items",
+      "entries": [
+        {
+          "content": "Read the code",
+          "status": "completed",
+          "priority": "high"
+        },
+        {
+          "content": "Make the change",
+          "status": "in_progress",
+          "priority": "medium"
+        },
+        {
+          "content": "Run the tests",
+          "status": "pending",
+          "priority": "low"
+        }
+      ]
     }
   ],
   "commands": [

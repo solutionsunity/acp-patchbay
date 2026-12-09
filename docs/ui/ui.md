@@ -65,7 +65,8 @@ placeholder.
 
 | Chip | Where | Behavior |
 |---|---|---|
-| Plan | its own row, above the others | `▸ Plan n/m — current step`, truncating; present only while the agent maintains a plan with >1 tasks; a task completing mid-turn pulses the chip — expand is manual, never forced |
+| Plan | its own row, above the others | `▸ Plan n/m — current step`, truncating — the most recently changed checklist; present only while the agent keeps a checklist with >1 tasks; a task completing mid-turn pulses the chip — expand is manual, never forced |
+| Plan document | the plan row, after Plan | `▸ Plan document`, `2` and up beside it when there are more — present while the agent keeps a plan written as a document (an approved plan-mode plan, a design) (#186) |
 | Sub-agents | left | `⑂ n sub-agents`, truncating, opening the full roster; present once the agent announces one, and it stays once all have stopped; a way in, not a read-out, so no preference hides it |
 | At work | left, after Sub-agents | the most urgent mark, then `k running · j waiting on you · l not confirmed`, each only when there are any, truncating first, whole on hover. The marks are the session marks' dots (amber waits on you, green runs), or a hollow ring in the color it was last seen with once a sub-agent's work is no longer confirmed (the agent lost sight of it, or the connection went). Opens only those; present only while there are any — not the turn's: one still working after the turn ended keeps it; a way in, not a read-out, so no preference hides it |
 | Prompts | right | `💬 n prompts` — present once you have asked something; counts your prompts, never a message the agent's harness injected; a way in, not a read-out, so no preference hides it |
@@ -75,7 +76,15 @@ A chip opens its panel overlaying the chat, growing up from the strip at the
 strip's full width (the drawers' mechanic, mirrored) — X, Escape, re-click, or a
 click elsewhere closes; one panel is open at a time, so opening the other chip's
 panel closes this one. Plan panel: the full checklist (✓ done, ▸ active, ○
-pending, ⊘ cancelled; any other status word shows beside its task).
+pending, ⊘ cancelled; any other status word shows beside its task) — every
+checklist the agent keeps, newest first, a rule between: ACP gives a plan no
+title, so they are told apart by order. Plan document panel: each document
+rendered as the agent's messages are, newest first, with **Open file** where
+the agent keeps it in a file and **Open in editor** where not — a read-only
+tab, the Markdown preview where one exists, that follows the plan as the agent
+replaces it. A removed plan leaves; an emptied checklist hides. The strip
+follows the conversation in view: inside a sub-agent's, the plans are that
+sub-agent's.
 Sub-agents panel: each sub-agent in tree order (nested ones indented under
 their parent) — its mark, its name, what it is doing or why it stopped (`finished` for an
 `idle` report whose stop reason is `end_turn`; with no reason, `idle` as sent),

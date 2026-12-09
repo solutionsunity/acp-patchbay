@@ -36,7 +36,7 @@ import { EditorStateHost } from "./editor-state-host";
 import { runLoginTask } from "./login-task";
 import { SelfVersionHost } from "./self-version-host";
 import { agentErrorText } from "./readers/agent-error";
-import type { ExportPart, SessionName } from "../shared/protocol";
+import type { ExportPart, PlanView, SessionName } from "../shared/protocol";
 import { normalizeRootPath } from "./sessions-store";
 import { openDiagramPanel } from "./webview-host";
 import {
@@ -84,6 +84,8 @@ async function askModal(message: string, choice: string): Promise<boolean> {
   return (await vscode.window.showWarningMessage(message, { modal: true }, choice)) === choice;
 }
 
+/** The address of a plan the agent wrote as a document, opened whole. */
+const PLAN_SCHEME = "patchbay-plan";
 /** A session's mark as a native pick draws it. */
 const MARK_ICON: Record<SessionMark, string> = { waiting: "bell-dot", unseen: "circle-filled", running: "sync" };
 const OPEN_IN_TAB: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon("window"), tooltip: "Open in tab" };
@@ -272,6 +274,27 @@ export class OrchestratorHost {
         if (now !== null && !byItsTab && this.listLayout()) void this.openApart(now, "tab").catch(this.orchestrator.logCatch(`open tab ${now}`));
       }),
     });
+    // A plan the agent wrote as a document, opened whole: a read-only
+    // document read from what its session holds when the editor asks — the
+    // tab follows the plan as the agent replaces it, and says so once the
+    // plan is gone.
+    const planDocuments = new vscode.EventEmitter<vscode.Uri>();
+    let plansSeen = this.orchestrator.agentView.current.plans;
+    this.editorSubscriptions.push(
+      planDocuments,
+      vscode.workspace.registerTextDocumentContentProvider(PLAN_SCHEME, {
+        onDidChange: planDocuments.event,
+        provideTextDocumentContent: (uri) => this.planDocument(uri)?.content ?? "This plan is no longer in the session.",
+      }),
+      {
+        dispose: this.orchestrator.agentView.onChange(() => {
+          const plans = this.orchestrator.agentView.current.plans;
+          if (plans === plansSeen) return;
+          plansSeen = plans;
+          for (const doc of vscode.workspace.textDocuments) if (doc.uri.scheme === PLAN_SCHEME) planDocuments.fire(doc.uri);
+        }),
+      },
+    );
     this.editorSubscriptions.push(
       vscode.window.onDidChangeTextEditorSelection(pushEditorContext),
       vscode.window.onDidChangeActiveTextEditor(pushEditorContext),
@@ -620,6 +643,27 @@ export class OrchestratorHost {
     if (open.isDirty && !(await open.save())) {
       throw new Error(`failed to save ${path} after write`);
     }
+  }
+
+  /** The markdown plan a plan document's address names, as its session holds
+   * it now — undefined once it's gone. */
+  private planDocument(uri: vscode.Uri): Extract<PlanView, { type: "markdown" }> | undefined {
+    const at = new URLSearchParams(uri.query);
+    const plans = this.orchestrator.agentView.current.plans[at.get("session") ?? ""] ?? [];
+    return plans.find((p): p is Extract<PlanView, { type: "markdown" }> => p.type === "markdown" && p.planId === at.get("plan"));
+  }
+
+  /** A plan the agent wrote as a document, whole in an editor tab — its
+   * Markdown preview where one exists, the text itself where not. */
+  private async openPlanDocument(patchbaySessionId: PatchbaySessionId, planId: string): Promise<void> {
+    const uri = vscode.Uri.from({
+      scheme: PLAN_SCHEME,
+      // the tab's name; the plan is found by the query
+      path: `/${planId.replace(/[\\/]/g, "-")}.md`,
+      query: new URLSearchParams({ session: patchbaySessionId, plan: planId }).toString(),
+    });
+    if (this.planDocument(uri) === undefined) throw new Error(`the session holds no plan document ${planId}`);
+    await vscode.commands.executeCommand("markdown.showPreview", uri).then(undefined, () => vscode.window.showTextDocument(uri));
   }
 
   /** A rendered mermaid SVG, opened as an editor-area panel — the agent
@@ -1198,6 +1242,9 @@ export class OrchestratorHost {
         break;
       case "openDiagram":
         this.openDiagram(action.svg);
+        break;
+      case "openPlanDocument":
+        await this.openPlanDocument(action.patchbaySessionId, action.planId);
         break;
       case "reportFailure":
         await this.reportFailure(action.failure);
