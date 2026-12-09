@@ -18,6 +18,10 @@
   a plan written as a document — Claude's approved plan-mode plan — gets a
   Plan document chip, rendered, that opens whole in an editor tab or as its
   file. Inside a sub-agent's conversation the strip shows its plans. (#186)
+- **Edit a sent prompt.** Where the agent marks a place to fork before a
+  prompt (Claude does), the prompt offers Edit: a new session opens with the
+  history up to it and the prompt waiting in its composer, files and
+  mentions included, to change and send. The original stays. (#185, #91)
 
 ## 1.2.0 — 2026-12-09
 

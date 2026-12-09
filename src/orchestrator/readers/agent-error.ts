@@ -38,6 +38,12 @@ export function authRequiredReasonOf(err: unknown): { reason: string | null } | 
   return reason === null ? null : { reason };
 }
 
+/** Whether the agent refused a request's parameters (-32602, Invalid
+ * params) — for a cursor, the agent no longer acting at it. */
+export function refusedParams(err: unknown): boolean {
+  return err instanceof RequestError && err.code === -32602;
+}
+
 function dataText(data: unknown): string | null {
   if (data == null) return null;
   if (typeof data === "string") return data.trim() === "" ? null : data.trim();

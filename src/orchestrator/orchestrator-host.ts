@@ -985,6 +985,12 @@ export class OrchestratorHost {
       case "forkSession":
         await this.orchestrator.forkSession(action.patchbaySessionId);
         break;
+      case "editPrompt":
+        await this.orchestrator.editPrompt(action.patchbaySessionId, action.blockId);
+        break;
+      case "takeComposerPrefill":
+        this.orchestrator.agentView.emit({ kind: "composerPrefillTaken", seq: action.seq });
+        break;
       case "renameSession":
         await this.orchestrator.renameSession(action.patchbaySessionId, action.title);
         break;
@@ -1041,7 +1047,7 @@ export class OrchestratorHost {
         break;
       case "restagePromptFiles":
         {
-          const missed = await this.orchestrator.sessions.restagePromptFiles(action.patchbaySessionId, action.blockId, action.chipIds);
+          const missed = await this.orchestrator.sessions.restagePromptFiles(action.patchbaySessionId, action.blockId, action.chipIds, action.from);
           if (missed.length > 0) vscode.window.showWarningMessage(`Reused without ${missed.join("; ")}.`);
         }
         break;

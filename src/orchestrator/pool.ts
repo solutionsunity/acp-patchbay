@@ -837,12 +837,15 @@ export class AgentPool {
     cwd: string,
     mcpServers: acp.McpServer[] = [],
     additionalDirectories: string[] = [],
+    /** The agent's cursor to fork at — the history before it; absent: the
+     * whole session. */
+    cursorId?: string,
   ): Promise<SessionOpenedFact> {
     const entry = this.running(patchbayAgentId);
     const response = await this.request(
       entry,
       acp.methods.agent.session.fork,
-      { sessionId, cwd, mcpServers, ...this.dirsIfAdvertised(entry.declared, additionalDirectories) },
+      { sessionId, cwd, mcpServers, ...this.dirsIfAdvertised(entry.declared, additionalDirectories), ...(cursorId !== undefined ? { cursorId } : {}) },
       readSessionOpened("session/fork"),
     );
     entry.sessions.set(response.sessionId, cwd);

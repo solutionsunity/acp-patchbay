@@ -1058,10 +1058,29 @@ again after every list read; the session row shows it as "Forked from
 earlier messages are the agent's to show: where the agent declares
 `session/load` the fork is read back from it; where it can't, the fork says
 so. Patchbay copies no transcript — an emulated branch would be a cache
-presented as a conversation. `session/fork` takes no point to fork at, so
-forking at an earlier turn, and editing a sent prompt to fork from there,
-wait for ACP to name points in a session (the session-cursor and rewind
-proposals).
+presented as a conversation.
+
+**Edit: a fork before a sent prompt** (#185, #91, the session-cursors RFD).
+An agent names the positions it can fork at with cursors (`cursor_update`,
+behind `session.cursors`, declared). The stream places each one, when first
+announced, on the block of the entity its anchor names — it records which
+blocks each message became — and never by a guess: an anchor it can't read,
+or one naming an entity the transcript doesn't hold, is never placed. Later
+updates change only whether the agent forks there; a replay rebuilds them;
+a fork the agent refuses as invalid (-32602) takes the cursor out of the
+offer. The fork place is the prompt alone, by decision (2026-12-09): a
+cursor before it, or — ACP v1 not reporting a prompt sent live — after the
+last entity before it; cursors elsewhere are held, not offered, until the
+feature matures. One rule (`src/shared/prompt-edit.ts`) says where, for the
+view's Edit and the orchestrator's act. Edit forks at the cursor
+(`session/fork` with `cursorId`; the store refuses a cursor not announced
+and forking now) and puts the prompt's words in the fork's composer through
+the view state's `composerPrefill` — waiting until a view showing the fork
+takes it, a tab that opens later included, and gone once taken, so no box is
+filled twice — its files staged again from the session it was sent in;
+nothing is sent. A first prompt has nothing to fork at: its
+Edit opens a new session. Deleting a message stays out — ACP has no way to
+remove history.
 
 ## Rename
 

@@ -21,6 +21,8 @@ import { useActions } from "../../shared/actions";
 import { chatPaneProgress } from "../../shared/agent-work";
 import { Icon } from "../../shared/icon";
 import { count } from "../../../shared/count";
+import { promptEdit } from "../../../shared/prompt-edit";
+import { sessionOffers } from "../../../shared/session-offers";
 import { formatDuration, itemId, type TranscriptView, type TurnRollup } from "./view-model";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
 import { Disclosure } from "../../shared/disclosure";
@@ -31,6 +33,7 @@ import {
   ContentPartView,
   InjectedUser,
   NoticeLine,
+  PromptEdits,
   PromptNav,
   SessionLink,
   SessionMessage,
@@ -431,6 +434,17 @@ export function Chat(props: {
     goTo(props.goTo.id);
   }, [props.goTo, goTo]);
   const promptNav = useMemo(() => ({ order: derived.totals.prompts.map((p) => p.id), goTo }), [derived.totals.prompts, goTo]);
+  // Edit where the agent forks before a prompt — the session's own
+  // transcript only; one rule with the orchestrator's (prompt-edit.ts).
+  const cursors = active !== null ? props.state.cursors[active.id] : undefined;
+  const forks = sessionOffers(agents.find((a) => a.id === active?.patchbayAgentId)?.capabilities).fork;
+  const promptEdits = useMemo(
+    () => ({
+      editable: (id: string) => props.subagent === undefined && promptEdit(blocks, cursors ?? [], id, forks) !== null,
+      edit: (id: string) => active !== null && send({ kind: "editPrompt", patchbaySessionId: active.id, blockId: id }),
+    }),
+    [blocks, cursors, forks, props.subagent, active?.id, send],
+  );
 
   // Where each session was left reading, by this view alone — render state:
   // a reload starts every session at its end. A session left following its
@@ -621,6 +635,7 @@ export function Chat(props: {
     <TerminalBlocks.Provider value={terminalBlocks}>
     <ToolDisplayPrefs.Provider value={props.state.preferences}>
     <PromptNav.Provider value={promptNav}>
+    <PromptEdits.Provider value={promptEdits}>
     <LocalLinks.Provider value={openLocalLink}>
     {props.subagent !== undefined && (
       <div className="subagent-bar">
@@ -724,6 +739,7 @@ export function Chat(props: {
       )}
     </div>
     </LocalLinks.Provider>
+    </PromptEdits.Provider>
     </PromptNav.Provider>
     </ToolDisplayPrefs.Provider>
     </TerminalBlocks.Provider>,

@@ -245,14 +245,8 @@
       "description": "80% used"
     },
     {
-      "kind": "carried",
-      "id": "<id-20>",
-      "updateKind": "cursor_update",
-      "payload": "{\n  \"cursorId\": \"k-1\",\n  \"anchor\": {\n    \"messageId\": \"m-1\",\n    \"position\": \"before\",\n    \"type\": \"user_message\"\n  }\n}"
-    },
-    {
       "kind": "toolCall",
-      "id": "<id-21>",
+      "id": "<id-20>",
       "title": "Explore",
       "status": "in_progress",
       "toolKind": "think",
@@ -283,12 +277,12 @@
     },
     {
       "kind": "text",
-      "id": "<id-22>",
+      "id": "<id-21>",
       "text": "Done."
     },
     {
       "kind": "turnEnd",
-      "id": "<id-23>",
+      "id": "<id-22>",
       "startedAt": "<time>",
       "endedAt": "<time>",
       "stopReason": "end_turn",
@@ -327,6 +321,14 @@
           "priority": "low"
         }
       ]
+    }
+  ],
+  "cursors": [
+    {
+      "cursorId": "k-1",
+      "blockId": "<id-3>",
+      "position": "after",
+      "fork": false
     }
   ],
   "commands": [

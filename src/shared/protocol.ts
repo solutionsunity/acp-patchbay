@@ -197,6 +197,12 @@ export type Action =
    * removes the session from the agent's history, after the user confirms;
    * Close stops its work and takes it off the list. */
   | { kind: "forkSession"; patchbaySessionId: PatchbaySessionId }
+  /** Edit a sent prompt: the session forked at the agent's cursor before it
+   * — or, for the first prompt, a new one — its words in the new session's
+   * composer, sent only when the user sends them. */
+  | { kind: "editPrompt"; patchbaySessionId: PatchbaySessionId; blockId: string }
+  /** A composer took the edited prompt waiting for it. */
+  | { kind: "takeComposerPrefill"; seq: number }
   | { kind: "renameSession"; patchbaySessionId: PatchbaySessionId; title: string }
   | { kind: "deleteSession"; patchbaySessionId: PatchbaySessionId }
   | { kind: "closeSession"; patchbaySessionId: PatchbaySessionId }
@@ -229,7 +235,15 @@ export type Action =
    * words are back in the composer): images and attached files come back
    * staged under `chipIds` — the ids the composer placed their tokens
    * under, in the prompt's order; what can't is said. */
-  | { kind: "restagePromptFiles"; patchbaySessionId: PatchbaySessionId; blockId: string; chipIds: readonly string[] }
+  | {
+      kind: "restagePromptFiles";
+      patchbaySessionId: PatchbaySessionId;
+      blockId: string;
+      chipIds: readonly string[];
+      /** The session whose transcript holds the prompt — an edited prompt's,
+       * staged again in the session its edit opened. Absent: this one. */
+      from?: PatchbaySessionId;
+    }
   /** Debounced durable save of the composer's per-session draft. */
   | { kind: "setSessionDraft"; patchbaySessionId: PatchbaySessionId; draft: string }
   /** A Settings card's knob editor expanded (open) or collapsed — the
@@ -1504,6 +1518,16 @@ export interface PlanEntry {
   priority?: string;
 }
 
+/** A position in a session's history the agent can act at — a session
+ * cursor — placed on the transcript block of the entity its anchor names:
+ * before that block, or after it. `fork`: the agent forks there. */
+export interface CursorView {
+  cursorId: string;
+  blockId: string;
+  position: "before" | "after";
+  fork: boolean;
+}
+
 /** A plan the agent keeps for a session, by its id for it: a checklist, or a
  * markdown document — with the absolute path of its file where the agent
  * keeps one. `planId` null: the one checklist of ACP's whole-replace `plan`
@@ -2012,6 +2036,16 @@ export interface AgentViewState {
    * per-turn transcript, so an update replaces the plan with its id instead
    * of repeating a card per turn. Absent = none. */
   plans: Readonly<Record<string, readonly PlanView[]>>;
+  /** The cursors each session's agent announced that patchbay could place,
+   * in announcement order — history like the transcript: a replay rebuilds
+   * them. Absent = none. */
+  cursors: Readonly<Record<string, readonly CursorView[]>>;
+  /** A prompt to put in a session's empty composer — an edited prompt's
+   * words in the session its edit opened — waiting until a view showing that
+   * session takes it, however late its view opens (a new tab), and gone once
+   * taken, so nothing fills a box twice. `from` is the session whose
+   * transcript holds the prompt, where its files are staged again from. */
+  composerPrefill: { seq: number; patchbaySessionId: PatchbaySessionId; from: PatchbaySessionId; prompt: UserBlock } | null;
   /** ISO start time of the in-flight turn, per session — the live elapsed
    * ticker's basis; cleared when the turn's TurnEndBlock lands. */
   activeTurn: Readonly<Record<string, string>>;
@@ -2208,6 +2242,8 @@ export const initialAgentViewState: AgentViewState = {
   transcripts: {},
   subagents: {},
   plans: {},
+  cursors: {},
+  composerPrefill: null,
   activeTurn: {},
   commandsBySession: {},
   promptSuggestions: {},
@@ -2363,6 +2399,14 @@ export type AgentViewEvent =
   /** The agent dismissed the plan with this id; one the session doesn't hold
    * changes nothing. */
   | { kind: "planRemoved"; patchbaySessionId: PatchbaySessionId; planId: string }
+  /** A cursor, whole, by its id — placed when first announced, its
+   * capabilities as last said. */
+  | { kind: "cursorUpdated"; patchbaySessionId: PatchbaySessionId; cursor: CursorView }
+  /** An edited prompt's words, for the composer of the session the edit
+   * opened. */
+  | { kind: "composerPrefilled"; patchbaySessionId: PatchbaySessionId; from: PatchbaySessionId; prompt: UserBlock }
+  /** A composer took the waiting prompt `seq`. */
+  | { kind: "composerPrefillTaken"; seq: number }
   /** A prompt turn began (send time) / resolved — the turnEnd block carries
    * both timestamps so the reducer never has to reconstruct them. The
    * nullable trio is the replay-synthesized boundary (see TurnEndBlock):
@@ -2808,6 +2852,7 @@ export function reduceAgentView(
       const { [event.patchbaySessionId]: _c, ...commandsBySession } = base.commandsBySession;
       const { [event.patchbaySessionId]: _g, ...promptSuggestions } = state.promptSuggestions;
       const { [event.patchbaySessionId]: _p, ...plans } = base.plans;
+      const { [event.patchbaySessionId]: _cu, ...cursors } = state.cursors;
       const { [event.patchbaySessionId]: _a, ...activeTurn } = state.activeTurn;
       const { [event.patchbaySessionId]: _x, ...contextChips } = state.contextChips;
       const { [event.patchbaySessionId]: _k, ...sessionKnobs } = state.sessionKnobs;
@@ -2829,6 +2874,7 @@ export function reduceAgentView(
         commandsBySession,
         promptSuggestions,
         plans,
+        cursors,
         activeTurn,
         contextChips,
         sessionKnobs,
@@ -2855,9 +2901,11 @@ export function reduceAgentView(
       const { [event.patchbaySessionId]: _a, ...activeTurn } = state.activeTurn;
       const { [event.patchbaySessionId]: _g, ...promptSuggestions } = state.promptSuggestions;
       const { [event.patchbaySessionId]: _p, ...plans } = base.plans;
+      const { [event.patchbaySessionId]: _k, ...cursors } = state.cursors;
       return {
         ...withTranscript(base, event.patchbaySessionId, []),
         plans,
+        cursors,
         activeTurn,
         promptSuggestions,
       };
@@ -2952,6 +3000,17 @@ export function reduceAgentView(
       const held = (state.plans[event.patchbaySessionId] ?? []).filter((p) => p.planId !== event.plan.planId);
       return { ...state, plans: { ...state.plans, [event.patchbaySessionId]: [event.plan, ...held] } };
     }
+    case "cursorUpdated": {
+      const held = (state.cursors[event.patchbaySessionId] ?? []).filter((c) => c.cursorId !== event.cursor.cursorId);
+      return { ...state, cursors: { ...state.cursors, [event.patchbaySessionId]: [...held, event.cursor] } };
+    }
+    case "composerPrefilled":
+      return {
+        ...state,
+        composerPrefill: { seq: (state.composerPrefill?.seq ?? 0) + 1, patchbaySessionId: event.patchbaySessionId, from: event.from, prompt: event.prompt },
+      };
+    case "composerPrefillTaken":
+      return state.composerPrefill?.seq === event.seq ? { ...state, composerPrefill: null } : state;
     case "planRemoved": {
       const held = state.plans[event.patchbaySessionId] ?? [];
       if (!held.some((p) => p.planId === event.planId)) return state;

@@ -75,7 +75,9 @@ import { elicitationResponseOf, formFieldsOf, type ElicitationScope } from "./re
 import { AgentPool } from "./pool";
 import { agentErrorText, authRequiredReasonOf } from "./readers/agent-error";
 import { Cancelled, Queue } from "./queue";
-import type { AgentUpdate, ExportPart, McpServerWork } from "../shared/protocol";
+import type { AgentUpdate, ExportPart, McpServerWork, UserBlock } from "../shared/protocol";
+import { promptEdit } from "../shared/prompt-edit";
+import { sessionOffers } from "../shared/session-offers";
 import { type AttachWork, SessionGates } from "./session-gates";
 import { SessionsStore, type SessionConnectionOperations } from "./sessions-store";
 import { WireLog } from "./wire-log";
@@ -1644,6 +1646,31 @@ export class Orchestrator {
       await this.sessionGates.fork(patchbaySessionId, session.title);
     } catch (err) {
       this.ports.warnCatch(`fork ${patchbaySessionId}`, `"${session.title}" was not forked`)(err);
+    }
+  }
+
+  /** A sent prompt's Edit: the session forked at the agent's cursor before
+   * the prompt — or, for the session's first prompt, a new session with its
+   * agent — and the prompt's words put in the new session's composer, sent
+   * only when the user sends them. The original stays as it is. The agent
+   * is connected if it is off; an edit it refuses says why. */
+  async editPrompt(patchbaySessionId: PatchbaySessionId, blockId: string): Promise<void> {
+    const view = this.agentView.current;
+    const session = view.sessions.find((s) => s.id === patchbaySessionId);
+    const blocks = view.transcripts[patchbaySessionId] ?? [];
+    const prompt = blocks.find((b): b is UserBlock => b.kind === "user" && b.id === blockId);
+    if (session === undefined || prompt === undefined) return;
+    try {
+      const edit = promptEdit(blocks, view.cursors[patchbaySessionId] ?? [], blockId, sessionOffers(this.agents.matrix(session.patchbayAgentId)).fork);
+      if (edit === null) throw new Error("the agent offers no place to fork before this prompt");
+      if (this.agents.row(session.patchbayAgentId)?.status !== "running") await this.gates.connect(session.patchbayAgentId);
+      const opened =
+        edit.kind === "fork"
+          ? await this.sessionGates.fork(patchbaySessionId, session.title, edit.cursorId)
+          : await this.sessionGates.create(session.patchbayAgentId, this.agents.name(session.patchbayAgentId) ?? session.title, this.workspaceCwd);
+      this.agentView.emit({ kind: "composerPrefilled", patchbaySessionId: opened, from: patchbaySessionId, prompt });
+    } catch (err) {
+      this.ports.warnCatch(`edit prompt ${patchbaySessionId}`, `The prompt in "${session.title}" can't be edited`)(err);
     }
   }
 

@@ -13,7 +13,7 @@
 // crash/restart, not an in-memory shortcut).
 //
 // Script arrives as JSON in the FAKE_AGENT_SCRIPT env var.
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk/unstable";
@@ -189,6 +189,11 @@ export interface FakeAgentScript {
   /** session/set_title answers with the stored title only — no
    * session_info_update for a loaded session (the spec's MAY, left out). */
   titleSetRepliesOnly?: boolean;
+  /** The cursors it forks at, by id, each with how many user messages of
+   * the session's record come before it: a fork at one keeps the history up
+   * to that message. A fork at any other cursor is refused as Invalid
+   * params, as ACP has an agent refuse a cursor it didn't issue. */
+  forkCursors?: Record<string, number>;
   /** The prompts it predicts after each turn, sent once the turn's answer
    * is out — only to a client that declares `session.promptSuggestions`,
    * never recorded (a suggestion is no part of the history). A prompt
@@ -995,11 +1000,23 @@ const app = acp
     }
     const parent = sessions.get(ctx.params.sessionId);
     if (!parent) throw acp.RequestError.invalidRequest("unknown session");
+    const cursorId = ctx.params.cursorId ?? undefined;
+    const kept = cursorId === undefined ? undefined : script.forkCursors?.[cursorId];
+    if (cursorId !== undefined && kept === undefined) throw acp.RequestError.invalidParams(undefined, `no cursor ${cursorId} in this session`);
     const id = `${parent.id}-fork-${++sessionCounter}`;
     // "Based on the context of an existing one": the fork carries the
-    // original's recorded history, so a session/load of it replays that.
+    // original's recorded history, so a session/load of it replays that —
+    // at a cursor, the history before it.
     const record = storeFile(parent.cwd, parent.id);
-    if (existsSync(record)) copyFileSync(record, storeFile(parent.cwd, id));
+    if (existsSync(record)) {
+      if (kept === undefined) copyFileSync(record, storeFile(parent.cwd, id));
+      else {
+        const lines = readFileSync(record, "utf8").split("\n").filter((line) => line.trim() !== "");
+        let users = 0;
+        const cut = lines.findIndex((line) => line.includes('"user_message_chunk"') && ++users > kept);
+        writeFileSync(storeFile(parent.cwd, id), (cut < 0 ? lines : lines.slice(0, cut)).map((line) => `${line}\n`).join(""));
+      }
+    }
     sessions.set(id, {
       id,
       cwd: parent.cwd,

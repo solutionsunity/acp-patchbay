@@ -235,6 +235,8 @@ export function agentViewState({ live }) {
     activeTurn: live ? { s1: new Date(Date.now() - 42_000).toISOString() } : {},
     commandsBySession: { s1: [{ name: "create-plan", description: "draft a plan" }, { name: "review" }, longCommand] },
     promptSuggestions: {},
+    cursors: {},
+    composerPrefill: null,
     sessionUsage: {},
     contextChips: { s1: [] }, sessionKnobs: { s1: [] }, promptQueue: { s1: [longQueuedPrompt] }, drafts: {},
     contextRoots: { s1: [] }, workspaceRoots: ["/ws"], liveSelection: null,

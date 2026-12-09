@@ -33,6 +33,10 @@ const CLIENT_DECLARES: {
   /** The agent tells the user things outside its answer as notices —
    * shown as a line in the transcript, never folded into the reply. */
   sessionNotices: boolean;
+  /** The agent names positions in a session's history it can act at —
+   * placed on the transcript, a fork cursor before a prompt is where the
+   * prompt can be edited. */
+  sessionCursors: boolean;
   /** The agent may show the sub-agents its sessions start: each one's
    * updates and requests are attributed to it inside its session, it is
    * judged by the session's rules over its own root set, and only a
@@ -64,6 +68,9 @@ const CLIENT_DECLARES: {
   sessionCompaction: true,
   // Nor here: the transcript's notice line is the proof.
   sessionNotices: true,
+  // Nor here: a sent prompt's Edit is the proof. Unstable (the
+  // session-cursors RFD), read with the RFD's rules.
+  sessionCursors: true,
   // Nor here: no agent-side claim exists to set it against — the first
   // sub-agent an agent announces is the proof, and the sub-agents chip
   // shows it. Declared only because every request and update a sub-agent
@@ -110,6 +117,7 @@ function sessionWire(choices: ClientChoices): {
   configOptions?: { boolean: Record<string, never> };
   compaction?: Record<string, never>;
   notices?: Record<string, never>;
+  cursors?: Record<string, never>;
   promptSuggestions?: Record<string, never>;
 } {
   return {
@@ -118,6 +126,7 @@ function sessionWire(choices: ClientChoices): {
     ...(CLIENT_DECLARES.sessionConfigOptions ? { configOptions: { boolean: {} } } : {}),
     ...(CLIENT_DECLARES.sessionCompaction ? { compaction: {} } : {}),
     ...(CLIENT_DECLARES.sessionNotices ? { notices: {} } : {}),
+    ...(CLIENT_DECLARES.sessionCursors ? { cursors: {} } : {}),
     // `{}`: text and file links only — the composer holds no other kind.
     ...(choices.promptSuggestions ? { promptSuggestions: {} } : {}),
   };

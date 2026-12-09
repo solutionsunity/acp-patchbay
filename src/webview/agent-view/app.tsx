@@ -9,7 +9,7 @@
 import { FailuresOfAgent, ReportFailure } from "../shared/report-failure";
 import { crashOf } from "../shared/shown-failures";
 import { restartOffered } from "../shared/agent-work";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { attaching, type AgentViewState, type PlanView, type PromptSuggestionView, type SubagentView, type UserBlock } from "../../shared/protocol";
 import { elsewhere, sessionMark, waitingOn } from "../../shared/attention";
 import { useActions } from "../shared/actions";
@@ -57,7 +57,19 @@ export function App({
   // A prompt the prompts chip asked for — brought into view in the
   // transcript, or put back in the composer. A new `seq` is the request.
   const [goTo, setGoTo] = useState<{ seq: number; id: string } | null>(null);
-  const [reuse, setReuse] = useState<{ seq: number; prompt: UserBlock } | null>(null);
+  const [reuse, setReuse] = useState<{ seq: number; prompt: UserBlock; from?: PatchbaySessionId } | null>(null);
+  // An edited prompt's words, waiting for the session its edit opened: put
+  // in the composer once that session is the one in front here — in a tab
+  // that opens later too — and taken, so no other view or reload fills a
+  // box with it again.
+  const tookPrefill = useRef<number | null>(null);
+  const prefill = state.composerPrefill;
+  useEffect(() => {
+    if (prefill === null || prefill.seq === tookPrefill.current || state.activePatchbaySessionId !== prefill.patchbaySessionId) return;
+    tookPrefill.current = prefill.seq;
+    setReuse((r) => ({ seq: (r?.seq ?? 0) + 1, prompt: prefill.prompt, from: prefill.from }));
+    send({ kind: "takeComposerPrefill", seq: prefill.seq });
+  }, [prefill, state.activePatchbaySessionId]);
   // A sub-agent's transcript shown in its session's chat instead of the
   // session's own — a view of this pane only, gone with a session switch.
   const [viewing, setViewing] = useState<{ session: PatchbaySessionId; subagent: PatchbaySessionId } | null>(null);

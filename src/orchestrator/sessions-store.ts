@@ -63,7 +63,7 @@ import { type AgentPool, ConnectionLost } from "./pool";
 import { isUnder } from "./broker";
 import { newBlockId } from "./block-ids";
 import { SessionStream, type Peers, type StreamState } from "./session-stream";
-import { agentErrorText } from "./readers/agent-error";
+import { agentErrorText, refusedParams } from "./readers/agent-error";
 import { NoteLog } from "./readers/notes";
 import { sessionMetaOf, type SessionUpdateFact, type SuggestionFact } from "./readers/session-update";
 import type { SubagentFact, SubagentStateFact } from "./readers/subagent";
@@ -355,6 +355,8 @@ function freshStream(): StreamState {
     compactions: new Map(),
     replayTurnDirty: false,
     messages: new Map(),
+    messageBlocks: new Map(),
+    cursors: new Map(),
   };
 }
 
@@ -707,7 +709,7 @@ export class SessionsStore {
   private async attachSession(
     target:
       | { via: "new" }
-      | { via: "fork"; from: PatchbaySessionId }
+      | { via: "fork"; from: PatchbaySessionId; cursorId?: string }
       | { via: "load" | "resume"; patchbaySessionId: PatchbaySessionId },
     patchbayAgentId: PatchbayAgentId,
     opts: { cwd?: string; roots?: readonly string[]; mcpServers?: readonly PatchbayMcpServerId[] } = {},
@@ -754,7 +756,7 @@ export class SessionsStore {
       const r = await unlessAborted(
         from === undefined
           ? this.pool.newSession(patchbayAgentId, cwd, mcpServers, roots)
-          : this.pool.fork(patchbayAgentId, from, cwd, mcpServers, roots),
+          : this.pool.fork(patchbayAgentId, from, cwd, mcpServers, roots, target.via === "fork" ? target.cursorId : undefined),
         signal,
       );
       this.hooks.onRealSessionAttached?.(patchbayAgentId, r.sessionId);
@@ -969,19 +971,29 @@ export class SessionsStore {
    * facts since no list carries it. Its earlier messages are the agent's to show: where the
    * agent replays a session (`session/load`) the fork is read back from
    * it, and where it can't, the fork says so — patchbay copies no
-   * transcript. */
-  async fork(patchbaySessionId: PatchbaySessionId, title: string, signal: AbortSignal): Promise<PatchbaySessionId> {
+   * transcript. At a cursor (`cursorId`), only the history before it: one
+   * the agent announced on this attachment and forks at now — refused
+   * otherwise; one the agent refuses as no longer valid (-32602) is no
+   * longer offered. */
+  async fork(patchbaySessionId: PatchbaySessionId, title: string, signal: AbortSignal, cursorId?: string): Promise<PatchbaySessionId> {
     this.requireOffer(patchbaySessionId, "fork");
     const parent = this.known.get(patchbaySessionId);
     if (parent === undefined) throw new Error(`unknown session ${patchbaySessionId}`);
+    const live = this.sessions.get(patchbaySessionId);
+    if (cursorId !== undefined && (live === undefined || !this.stream.forksAt(live, cursorId))) {
+      throw new Error(`the agent doesn't fork at cursor ${cursorId}`);
+    }
     const { patchbayAgentId } = parent;
     const added = this.addedRootsOf(patchbaySessionId);
     const { sessionId, contextToken, knobs, left } = await this.attachSession(
-      { via: "fork", from: patchbaySessionId },
+      { via: "fork", from: patchbaySessionId, ...(cursorId !== undefined ? { cursorId } : {}) },
       patchbayAgentId,
       {},
       signal,
-    );
+    ).catch((err: unknown) => {
+      if (cursorId !== undefined && live !== undefined && refusedParams(err)) this.stream.cursorRefused(patchbaySessionId, live, cursorId);
+      throw err;
+    });
     const forkId = mintPatchbaySessionId();
     this.bind(forkId, { patchbayAgentId, sessionId, titled: true, everPrompted: parent.everPrompted });
     this.bindToken(contextToken, forkId);
@@ -1815,9 +1827,11 @@ export class SessionsStore {
    * transcript's bounded copy; a file that's gone is gone. Each image and
    * file comes back under the id the composer placed its token under —
    * `chipIds`, in the prompt's order, one per image or file, whether it
-   * comes back or not; an id that isn't a fresh chip id is replaced. */
-  async restagePromptFiles(patchbaySessionId: PatchbaySessionId, blockId: string, chipIds: readonly string[]): Promise<string[]> {
-    const prompt = (this.hooks.currentTranscript?.(patchbaySessionId) ?? []).find(
+   * comes back or not; an id that isn't a fresh chip id is replaced. The
+   * prompt is read from `from`'s transcript — an edited prompt's, staged in
+   * the session its edit opened. */
+  async restagePromptFiles(patchbaySessionId: PatchbaySessionId, blockId: string, chipIds: readonly string[], from = patchbaySessionId): Promise<string[]> {
+    const prompt = (this.hooks.currentTranscript?.(from) ?? []).find(
       (b): b is UserBlock => b.kind === "user" && b.id === blockId,
     );
     if (prompt === undefined || !this.known.has(patchbaySessionId)) return [];
@@ -2836,6 +2850,10 @@ export class SessionsStore {
         return;
       case "suggestions":
         note("a sub-agent's prompt suggestions are never offered — dropped");
+        return;
+      case "cursor":
+        // a prompt can't reach a sub-agent, so nothing forks from its own
+        note("a sub-agent's cursors are never offered — dropped");
         return;
       case "subagent":
         this.noteSubagent(root, session, child.id, update, seq);

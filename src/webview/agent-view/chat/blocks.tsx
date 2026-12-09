@@ -185,6 +185,14 @@ export const PromptNav = createContext<{ order: readonly string[]; goTo(id: stri
   goTo: () => {},
 });
 
+/** Which of the transcript's prompts can be edited, and the edit — the
+ * chat's (chat.tsx), from where the agent forks (prompt-edit.ts). None
+ * outside a session's own transcript: a prompt can't reach a sub-agent. */
+export const PromptEdits = createContext<{ editable(id: string): boolean; edit(id: string): void }>({
+  editable: () => false,
+  edit: () => {},
+});
+
 /** The human's own prompt bubble — a part sequence rendered in the wire's
  * own vocabulary (text, mentions, images, attachments, context), with
  * hover-revealed affordances to its left — outside the bubble so they never
@@ -195,6 +203,7 @@ export const PromptNav = createContext<{ order: readonly string[]; goTo(id: stri
 export function UserMessage({ id, parts }: { id: string; parts: readonly UserPart[] }) {
   const { copied, copy } = useCopy();
   const { order, goTo } = useContext(PromptNav);
+  const edits = useContext(PromptEdits);
   const at = order.indexOf(id);
   const prev = at > 0 ? order[at - 1] : undefined;
   const next = at >= 0 && at < order.length - 1 ? order[at + 1] : undefined;
@@ -225,6 +234,18 @@ export function UserMessage({ id, parts }: { id: string; parts: readonly UserPar
         >
           <Icon name={copied ? "check" : "copy"} size={12} />
         </button>
+        {edits.editable(id) && (
+          // a fork before this prompt, its words in the fork's composer
+          <button
+            type="button"
+            className={`${affordance} opacity-0 group-hover:opacity-100`}
+            title="Edit prompt — in a new session forked before it; this one stays"
+            aria-label="Edit prompt"
+            onClick={() => edits.edit(id)}
+          >
+            <Icon name="edit" size={12} />
+          </button>
+        )}
       </span>
       {/* max-w-full neutralizes .msg-user's own 85% cap (style.css) — the
           wrapper already carries it; 85% of 85% would double-shrink.

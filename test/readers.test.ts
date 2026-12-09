@@ -141,15 +141,27 @@ describe("readSessionUpdate", () => {
     expect(said.mock.calls).toEqual([["plan design: its file's path isn't absolute — the plan shows without it"]]);
   });
 
-  it("a cursor, behind a capability patchbay doesn't declare, is carried", () => {
+  it("a cursor: an upsert by id — its anchor as sent, `fork` from its capabilities under the patch rules; one patchbay can't place, noted", () => {
     const said = vi.fn();
     const anchor = { type: "user_message", messageId: "m-1", position: "before" } as const;
-    expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-1", anchor }, said)).toEqual({
-      kind: "carried",
-      updateKind: "cursor_update",
-      payload: { cursorId: "k-1", anchor },
+    expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-1", capabilities: { fork: {} }, anchor }, said)).toEqual({
+      kind: "cursor",
+      cursorId: "k-1",
+      fork: true,
+      anchor: { entity: "user_message", id: "m-1", position: "before" },
     });
-    expect(said.mock.calls).toEqual([["cursor_update has no surface yet — shown as the agent sent it"]]);
+    // capabilities omitted: unchanged; null or without fork: none; anchor omitted or null: nothing said
+    expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-1" }, said)).toEqual({ kind: "cursor", cursorId: "k-1" });
+    expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-1", capabilities: null, anchor: null }, said)).toEqual({ kind: "cursor", cursorId: "k-1", fork: false });
+    expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-1", capabilities: {} }, said)).toEqual({ kind: "cursor", cursorId: "k-1", fork: false });
+    expect(
+      readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-2", anchor: { type: "tool_call", toolCallId: "t-1", position: "after" } }, said),
+    ).toEqual({ kind: "cursor", cursorId: "k-2", anchor: { entity: "tool_call", id: "t-1", position: "after" } });
+    expect(said).not.toHaveBeenCalled();
+    // a type or a position it doesn't know: never placed by a guess
+    expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-3", anchor: { type: "plan", planId: "p", position: "before" } }, said)).toMatchObject({ anchor: "unknown" });
+    expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-4", anchor: { ...anchor, position: "inside" } }, said)).toMatchObject({ anchor: "unknown" });
+    expect(said).toHaveBeenCalledTimes(2);
   });
 
   it("prompt suggestions: the list in the agent's order; one with a kind patchbay doesn't offer, or blank words, skipped whole and noted", () => {

@@ -3979,6 +3979,69 @@ if (runs("tool-session-ref")) {
   await p.close();
 }
 
+// ── editing a sent prompt (#185, #91): Edit where the agent forks before
+// the prompt (a cursor there) and on the first prompt (a new session), none
+// elsewhere; the edit asks the host, and the words come back in the new
+// session's composer, its files staged from the session they were sent in.
+// Theme-independent. ──
+if (runs("prompt-edit")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
+  await renderView(p, "agent-view", agentViewState({ live: false }));
+  await p.waitForSelector(".prompt-editor");
+  const editOn = (text) => p.locator(".group", { has: p.locator(".msg-user", { hasText: text }) }).locator('button[aria-label="Edit prompt"]');
+  check("[edit] an agent that doesn't fork offers no Edit anywhere", (await p.locator('button[aria-label="Edit prompt"]').count()) === 0);
+  const state = agentViewState({ live: false });
+  const matrix = Object.fromEntries(CAPABILITY_ROWS.map((row) => [row, { declared: row === "session.fork", used: false }]));
+  await p.evaluate((agent) => window.__patch([{ kind: "agentUpserted", agent }]), { ...state.agents[0], capabilities: matrix });
+  await editOn("find foo").waitFor({ timeout: 3000 }).catch(() => {});
+  check("[edit] the first prompt can be edited — in a new session, nothing before it to fork at", (await editOn("find foo").count()) === 1);
+  check("[edit] a prompt with no cursor before it can't", (await editOn("keep going").count()) === 0);
+  check("[edit] a harness's message in the user's place never can", (await p.locator('button[aria-label="Edit prompt"]').count()) === 1);
+  await p.evaluate(() => window.__patch([{ kind: "cursorUpdated", patchbaySessionId: "s1", cursor: { cursorId: "before:u2", blockId: "u2", position: "before", fork: true } }]));
+  await editOn("keep going").waitFor({ timeout: 3000 }).catch(() => {});
+  check("[edit] where the agent announces a fork cursor before it, it can", (await editOn("keep going").count()) === 1);
+  await p.locator(".msg-user", { hasText: "keep going" }).hover();
+  await editOn("keep going").click();
+  const asked = await p.evaluate(() => window.__actions.filter((a) => a.kind === "editPrompt").at(-1));
+  check(`[edit] Edit asks the host to edit that prompt (${JSON.stringify(asked)})`, JSON.stringify(asked) === JSON.stringify({ kind: "editPrompt", patchbaySessionId: "s1", blockId: "u2" }));
+  await p.evaluate(() => window.__patch([{ kind: "cursorUpdated", patchbaySessionId: "s1", cursor: { cursorId: "before:u2", blockId: "u2", position: "before", fork: false } }]));
+  await editOn("keep going").waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+  check("[edit] a cursor the agent no longer forks at takes the Edit away", (await editOn("keep going").count()) === 0);
+  await p.evaluate(() =>
+    window.__patch([
+      {
+        kind: "composerPrefilled",
+        patchbaySessionId: "s1",
+        from: "s0",
+        prompt: { kind: "user", id: "u1", parts: [{ kind: "text", text: "find foo in " }, { kind: "mention", name: "api.ts", uri: "file:///ws/src/api.ts" }, { kind: "text", text: " and fix it" }] },
+      },
+    ]),
+  );
+  await p.waitForFunction(() => document.querySelector(".prompt-editor")?.textContent === "find foo in @api.ts and fix it", null, { timeout: 3000 }).catch(() => {});
+  const box = await p.locator(".prompt-editor").textContent();
+  check(`[edit] the edited prompt's words land in the new session's composer, a mention a token again (${box})`, box === "find foo in @api.ts and fix it" && (await p.locator(".prompt-editor .mention-token").count()) === 1);
+  check("[edit] …and nothing is sent", (await p.evaluate(() => window.__actions.filter((a) => a.kind === "sendPrompt").length)) === 0);
+  const restaged = await p.evaluate(() => window.__actions.filter((a) => a.kind === "restagePromptFiles").at(-1));
+  check(`[edit] …its files staged from the session it was sent in (${JSON.stringify(restaged)})`, restaged?.from === "s0" && restaged?.blockId === "u1" && restaged?.patchbaySessionId === "s1");
+  check("[edit] …and the composer takes it, so nothing fills a box with it again", (await p.evaluate(() => window.__actions.filter((a) => a.kind === "takeComposerPrefill").length)) === 1);
+  await p.screenshot({ path: `${OUT}/prompt-edit.png` });
+  await p.close();
+  // a view that opens after the edit — the new session's own tab — finds the
+  // words waiting and takes them
+  const late = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
+  await renderView(late, "agent-view", {
+    ...agentViewState({ live: false }),
+    composerPrefill: { seq: 3, patchbaySessionId: "s1", from: "s0", prompt: { kind: "user", id: "u1", parts: [{ kind: "text", text: "the edited words" }] } },
+  });
+  await late.waitForFunction(() => document.querySelector(".prompt-editor")?.textContent === "the edited words", null, { timeout: 3000 }).catch(() => {});
+  check(
+    "[edit] a view that opens after the edit — the new session's tab — still gets the words, and takes them",
+    (await late.locator(".prompt-editor").textContent()) === "the edited words" &&
+      JSON.stringify(await late.evaluate(() => window.__actions.filter((a) => a.kind === "takeComposerPrefill"))) === JSON.stringify([{ kind: "takeComposerPrefill", seq: 3 }]),
+  );
+  await late.close();
+}
+
 // ── plans by id (#186): the checklists stacked under one chip, newest
 // first; a plan the agent wrote as a document under a chip of its own,
 // rendered as its messages are, its file or the whole plan a click away; a

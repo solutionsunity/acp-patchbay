@@ -28,7 +28,7 @@ import { createProseRewriter, createToolCallRewriter, type ProseRewriter, type T
 import type { Logger } from "./logger";
 import type { AgentTerminalReading } from "./meta";
 import { forModelOnly, type ContentFact, type ToolContentFact } from "./readers/content";
-import type { SessionUpdateFact } from "./readers/session-update";
+import type { CursorAnchorFact, SessionUpdateFact } from "./readers/session-update";
 import type { ToolCallFact } from "./readers/tool-call";
 import { randomUUID } from "node:crypto";
 import type { PatchbaySessionId } from "../shared/ids";
@@ -120,6 +120,26 @@ export interface StreamState {
    * it, with who sent it and who it went to as last said — an upsert says
    * only what changed. */
   messages: Map<string, { sender: string | null; recipient: string | null }>;
+  /** The blocks each message became, by its kind and the agent's id for it
+   * (`user_message:<id>`): its first and its last — what a cursor's anchor
+   * names. */
+  messageBlocks: Map<string, { first: string; last: string }>;
+  /** Each cursor the agent announced, by its id: where it was placed — null
+   * for one patchbay couldn't place, which stays unplaced (its anchor is
+   * fixed by its first update) — and whether the agent forks there. */
+  cursors: Map<string, { placed: { blockId: string; position: "before" | "after" } | null; fork: boolean }>;
+}
+
+/** A run channel's message kind, as a cursor's anchor names it. */
+const RUN_ENTITY = { user: "user_message", text: "agent_message", thought: "agent_thought" } as const satisfies Record<RunChannel, string>;
+
+/** A message's run block, recorded under its kind and id — the first block
+ * kept, the last moved on. An id-less run names no message. */
+function noteMessageBlock(session: StreamState, channel: RunChannel, messageId: string | null, blockId: string): void {
+  if (messageId === null) return;
+  const key = `${RUN_ENTITY[channel]}:${messageId}`;
+  const held = session.messageBlocks.get(key);
+  session.messageBlocks.set(key, { first: held?.first ?? blockId, last: blockId });
 }
 
 /** Who a transcript's session messages are between: the agent's id for
@@ -269,6 +289,9 @@ export class SessionStream {
         break;
       case "planRemoved":
         emit({ kind: "planRemoved", patchbaySessionId, planId: update.planId });
+        break;
+      case "cursor":
+        this.applyCursor(patchbaySessionId, session, update, emit);
         break;
       case "commands":
         emit({ kind: "commandsAdvertised", patchbaySessionId, commands: update.commands });
@@ -810,13 +833,82 @@ export class SessionStream {
         // an id arriving mid-run pins the run to it (id-less opener, ids
         // later) so the NEXT id change still splits
         if (messageId !== null) run.messageId = messageId;
+        noteMessageBlock(session, channel, messageId, run.blockId);
         return run.blockId;
       }
     }
     if (text.trim() === "") return null;
     this.seal(patchbaySessionId, session);
     session.openRun = { channel, blockId: newBlockId(channel), messageId };
+    noteMessageBlock(session, channel, messageId, session.openRun.blockId);
     return session.openRun.blockId;
+  }
+
+  /** A cursor, by the agent's id for it. Placed when first announced, on
+   * the block of the entity its anchor names — before or after it — and
+   * never moved after; one whose anchor patchbay can't read, or whose
+   * entity this transcript doesn't hold, is never placed by a guess. Later
+   * updates change only whether the agent forks there. */
+  private applyCursor(
+    patchbaySessionId: PatchbaySessionId,
+    session: StreamState,
+    update: Extract<TranscriptFact, { kind: "cursor" }>,
+    emit: (...events: AgentViewEvent[]) => void,
+  ): void {
+    let held = session.cursors.get(update.cursorId);
+    if (held === undefined) {
+      const placed = update.anchor === undefined || update.anchor === "unknown" ? null : this.anchorBlock(session, update.anchor);
+      if (placed === null && update.anchor !== "unknown") {
+        this.log.info(`session ${patchbaySessionId}: cursor ${update.cursorId} names nothing this transcript holds — not offered`);
+      }
+      session.cursors.set(update.cursorId, (held = { placed, fork: false }));
+    }
+    if (update.fork !== undefined) held.fork = update.fork;
+    this.emitCursor(patchbaySessionId, update.cursorId, held, emit);
+  }
+
+  /** The agent refused a fork at this cursor: it is no longer offered. */
+  cursorRefused(patchbaySessionId: PatchbaySessionId, session: StreamState, cursorId: string): void {
+    const held = session.cursors.get(cursorId);
+    if (held === undefined) return;
+    held.fork = false;
+    this.emitCursor(patchbaySessionId, cursorId, held, this.emitter(patchbaySessionId));
+  }
+
+  /** Whether the agent forks at this cursor of the transcript, as last said. */
+  forksAt(session: StreamState, cursorId: string): boolean {
+    return session.cursors.get(cursorId)?.fork === true;
+  }
+
+  private emitCursor(
+    patchbaySessionId: PatchbaySessionId,
+    cursorId: string,
+    held: { placed: { blockId: string; position: "before" | "after" } | null; fork: boolean },
+    emit: (...events: AgentViewEvent[]) => void,
+  ): void {
+    if (held.placed === null) return;
+    emit({ kind: "cursorUpdated", patchbaySessionId, cursor: { cursorId, ...held.placed, fork: held.fork } });
+  }
+
+  /** The block an anchor names, and on which side of it the cursor is —
+   * null for an entity this transcript doesn't hold. A message spans its
+   * blocks: before it is before its first, after it after its last. */
+  private anchorBlock(session: StreamState, anchor: CursorAnchorFact): { blockId: string; position: "before" | "after" } | null {
+    const { position } = anchor;
+    switch (anchor.entity) {
+      case "user_message":
+      case "agent_message":
+      case "agent_thought": {
+        const blocks = session.messageBlocks.get(`${anchor.entity}:${anchor.id}`);
+        return blocks === undefined ? null : { blockId: position === "before" ? blocks.first : blocks.last, position };
+      }
+      case "tool_call":
+        return session.toolCalls.has(anchor.id) ? { blockId: anchor.id, position } : null;
+      case "compaction":
+        return session.compactions.has(anchor.id) ? { blockId: compactionBlockId(anchor.id), position } : null;
+      case "session_message":
+        return session.messages.has(anchor.id) ? { blockId: sessionMessageBlockId(anchor.id), position } : null;
+    }
   }
 
   /** The close-side twin of runBlockFor — the ONE place an open prose run

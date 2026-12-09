@@ -57,6 +57,11 @@ export type SessionUpdateFact =
   /** The prompts the agent predicts the user will send next, most likely
    * first — the session's whole list; empty withdraws it. */
   | { kind: "suggestions"; suggestions: readonly SuggestionFact[] }
+  /** A position in the session's history the agent can act at, by its id:
+   * an upsert. `fork` absent = unchanged; `anchor` absent on a later update
+   * (it is fixed by the first), `"unknown"` for one patchbay can't read —
+   * never placed by a guess. */
+  | { kind: "cursor"; cursorId: string; fork?: boolean; anchor?: CursorAnchorFact | "unknown" }
   /** A sub-agent's association, patched — the outer session is its parent. */
   | SubagentFact
   /** A message one session sent another, as one transcript sees it. */
@@ -68,6 +73,14 @@ export type SessionUpdateFact =
 /** A predicted prompt, in the two kinds of block patchbay declares it
  * offers. */
 export type SuggestionFact = readonly Extract<ContentFact, { type: "text" | "resource_link" }>[];
+
+/** Where a cursor is: before or after one entity of the session, named by
+ * its type and the agent's id for it. */
+export interface CursorAnchorFact {
+  entity: "user_message" | "agent_message" | "agent_thought" | "session_message" | "tool_call" | "compaction";
+  id: string;
+  position: "before" | "after";
+}
 
 export function readSessionUpdate(update: SessionUpdate, note: Note): SessionUpdateFact {
   switch (update.sessionUpdate) {
@@ -137,13 +150,45 @@ export function readSessionUpdate(update: SessionUpdate, note: Note): SessionUpd
       return readSessionMessageChunk(update);
     case "prompt_suggestions_update":
       return { kind: "suggestions", suggestions: readSuggestions(update.suggestions, note) };
-    // Behind a client capability patchbay doesn't declare — an agent that
-    // sends it anyway is shown, not silenced.
-    case "cursor_update": {
-      const { sessionUpdate, ...payload } = update;
-      note(`${sessionUpdate} has no surface yet — shown as the agent sent it`);
-      return { kind: "carried", updateKind: sessionUpdate, payload };
+    case "cursor_update":
+      return readCursor(update, note);
+  }
+}
+
+/** A `cursor_update`, under the RFD's patch rules: `capabilities` omitted
+ * leaves them, `null` clears them, an object replaces them — of which
+ * patchbay acts on `fork` alone; `anchor` omitted and `null` alike say
+ * nothing (only the first update's places the cursor). */
+function readCursor(update: Extract<SessionUpdate, { sessionUpdate: "cursor_update" }>, note: Note): SessionUpdateFact {
+  const fork = update.capabilities === undefined ? undefined : update.capabilities?.fork != null;
+  const anchor = update.anchor == null ? undefined : readAnchor(update.anchor);
+  if (anchor === "unknown") note(`cursor ${update.cursorId}: an anchor patchbay can't place (${JSON.stringify(update.anchor)}) — not offered`);
+  return { kind: "cursor", cursorId: update.cursorId, ...(fork !== undefined ? { fork } : {}), ...(anchor !== undefined ? { anchor } : {}) };
+}
+
+function readAnchor(anchor: NonNullable<Extract<SessionUpdate, { sessionUpdate: "cursor_update" }>["anchor"]>): CursorAnchorFact | "unknown" {
+  const position = anchor.position;
+  if (position !== "before" && position !== "after") return "unknown";
+  const raw = anchor as Record<string, unknown>;
+  const id = (field: string) => (typeof raw[field] === "string" && raw[field] !== "" ? (raw[field] as string) : null);
+  switch (anchor.type) {
+    case "user_message":
+    case "agent_message":
+    case "agent_thought":
+    case "session_message": {
+      const messageId = id("messageId");
+      return messageId === null ? "unknown" : { entity: anchor.type, id: messageId, position };
     }
+    case "tool_call": {
+      const toolCallId = id("toolCallId");
+      return toolCallId === null ? "unknown" : { entity: "tool_call", id: toolCallId, position };
+    }
+    case "compaction": {
+      const compactionId = id("compactionId");
+      return compactionId === null ? "unknown" : { entity: "compaction", id: compactionId, position };
+    }
+    default:
+      return "unknown";
   }
 }
 

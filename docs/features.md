@@ -141,8 +141,13 @@ deliverable.
   (#98).
 - A session can be forked from its menu where the agent offers it
   (`session/fork`): a new session carrying the original's history opens, and
-  the original stays as it is. Forking at an earlier turn, or editing a sent
-  prompt to fork from there, waits for ACP to name a point in a session.
+  the original stays as it is.
+- A sent prompt can be edited where the agent marks a place to fork before
+  it: a new session opens with the history up to that prompt, the prompt's
+  words — mentions and files with them — waiting in its composer to change
+  and send; the original stays as it is. The first prompt's Edit opens a new
+  session with it. Deleting a sent message waits for ACP to allow removing
+  history *(#185, #91)*.
 - The agent owns the sessions — 100%. The agent's own `session/list` is the
   only session list; patchbay persists no session index and no transcripts.
   What patchbay holds: a **decision audit** (permissions granted or

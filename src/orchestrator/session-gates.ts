@@ -217,7 +217,7 @@ export class SessionGates {
    * takes what is complete), and this session attaches first, so its agent
    * holds the context it forks. The fork then opens like any session. An
    * agent that doesn't offer it refuses before anything moves. */
-  async fork(patchbaySessionId: PatchbaySessionId, title: string): Promise<PatchbaySessionId> {
+  async fork(patchbaySessionId: PatchbaySessionId, title: string, cursorId?: string): Promise<PatchbaySessionId> {
     this.sessions.requireOffer(patchbaySessionId, "fork");
     const forkId = await this.attachLine.run(
       patchbaySessionId,
@@ -226,7 +226,7 @@ export class SessionGates {
         await unlessAborted(this.turnLine.settled(patchbaySessionId), signal);
         const opened = await this.sessions.hydration(patchbaySessionId, signal);
         if (!opened.attached) throw new Error(`the session couldn't be opened to fork it: ${opened.why}`);
-        return this.sessions.fork(patchbaySessionId, title, signal);
+        return this.sessions.fork(patchbaySessionId, title, signal, cursorId);
       },
       "fork",
       this.agentWork(patchbaySessionId),

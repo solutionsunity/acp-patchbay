@@ -188,8 +188,11 @@ const CORPUS: SessionUpdate[] = [
   { sessionUpdate: "plan_update", plan: { type: "markdown", planId: "p-1", content: "# Plan" } },
   { sessionUpdate: "plan_update", plan: { type: "items", planId: "p-2", entries: [{ content: "one", status: "pending", priority: "low" }] } },
   { sessionUpdate: "plan_removed", planId: "p-1" },
-  // a kind behind a client capability patchbay doesn't declare
-  { sessionUpdate: "cursor_update", cursorId: "k-1", anchor: { type: "user_message", messageId: "m-1", position: "before" } },
+  // cursors: one placed after an agent message, its capability patched
+  // later; one anchored to nothing the transcript holds, never placed
+  { sessionUpdate: "cursor_update", cursorId: "k-1", capabilities: { fork: {} }, anchor: { type: "agent_message", messageId: "m-1", position: "after" } },
+  { sessionUpdate: "cursor_update", cursorId: "k-1", capabilities: null },
+  { sessionUpdate: "cursor_update", cursorId: "k-2", capabilities: { fork: {} }, anchor: { type: "user_message", messageId: "u-none", position: "before" } },
   // the prompts it predicts: offered live, never brought back by the replay
   {
     sessionUpdate: "prompt_suggestions_update",
@@ -213,6 +216,7 @@ function rendered(state: AgentViewState, patchbaySessionId: PatchbaySessionId): 
     title: state.sessions.find((s) => s.id === patchbaySessionId)?.title,
     transcript: state.transcripts[patchbaySessionId],
     plans: state.plans[patchbaySessionId],
+    cursors: state.cursors[patchbaySessionId],
     commands: state.commandsBySession[patchbaySessionId],
     suggestions: state.promptSuggestions[patchbaySessionId],
     usage: state.sessionUsage[patchbaySessionId],

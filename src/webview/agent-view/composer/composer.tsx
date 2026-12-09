@@ -70,7 +70,7 @@ export function Composer(props: {
   draft: string;
   /** A sent prompt to put back in the box (the prompts chip's Reuse) — a
    * new `seq` is the request. */
-  reuse: { seq: number; prompt: UserBlock } | null;
+  reuse: { seq: number; prompt: UserBlock; from?: PatchbaySessionId } | null;
   /** The stored preferences — the stats strip gates each read-out on its
    * own; the ingress cap (attachmentMaxMB) is host-owned policy the webview
    * only applies at the admission point. */
@@ -118,7 +118,8 @@ export function Composer(props: {
   // The words land in the box (the editor's own); what rode beside them is
   // the host's to stage again — only once the words did land.
   const onReused = (prompt: UserBlock, landed: boolean, chipIds: readonly string[]): void => {
-    if (landed) send({ kind: "restagePromptFiles", patchbaySessionId, blockId: prompt.id, chipIds });
+    const from = props.reuse?.from;
+    if (landed) send({ kind: "restagePromptFiles", patchbaySessionId, blockId: prompt.id, chipIds, ...(from !== undefined ? { from } : {}) });
     else props.onNotice(COMPOSER_HAS_TEXT);
   };
 

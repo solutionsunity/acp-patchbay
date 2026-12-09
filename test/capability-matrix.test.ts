@@ -386,8 +386,8 @@ describe("elicitation client claim", () => {
 });
 
 describe("session client claims", () => {
-  it("declares compaction and notices alongside the config surface — an agent sends either only to a client that says it shows them", () => {
-    expect(clientCapabilitiesWire({ promptSuggestions: false }).session).toEqual({ configOptions: { boolean: {} }, compaction: {}, notices: {} });
+  it("declares compaction, notices and cursors alongside the config surface — an agent sends each only to a client that says it takes them", () => {
+    expect(clientCapabilitiesWire({ promptSuggestions: false }).session).toEqual({ configOptions: { boolean: {} }, compaction: {}, notices: {}, cursors: {} });
   });
 
   it("declares prompt suggestions as the user chose — text and file links only, the kinds the composer holds", () => {
