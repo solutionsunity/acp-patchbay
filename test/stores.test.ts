@@ -571,6 +571,15 @@ describe("PreferencesStore — machine-scoped behavior defaults", () => {
     expect(store.get()).toEqual({ ...DEFAULT_PREFERENCES, soundOnDone: false, idleCloseMinutes: 0 });
   });
 
+  it("a set keeps a preference this version doesn't know — a newer version's, written back as it was", async () => {
+    const kv = new MemoryKV();
+    await kv.update(STORAGE_KEYS.preferences, { soundOnDone: false, fromANewerVersion: { on: false } });
+    const store = new PreferencesStore(kv);
+    expect(await store.set({ statsCost: false })).toEqual({ ...DEFAULT_PREFERENCES, soundOnDone: false, statsCost: false });
+    expect(kv.get(STORAGE_KEYS.preferences)).toMatchObject({ soundOnDone: false, statsCost: false, fromANewerVersion: { on: false } });
+    expect(store.get()).not.toHaveProperty("fromANewerVersion");
+  });
+
   it("an older stored object missing newer keys reads as defaults for them", () => {
     const kv = new MemoryKV();
     void kv.update(STORAGE_KEYS.preferences, { soundOnDone: false });

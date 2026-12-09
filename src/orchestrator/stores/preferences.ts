@@ -116,10 +116,14 @@ export class PreferencesStore implements StoredEntry {
   }
 
   /** Patch-in, full-object-out — the emit after a set carries the whole
-   * stored truth, never the webview's idea of it. */
+   * stored truth, never the webview's idea of it. A key this version doesn't
+   * know is a newer version's preference, set in another window or before a
+   * downgrade: it is written back as it was, never dropped. */
   async set(patch: Partial<PreferencesView>): Promise<PreferencesView> {
     const next = { ...this.get(), ...patch };
-    await this.kv.update(KEY, next);
+    const stored = this.kv.get<unknown>(KEY);
+    const kept = typeof stored === "object" && stored !== null ? stored : {};
+    await this.kv.update(KEY, { ...kept, ...next });
     return next;
   }
 

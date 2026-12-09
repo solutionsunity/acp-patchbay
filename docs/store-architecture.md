@@ -446,7 +446,11 @@ a write failing and then working, on the one launch that migrates, and closing
 it would add an "unwritten" state to the storage layer. Live code reads only the current shape, and reads it through
 its schema piece by piece — a record, a rule, a root, a preference that
 isn't the shape is skipped (a preference reads as its default), never
-trusted blind: disk is a trust boundary, and an imported file more so.
+trusted blind: disk is a trust boundary, and an imported file more so. A
+preference this version doesn't know is a newer version's: changing another
+writes it back as it was, so an older window — one not yet reloaded after
+an update — never undoes a choice made in a newer one. Versions through
+1.2.0 drop it.
 
 **An exported file is a saved shape too.** Export carries the machine
 store's entries as stored, under their keys, so the migration that moves a
