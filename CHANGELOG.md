@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 — 2026-12-09
+
+Rename sessions, edit a sent prompt in a fork, take the prompts and plans an
+agent offers, see whether it is signed in and with which account, and run one
+agent on several accounts with env profiles.
 
 - **Rename a session.** Where the agent stores titles (Claude and Codex
   do), the session menu offers **Rename**: the title turns into a field
