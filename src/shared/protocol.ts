@@ -151,6 +151,12 @@ export type Action =
   | { kind: "setSettingsSection"; section: SettingsSectionId }
   | { kind: "connectAgent"; source: ConnectAgentSource }
   | { kind: "restartAgent"; patchbayAgentId: PatchbayAgentId }
+  /** Run the agent in this window with another env profile — null: its
+   * default. A running agent restarts on it. */
+  | { kind: "setAgentProfile"; patchbayAgentId: PatchbayAgentId; profileId: string | null }
+  /** The agent's env profiles, whole: an entry without an id is a new
+   * one; a profile left out is removed, its values with it. */
+  | { kind: "saveAgentProfiles"; patchbayAgentId: PatchbayAgentId; profiles: readonly { id?: string; name: string; env: Readonly<Record<string, string>> }[] }
   | { kind: "stopAgent"; patchbayAgentId: PatchbayAgentId }
   /** One intent, one click: connect if needed — inside the chat pane
    * — then create and activate the session. The picker, the single-agent
@@ -562,6 +568,14 @@ export interface AgentLinkView {
   pinnedVersion: string;
 }
 
+/** One env profile of an agent: its name, under an id that outlives a
+ * rename, and its values. */
+export interface AgentProfileView {
+  id: string;
+  name: string;
+  env: Readonly<Record<string, string>>;
+}
+
 export interface AgentConfigView {
   id: PatchbayAgentId;
   name: string;
@@ -571,6 +585,10 @@ export interface AgentConfigView {
    * Settings channel only — the owner typed them and reads them back; the
    * form shows what is stored and saves what is in the box. */
   env: Readonly<Record<string, string>>;
+  /** The agent's env profiles — named sets of env values laid over `env`
+   * at start, one per account, say — their values like `env`'s: the
+   * owner's, on the Settings channel only. */
+  profiles: readonly AgentProfileView[];
   /** Connect this agent when the window opens. Per-agent and opt-in —
    * superseded the native `acpPatchbay.defaultAgent` setting. */
   autoConnect: boolean;
@@ -845,6 +863,10 @@ export interface AgentSummary {
    * Distinct from the `auth` capability row: this is "blocked right now,"
    * that row is "has this ever been used successfully." */
   needsAuth: boolean;
+  /** The env profile this window runs the agent with — absent: its
+   * default. `gone`: the profile this window chose was removed, so the
+   * agent runs with its default. */
+  profile?: { id: string; name: string } | { gone: true };
   /** The accounts the agent says it is set up with (ACP's `auth/status`),
    * as last said on this connection — absent where the agent doesn't say
    * or isn't running. Display only. */
@@ -897,7 +919,7 @@ export const isVersionMove = (kind: string): kind is VersionMove => (VERSION_MOV
 
 /** One operation an agent's queue holds, as the views show it. */
 export type AgentWork =
-  | { kind: "connect" | "restart" | "login" | "logout" | "stop" | "remove" }
+  | { kind: "connect" | "restart" | "login" | "logout" | "stop" | "remove" | "switchProfile" }
   | {
       kind: VersionMove;
       /** The version it installs, while known: the one it moves to, then

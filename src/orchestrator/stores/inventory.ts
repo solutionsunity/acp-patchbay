@@ -65,6 +65,8 @@ const ROWS: Record<StorageKey, { label: string; scope: "machine" | "workspace"; 
   [STORAGE_KEYS.savedRootsBefore090]: { label: "Saved roots — as 0.88 kept them", scope: "machine", detail: counted("folder") },
   [STORAGE_KEYS.usedCapabilities]: { label: "Used-capability cache", scope: "machine", detail: counted("agent record") },
   [STORAGE_KEYS.authLocks]: { label: "Sign-outs witnessed", scope: "machine", detail: counted("agent") },
+  [STORAGE_KEYS.agentProfiles]: { label: "Agent env profiles", scope: "machine", detail: counted("agent") },
+  [STORAGE_KEYS.agentProfileChoice]: { label: "Env profile in use — this workspace", scope: "workspace", detail: counted("agent") },
   [STORAGE_KEYS.sessionContinuity]: { label: "Sessions' saved state", scope: "machine", detail: counted("session") },
   [STORAGE_KEYS.sessionContinuityBefore092]: { label: "Sessions' saved state — as 0.90 kept it", scope: "machine", detail: counted("session") },
   [STORAGE_KEYS.spawnRegistry]: { label: "Spawn registry", scope: "machine", detail: counted("process record") },

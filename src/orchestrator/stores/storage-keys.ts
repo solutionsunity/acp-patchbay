@@ -44,6 +44,8 @@ export const STORAGE_KEYS = {
   savedRootsBefore090: "acpPatchbay.machineSavedRoots",
   usedCapabilities: "acpPatchbay.usedCapabilities",
   authLocks: "acpPatchbay.authLocks",
+  /** Each agent's env profiles, by name — their values are secrets. */
+  agentProfiles: "acpPatchbay.agentProfiles",
   sessionContinuity: "acpPatchbay.sessionRows",
   /** The sessions' rows as 0.90 and before kept them, a held prompt's
    * attachments without a place in its words — still written by a window
@@ -70,6 +72,9 @@ export const STORAGE_KEYS = {
   workspaceSavedRootsBefore090: "acpPatchbay.savedRoots",
   lastConnected: "acpPatchbay.lastConnected",
   lastActiveSession: "acpPatchbay.lastActiveSession",
+  /** Which env profile this workspace runs each agent with, in its
+   * workspaceState. */
+  agentProfileChoice: "acpPatchbay.agentProfileChoice",
   seenVersion: "acpPatchbay.seenVersion",
 } as const;
 
@@ -79,5 +84,7 @@ export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
  * `<family>.<id>.<what>` — an agent's env, an MCP server's env and token. */
 export const SECRET_FAMILIES = {
   agent: "acpPatchbay.agent",
+  /** An agent's env profile: `<family>.<agent id>.<profile id>.env`. */
+  agentProfile: "acpPatchbay.agentProfile",
   mcpServer: "acpPatchbay.integration",
 } as const;

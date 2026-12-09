@@ -47,6 +47,7 @@ import {
 import { typedRun } from "../shared/command-line";
 import { openAsks, type OpenAsk } from "../shared/attention";
 import { AgentGates, endQuestion, type AgentOperation } from "./agent-gates";
+import { AgentProfileChoiceStore, AgentProfileStore } from "./stores/agent-profiles";
 import { AgentsStore, type ConnectionOperations } from "./agents-store";
 import { ATTACHMENTS_DIR } from "./attachments";
 import { DIFFS_DIR } from "./diff-files";
@@ -215,6 +216,10 @@ export class Orchestrator {
   private readonly authLocks: AuthLockStore;
   readonly spawnRegistry: SpawnRegistryStore;
   private readonly agentEnv: SecretEnvStore;
+  /** Each agent's env profiles — names, values, this window's choice. */
+  private readonly agentProfiles: AgentProfileStore;
+  private readonly agentProfileEnv: SecretEnvStore;
+  private readonly agentProfileChoice: AgentProfileChoiceStore;
   private readonly mcpServerEnv: SecretEnvStore;
   private readonly mcpServerHeaders: SecretEnvStore;
   readonly acpRegistry: AcpRegistryStore;
@@ -338,6 +343,9 @@ export class Orchestrator {
     this.authLocks = new AuthLockStore(machineKV);
     this.spawnRegistry = new SpawnRegistryStore(machineKV, log);
     this.agentEnv = new SecretEnvStore(place.secrets, SECRET_FAMILIES.agent, (m) => log.warn(`agent env: ${m}`));
+    this.agentProfiles = new AgentProfileStore(machineKV);
+    this.agentProfileEnv = new SecretEnvStore(place.secrets, SECRET_FAMILIES.agentProfile, (m) => log.warn(`agent profile env: ${m}`));
+    this.agentProfileChoice = new AgentProfileChoiceStore(place.workspaceKV);
     this.mcpServerEnv = new SecretEnvStore(place.secrets, SECRET_FAMILIES.mcpServer, (m) =>
       log.warn(`MCP server env: ${m}`),
     );
@@ -372,7 +380,7 @@ export class Orchestrator {
       },
       this.workspaceCwd,
       this.workspace,
-      { ids: () => this.agentConfigs.list().map((c) => c.id), env: (patchbayAgentId) => this.agentEnv.get(patchbayAgentId) },
+      { ids: () => this.agentConfigs.list().map((c) => c.id), env: (patchbayAgentId) => this.agents.envOf(patchbayAgentId) },
       {
         redirectUri: () => this.ports.redirectUri(),
         authorize: async (authorizationUrl, state, signal) => {
@@ -772,6 +780,9 @@ export class Orchestrator {
         pool: this.pool,
         configs: this.agentConfigs,
         env: this.agentEnv,
+        profiles: this.agentProfiles,
+        profileEnv: this.agentProfileEnv,
+        profileChoice: this.agentProfileChoice,
         authLocks: this.authLocks,
         usedCapabilities: this.usedCapabilities,
         composerKnobs: this.composerKnobs,
@@ -915,6 +926,7 @@ export class Orchestrator {
     return exportConfiguration(new Set(parts), {
       entries: [
         this.agentConfigs,
+        this.agentProfiles,
         this.composerKnobs,
         this.mcpServerConfigs,
         this.preferences,
@@ -925,6 +937,7 @@ export class Orchestrator {
       agents: {
         ids: () => this.agentConfigs.list().map((c) => c.id),
         env: (id) => this.agentEnv.get(id),
+        profiles: async (id) => Object.fromEntries((await this.agents.profilesWithEnv(id as PatchbayAgentId)).map((p) => [p.id, { ...p.env }])),
       },
       mcpServers: {
         ids: () => this.mcpServerConfigs.list().map((c) => c.id),
@@ -1077,6 +1090,7 @@ export class Orchestrator {
     const local = await localConfiguration({
       agentConfigs: this.agentConfigs,
       agentEnv: this.agentEnv,
+      agentProfiles: (id) => this.agents.profilesWithEnv(id as PatchbayAgentId),
       composerKnobs: this.composerKnobs,
       mcpServerConfigs: this.mcpServerConfigs,
       mcpServerEnv: this.mcpServerEnv,

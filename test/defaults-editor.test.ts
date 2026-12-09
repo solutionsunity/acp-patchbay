@@ -93,6 +93,7 @@ async function harness(opts: { defaults?: Record<string, KnobSeed>; latched?: st
       ...config,
       args: [...config.args],
       env: {},
+      profiles: [],
       defaults: seed,
       link: null,
       previousVersion: config.previous?.pinnedVersion ?? null,

@@ -21,6 +21,7 @@ import {
   type PreferencesView,
   type WriteEntry,
   type WriteLocation,
+  type AgentProfileView,
 } from "../shared/protocol";
 import type { ConfigurationRead } from "./config-import";
 import type { PatchbayAgentId } from "../shared/ids";
@@ -46,6 +47,7 @@ export interface ImportPlan {
 export interface LocalConfiguration {
   agents: readonly AgentConfig[];
   agentEnv: Readonly<Record<string, Env>>;
+  agentProfiles: Readonly<Record<string, readonly AgentProfileView[]>>;
   knobs: Readonly<Record<string, KnobSeed>>;
   mcpServers: readonly McpServerConfig[];
   serverSecrets: Readonly<Record<string, { env: Env; headers: Env; key?: string }>>;
@@ -59,6 +61,8 @@ export interface LocalConfiguration {
 export interface LocalSources {
   agentConfigs: { list(): readonly AgentConfig[] };
   agentEnv: { get(id: string): Promise<Env> };
+  /** An agent's env profiles, with their values. */
+  agentProfiles(id: string): Promise<readonly AgentProfileView[]>;
   composerKnobs: { all(): Readonly<Record<string, KnobSeed>> };
   mcpServerConfigs: { list(): readonly McpServerConfig[] };
   mcpServerEnv: { get(id: string): Promise<Env> };
@@ -77,7 +81,11 @@ export async function localConfiguration(sources: LocalSources): Promise<LocalCo
   const agents = sources.agentConfigs.list();
   const servers = sources.mcpServerConfigs.list();
   const agentEnv: Record<string, Env> = {};
-  for (const agent of agents) agentEnv[agent.id] = await sources.agentEnv.get(agent.id);
+  const agentProfiles: Record<string, readonly AgentProfileView[]> = {};
+  for (const agent of agents) {
+    agentEnv[agent.id] = await sources.agentEnv.get(agent.id);
+    agentProfiles[agent.id] = await sources.agentProfiles(agent.id);
+  }
   const serverSecrets: Record<string, { env: Env; headers: Env; key?: string }> = {};
   for (const server of servers) {
     const key = await sources.headerKey(server.id);
@@ -90,6 +98,7 @@ export async function localConfiguration(sources: LocalSources): Promise<LocalCo
   return {
     agents,
     agentEnv,
+    agentProfiles,
     knobs: sources.composerKnobs.all(),
     mcpServers: servers,
     serverSecrets,
@@ -142,7 +151,7 @@ const fateOf = (local: unknown, differs: readonly string[]): ImportItemFate =>
  * is a path into the machine's own cache, and its archive that machine's
  * build — neither travels, so neither is compared. Its way back is the undo
  * of an upgrade, not configuration: never a difference either. */
-function portableAgent(agent: AgentConfig, env: Env, knobs: KnobSeed | undefined) {
+function portableAgent(agent: AgentConfig, env: Env, knobs: KnobSeed | undefined, profiles: readonly AgentProfileView[] = []) {
   const { link } = agent;
   return {
     name: agent.name,
@@ -153,6 +162,7 @@ function portableAgent(agent: AgentConfig, env: Env, knobs: KnobSeed | undefined
     origin: agent.origin,
     link: link === null ? null : { distributionKind: link.distributionKind, pinnedVersion: link.pinnedVersion },
     env,
+    profiles: profiles.map(({ name, env: values }) => ({ name, env: values })),
     knobs: knobs ?? null,
   };
 }
@@ -166,6 +176,7 @@ const AGENT_LABELS = {
   origin: "registry entry",
   link: "registry version",
   env: "env values",
+  profiles: "env profiles",
   knobs: "composer choices",
 } as const;
 
@@ -205,11 +216,11 @@ export function planImport(read: ConfigurationRead, local: LocalConfiguration, c
   const agentIds = new Map(read.agents.map((a) => [a.id, agentMatch.get(a.id)?.id ?? a.id]));
   for (const agent of read.agents) {
     const mine = agentMatch.get(agent.id);
-    const theirs = portableAgent(agent, read.secrets.agents[agent.id] ?? {}, read.knobs[agent.id]);
+    const theirs = portableAgent(agent, read.secrets.agents[agent.id] ?? {}, read.knobs[agent.id], read.profiles[agent.id]);
     const differs =
       mine === undefined
         ? []
-        : differing(portableAgent(mine, local.agentEnv[mine.id] ?? {}, local.knobs[mine.id]), theirs, AGENT_LABELS);
+        : differing(portableAgent(mine, local.agentEnv[mine.id] ?? {}, local.knobs[mine.id], local.agentProfiles[mine.id]), theirs, AGENT_LABELS);
     const fate = fateOf(mine, differs);
     const flags: string[] = [];
     if (fate !== "unchanged") {

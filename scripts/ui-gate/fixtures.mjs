@@ -346,12 +346,12 @@ export function settingsState() {
     agentConfigs: [
       {
         id: "claude", name: "Claude Code", command: "claude-code-acp", args: [],
-        env: { API_KEY: "sk-fixture" }, defaults: {},
+        env: { API_KEY: "sk-fixture" }, profiles: [], defaults: {},
         // upgraded once: a way back is kept (#129)
         origin: "claude", link: { distributionKind: "npx", pinnedVersion: "0.9.0" }, previousVersion: "0.8.0", lastSeenVersion: "0.9.0",
       },
       {
-        id: "aug", name: "Augment", command: "auggie", args: ["--acp", "--own"], env: {}, defaults: {},
+        id: "aug", name: "Augment", command: "auggie", args: ["--acp", "--own"], env: {}, profiles: [], defaults: {},
         origin: "aug", link: null, previousVersion: null, lastSeenVersion: "0.36.0 (commit 7c61e5bb)",
       },
     ],

@@ -124,8 +124,15 @@ agent's.
 **The row** is read whole when asked and sent to the views as one event
 whenever any of its facts moves:
 
-- saved — the config (machine store), its env (SecretStorage), the auth lock,
-  the used-capability marks, the last knob choices;
+- saved — the config (machine store), its env (SecretStorage), its env
+  profiles (#200: their names under their own machine-store key, so a window
+  still on an earlier version rewriting the config can't drop them; their
+  values in SecretStorage, `acpPatchbay.agentProfile.<agent>.<profile>.env`),
+  the profile this window runs it with (`workspaceState`, the profile's id
+  only — one window on one account, another on another), the auth lock — its
+  profile's: the default keeps the agent's id as its key, another profile
+  the agent's id with its own — the used-capability marks, the last knob
+  choices;
 - live — the process, its status and what `initialize` returned (the client
   pool), and what the wire has shown (the capability tracker);
 - worked out on read — `untested` against `stopped`, an update available, the
@@ -425,6 +432,7 @@ ask; the store holds it.
 | Session continuity, preferences, last knob choices, auth locks, used-capability marks, spawned-process records, the old default-agent setting's folded value, the newest patchbay version run here | Machine store | Facts nothing else can tell again, per machine |
 | Saved roots | Machine store, one list | Folders new sessions start with, each with the workspaces it is saved for, read at session birth only; per user, never repo-shipped. Each workspace's own list from 0.88 and before (its `workspaceState`) moves in for it the first time it opens, then leaves its `workspaceState` |
 | Permission rules | `workspaceState` (workspace rules) + machine store (machine command rules) + built-in defaults | Workspace rules first, machine rules the floor, then ask; within a layer deny beats ask beats allow. Each rule is a command pattern or a word, named by its kind and pattern. Per user either way, never repo-shipped — a cloned repo must not arrive pre-authorized |
+| Env profile in use | `workspaceState` | Which env profile this workspace runs each agent with, by the profile's id — never a value. A new workspace starts on the default; one whose profile was removed runs on the default and its card says so |
 | Last-connected stamp | `workspaceState` | The agents still running at shutdown, with the stamp's time. The next activate consumes it — read and cleared, spent either way — and honors it only within 60 s: deactivate fires the same for a reload and a quit, so the stamp's age tells them apart. Stale or absent, only the agents set to connect on window open start |
 | Last-open pointer | `workspaceState` | The session the Agent View returns to on the next activate, named by its agent and the agent's own id for it. Looked up in what the startup connects' own `session/list` syncs brought back, as soon as its own agent's connect has settled — another agent's slow start never holds it back: found, it opens; not found, the view lands on its default screen, whatever the reason. A miss never clears it — not found is not gone: a failed connect must not erase where a later window could return |
 | Decision audit | JSONL in workspace storage | Append-only; what happened in patchbay belongs to patchbay. Written by the asks store when an ask ends, before the agent hears the answer; a question is never recorded. An entry about a session names it by its pair — the agent and the agent's `sessionId` — which a later window can still match |

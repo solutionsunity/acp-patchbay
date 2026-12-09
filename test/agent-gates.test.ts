@@ -42,6 +42,7 @@ function stubStore() {
     },
     login: (_patchbayAgentId, methodId, signal) => op(`login:${methodId}`, signal),
     logout: () => op("logout"),
+    switchProfile: (_patchbayAgentId, profileId, signal) => op(`switchProfile:${profileId ?? ""}`, signal),
     stop: () => op("stop"),
     remove: () => op("remove"),
     stopAll: () => op("stopAll"),

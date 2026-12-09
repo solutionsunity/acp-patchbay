@@ -3979,6 +3979,68 @@ if (runs("tool-session-ref")) {
   await p.close();
 }
 
+// ── env profiles (#200): the person button on the card names the profile
+// this window runs the agent with; its menu switches, the default first;
+// Edit profiles opens the editor, which won't save a nameless or repeated
+// name; a profile removed under this window says so. Theme-independent. ──
+if (runs("agent-profiles")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 900, height: 800 });
+  const st = settingsState();
+  await renderView(p, "settings", st);
+  await p.waitForSelector(".section h1");
+  const card = p.locator(".card", { has: p.locator(".nm", { hasText: "Claude Code" }) });
+  const button = card.locator(".profile-trigger");
+  check("[profiles] the person button is on the card, the default showing as the person alone", (await button.getAttribute("aria-label")) === "Claude Code: its default profile" && ((await button.textContent()) ?? "").trim() === "");
+  const config = st.agentConfigs.find((c) => c.id === "claude");
+  const row = st.agents.find((a) => a.id === "claude");
+  await p.evaluate(
+    ([c, r]) => window.__patch([{ kind: "agentConfigsChanged", configs: [c] }, { kind: "agentUpserted", agent: r }]),
+    [{ ...config, profiles: [{ id: "p1", name: "work", env: { CLAUDE_CODE_OAUTH_TOKEN: "tok" } }] }, { ...row, profile: { id: "p1", name: "work" } }],
+  );
+  await p.waitForFunction(() => document.querySelector(".profile-trigger")?.textContent?.includes("work"), null, { timeout: 3000 }).catch(() => {});
+  check("[profiles] a window on another profile names it on the button", ((await button.textContent()) ?? "").includes("work"));
+  await button.click();
+  const items = (await p.locator('[data-slot="dropdown-menu-content"] [role="menuitem"]').allTextContents()).map((t) => t.trim());
+  check(`[profiles] the menu: the default first, each profile, then Edit profiles (${JSON.stringify(items)})`, JSON.stringify(items) === JSON.stringify(["Defaultits own sign-in", "work", "Edit profiles…"]));
+  await p.screenshot({ path: `${OUT}/agent-profiles-menu.png` });
+  await p.getByRole("menuitem", { name: /^Default/ }).click();
+  const picked = await p.evaluate(() => window.__actions.filter((a) => a.kind === "setAgentProfile").at(-1));
+  check(`[profiles] picking the default asks the host to switch (${JSON.stringify(picked)})`, JSON.stringify(picked) === JSON.stringify({ kind: "setAgentProfile", patchbayAgentId: "claude", profileId: null }));
+  await button.click();
+  await p.getByRole("menuitem", { name: "work" }).click();
+  check("[profiles] picking the profile already in use asks nothing", (await p.evaluate(() => window.__actions.filter((a) => a.kind === "setAgentProfile").length)) === 1);
+  await button.click();
+  await p.getByRole("menuitem", { name: "Edit profiles…" }).click();
+  const form = card.locator(".profiles-form");
+  await form.waitFor({ timeout: 3000 });
+  check("[profiles] Edit profiles opens the editor with each profile and its values", (await form.locator('input[aria-label="Profile name"]').inputValue()) === "work" && (await form.locator("textarea").inputValue()) === "CLAUDE_CODE_OAUTH_TOKEN=tok");
+  await form.getByRole("button", { name: "Add profile" }).click();
+  const save = form.getByRole("button", { name: "Save" });
+  check("[profiles] a nameless profile can't be saved, and says why", (await save.isDisabled()) && (await form.getByText("Every profile needs a name.").count()) === 1);
+  await form.locator('input[aria-label="Profile name"]').nth(1).fill("WORK");
+  check("[profiles] nor two with one name", (await save.isDisabled()) && (await form.getByText("Two profiles have the same name.").count()) === 1);
+  await form.locator('input[aria-label="Profile name"]').nth(1).fill("personal");
+  await form.locator("textarea").nth(1).fill("ANTHROPIC_API_KEY=sk-personal");
+  await p.screenshot({ path: `${OUT}/agent-profiles-form.png` });
+  await save.click();
+  const saved = await p.evaluate(() => window.__actions.filter((a) => a.kind === "saveAgentProfiles").at(-1));
+  check(
+    `[profiles] Save sends the profiles whole, the new one without an id (${JSON.stringify(saved)})`,
+    JSON.stringify(saved) ===
+      JSON.stringify({
+        kind: "saveAgentProfiles",
+        patchbayAgentId: "claude",
+        profiles: [
+          { id: "p1", name: "work", env: { CLAUDE_CODE_OAUTH_TOKEN: "tok" } },
+          { name: "personal", env: { ANTHROPIC_API_KEY: "sk-personal" } },
+        ],
+      }) && (await form.count()) === 0,
+  );
+  await p.evaluate((r) => window.__patch([{ kind: "agentUpserted", agent: r }]), { ...row, profile: { gone: true } });
+  check("[profiles] a profile removed under this window says the agent runs with its default", await card.getByText(/was removed — it runs with its default/).waitFor({ timeout: 3000 }).then(() => true, () => false));
+  await p.close();
+}
+
 // ── the accounts an agent says it is set up with (#195): on its card in
 // Settings, the ones in use first, the others dimmed; none, no line; a long
 // one wraps in a narrow pane rather than run past it. Theme-independent. ──

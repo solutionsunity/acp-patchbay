@@ -6,7 +6,7 @@
 // its env values, key and composer choices with it — keeping only what this
 // machine knows of it on its own, which its owner decides. Nothing the file
 // doesn't name is touched. An item that fails is said, and the rest land.
-import { writeLocationLabel, type KnobSeed, type PreferencesView, type WriteEntry } from "../shared/protocol";
+import { writeLocationLabel, type AgentProfileView, type KnobSeed, type PreferencesView, type WriteEntry } from "../shared/protocol";
 import type { PatchbayAgentId, PatchbayMcpServerId } from "../shared/ids";
 import type { ConfigurationRead } from "./config-import";
 import { ruleLabel } from "../shared/command-rules";
@@ -26,7 +26,7 @@ type Env = Record<string, string>;
  * by the store that holds it. */
 export interface ImportTargets {
   agents: {
-    landImported(record: AgentConfig, env: Env, knobs: KnobSeed | undefined): Promise<string>;
+    landImported(record: AgentConfig, env: Env, knobs: KnobSeed | undefined, profiles: readonly AgentProfileView[]): Promise<string>;
     /** Re-resolves a downloaded agent's launch for this machine; false when
      * the registry serves nothing it runs. */
     resolveHere(id: PatchbayAgentId): Promise<boolean>;
@@ -66,7 +66,7 @@ export async function applyImport(
     if (!taken(`agent:${agent.id}`)) continue;
     const id = (plan.agentIds.get(agent.id) ?? agent.id) as PatchbayAgentId;
     await land(agent.name, async () => {
-      const named = await targets.agents.landImported({ ...agent, id }, read.secrets.agents[agent.id] ?? {}, read.knobs[agent.id]);
+      const named = await targets.agents.landImported({ ...agent, id }, read.secrets.agents[agent.id] ?? {}, read.knobs[agent.id], read.profiles[agent.id] ?? []);
       if (agent.link?.distributionKind === "binary" && !(await targets.agents.resolveHere(id))) {
         return "the registry has no download of it for this machine — it stays as the file had it";
       }

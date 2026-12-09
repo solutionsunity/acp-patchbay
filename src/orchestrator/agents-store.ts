@@ -20,6 +20,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { processUp,
   type AgentConfigView,
+  type AgentProfileView,
   type AgentStatus,
   type AgentSummary,
   type AgentUpdate,
@@ -52,7 +53,8 @@ import { homeExpanded, mergeEnv, resolveExecutableWin32 } from "./spawn-resolve"
 import { type AcpRegistryStore, packageLaunch, type RegistryAgent, resolveDistribution } from "./stores/acp-registry";
 import type { RegistryReadMoment } from "../shared/registry-reads";
 import type { AgentConfig, AgentConfigStore, AgentLink } from "./stores/agent-configs";
-import type { AuthLockStore } from "./stores/auth-locks";
+import { lockKeyOf, type AuthLockStore } from "./stores/auth-locks";
+import type { AgentProfile, AgentProfileChoiceStore, AgentProfileStore } from "./stores/agent-profiles";
 import { isResolvedBinaryPath, resolvedBinaryPath } from "./stores/binary-installer";
 import type { ComposerKnobsStore } from "./stores/composer-knobs";
 import type { LastConnectedStore } from "./stores/last-connected";
@@ -69,6 +71,11 @@ export interface AgentsStoreDeps {
   configs: AgentConfigStore;
   /** The agent family of SecretStorage env records. */
   env: SecretEnvStore;
+  /** Each agent's env profiles: their names, their values (SecretStorage,
+   * keyed `<agent id>.<profile id>`), and which one this window runs. */
+  profiles: AgentProfileStore;
+  profileEnv: SecretEnvStore;
+  profileChoice: AgentProfileChoiceStore;
   authLocks: AuthLockStore;
   usedCapabilities: UsedCapabilityStore;
   composerKnobs: ComposerKnobsStore;
@@ -118,6 +125,7 @@ export interface ConnectionOperations {
   goBack(patchbayAgentId: PatchbayAgentId, signal?: AbortSignal, consent?: () => Promise<boolean>): Promise<void>;
   login(patchbayAgentId: PatchbayAgentId, methodId: string, signal?: AbortSignal): Promise<void>;
   logout(patchbayAgentId: PatchbayAgentId): Promise<void>;
+  switchProfile(patchbayAgentId: PatchbayAgentId, profileId: string | null, signal?: AbortSignal): Promise<void>;
   stop(patchbayAgentId: PatchbayAgentId): Promise<void>;
   remove(patchbayAgentId: PatchbayAgentId): Promise<void>;
   stopAll(): Promise<void>;
@@ -202,7 +210,84 @@ export class AgentsStore implements ConnectionOperations {
   }
 
   authLocked(patchbayAgentId: PatchbayAgentId): boolean {
-    return this.deps.authLocks.lockFor(patchbayAgentId) !== null;
+    return this.deps.authLocks.lockFor(this.lockKey(patchbayAgentId)) !== null;
+  }
+
+  /** The env profile this window runs the agent with — null for its
+   * default, and for a chosen one since removed (`gone`). */
+  private profileOf(patchbayAgentId: PatchbayAgentId): { profile: AgentProfile | null; gone: boolean } {
+    const chosen = this.deps.profileChoice.get(patchbayAgentId);
+    if (chosen === null) return { profile: null, gone: false };
+    const profile = this.deps.profiles.profilesOf(patchbayAgentId).find((p) => p.id === chosen) ?? null;
+    return { profile, gone: profile === null };
+  }
+
+  /** The key of the sign-in lock that bears on the agent here — its
+   * profile's. */
+  private lockKey(patchbayAgentId: PatchbayAgentId): PatchbayAgentId {
+    return lockKeyOf(patchbayAgentId, this.profileOf(patchbayAgentId).profile?.id ?? null);
+  }
+
+  /** The env the agent runs with here: its card's, this window's profile
+   * over it — what an MCP server handed to it fills its `${…}` from. */
+  async envOf(patchbayAgentId: PatchbayAgentId): Promise<Record<string, string>> {
+    const own = await this.deps.env.get(patchbayAgentId);
+    const { profile } = this.profileOf(patchbayAgentId);
+    return profile === null ? own : mergeEnv(own, await this.deps.profileEnv.get(AgentsStore.profileSecret(patchbayAgentId, profile.id)));
+  }
+
+  /** The agent's env profiles with their values — the card's editor's, an
+   * export's. */
+  async profilesWithEnv(patchbayAgentId: PatchbayAgentId): Promise<AgentProfileView[]> {
+    return Promise.all(
+      this.deps.profiles.profilesOf(patchbayAgentId).map(async (p) => ({ ...p, env: await this.deps.profileEnv.get(AgentsStore.profileSecret(patchbayAgentId, p.id)) })),
+    );
+  }
+
+  /** Where a profile's values sit in SecretStorage. */
+  private static profileSecret(patchbayAgentId: PatchbayAgentId, profileId: string): string {
+    return `${patchbayAgentId}.${profileId}`;
+  }
+
+  /** Runs the agent in this window with another env profile — null, its
+   * default. Recorded for this workspace; a running agent restarts on it
+   * (the gates asked first), one that isn't starts on it next time. Its
+   * sessions are the same: they reconnect under the new account. */
+  async switchProfile(patchbayAgentId: PatchbayAgentId, profileId: string | null, signal?: AbortSignal): Promise<void> {
+    if (profileId !== null && !this.deps.profiles.profilesOf(patchbayAgentId).some((p) => p.id === profileId)) {
+      throw new Error(`no profile ${profileId} on this agent`);
+    }
+    await this.deps.profileChoice.set(patchbayAgentId, profileId);
+    this.publish(patchbayAgentId);
+    if (this.deps.pool.get(patchbayAgentId)?.status === "running") await this.restart(patchbayAgentId, signal);
+  }
+
+  /** The agent's env profiles, whole, as the card's editor saved them: a
+   * new one gets an id; names are its own, none blank, none twice; one
+   * left out goes with its values and its sign-in lock. A running agent
+   * keeps the env it started with until it restarts, as with the card's
+   * env. */
+  async saveProfiles(patchbayAgentId: PatchbayAgentId, edited: readonly { id?: string; name: string; env: Readonly<Record<string, string>> }[]): Promise<void> {
+    if (this.config(patchbayAgentId) === undefined) throw new Error(`unknown agent ${patchbayAgentId}`);
+    const names = edited.map((p) => p.name.trim());
+    if (names.some((n) => n === "")) throw new Error("a profile needs a name");
+    const twice = names.find((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) !== i);
+    if (twice !== undefined) throw new Error(`two profiles are named "${twice}"`);
+    const before = this.deps.profiles.profilesOf(patchbayAgentId);
+    const profiles = edited.map((p, i) => ({ id: p.id !== undefined && before.some((b) => b.id === p.id) ? p.id : randomUUID(), name: names[i]! }));
+    for (const [i, profile] of profiles.entries()) {
+      await this.deps.profileEnv.set(AgentsStore.profileSecret(patchbayAgentId, profile.id), { ...edited[i]!.env });
+    }
+    for (const gone of before.filter((b) => !profiles.some((p) => p.id === b.id))) await this.forgetProfile(patchbayAgentId, gone.id);
+    await this.deps.profiles.setProfiles(patchbayAgentId, profiles);
+    this.publish(patchbayAgentId);
+    await this.publishAll();
+  }
+
+  /** A profile's values and its sign-in lock, gone with it. */
+  private async forgetProfile(patchbayAgentId: PatchbayAgentId, profileId: string): Promise<void> {
+    await this.deps.profileEnv.remove(AgentsStore.profileSecret(patchbayAgentId, profileId));
+    await this.deps.authLocks.remove(lockKeyOf(patchbayAgentId, profileId));
   }
 
   /** The knob seed a fresh session of this agent starts from: its configured
@@ -256,6 +341,7 @@ export class AgentsStore implements ConnectionOperations {
         command: c.command,
         args: c.args,
         env: await this.deps.env.get(c.id),
+        profiles: await this.profilesWithEnv(c.id),
         autoConnect: c.autoConnect,
         defaults: c.defaults.options ?? {},
         origin: c.origin,
@@ -349,10 +435,11 @@ export class AgentsStore implements ConnectionOperations {
       this.log.debug(`auth evidence for unknown agent ${patchbayAgentId} dropped (${evidence.kind})`);
       return;
     }
-    const result = applyAuthEvidence(this.deps.authLocks.lockFor(patchbayAgentId), evidence, new Date().toISOString());
+    const key = this.lockKey(patchbayAgentId);
+    const result = applyAuthEvidence(this.deps.authLocks.lockFor(key), evidence, new Date().toISOString());
     if (!result.changed) return;
     if (result.lock === null) {
-      this.deps.authLocks.remove(patchbayAgentId).catch((err: Error) => {
+      this.deps.authLocks.remove(key).catch((err: Error) => {
         this.log.error(`${patchbayAgentId}: auth-lock remove failed — ${agentErrorText(err)}`);
       });
       this.publish(patchbayAgentId);
@@ -363,7 +450,7 @@ export class AgentsStore implements ConnectionOperations {
       // drain reads the new truth.
       this.hooks.authCleared(patchbayAgentId);
     } else {
-      this.deps.authLocks.upsert({ id: patchbayAgentId, lock: result.lock }).catch((err: Error) => {
+      this.deps.authLocks.upsert({ id: key, lock: result.lock }).catch((err: Error) => {
         this.log.error(`${patchbayAgentId}: auth-lock write failed — ${agentErrorText(err)}`);
       });
       this.publish(patchbayAgentId);
@@ -439,12 +526,12 @@ export class AgentsStore implements ConnectionOperations {
     return config === undefined ? undefined : this.launchOf(config);
   }
 
-  /** A config's launch with its SecretStorage env merged — saved or not —
-   * a `~` in it read as the home folder: what the agent and its logins run
-   * with. The values stay as the user wrote them everywhere else. */
+  /** A config's launch with its SecretStorage env merged — saved or not,
+   * this window's profile over the card's — a `~` in it read as the home
+   * folder: what the agent and its logins run with. The values stay as the user wrote them everywhere else. */
   private async launchOf(config: AgentConfig): Promise<LaunchSpec> {
     const spec = this.specFromConfig(config);
-    return { ...spec, env: homeExpanded(mergeEnv(spec.env, await this.deps.env.get(config.id)), homedir()) };
+    return { ...spec, env: homeExpanded(mergeEnv(spec.env, await this.envOf(config.id)), homedir()) };
   }
 
   /** A linked agent on the registry's newer version. The link it replaces is
@@ -627,6 +714,9 @@ export class AgentsStore implements ConnectionOperations {
     await this.deps.composerKnobs.remove(patchbayAgentId);
     await this.deps.env.remove(patchbayAgentId);
     await this.deps.authLocks.remove(patchbayAgentId);
+    for (const profile of this.deps.profiles.profilesOf(patchbayAgentId)) await this.forgetProfile(patchbayAgentId, profile.id);
+    await this.deps.profiles.setProfiles(patchbayAgentId, []);
+    await this.deps.profileChoice.set(patchbayAgentId, null);
     await rm(join(this.deps.probeRootBase, patchbayAgentId), { recursive: true, force: true }).catch(() => {});
     this.deps.pool.forget(patchbayAgentId);
     this.deps.tracker.forget(patchbayAgentId);
@@ -640,7 +730,12 @@ export class AgentsStore implements ConnectionOperations {
    * with. A downloaded way back names the exporting machine's build, so it
    * stays there. Returns the name it holds here: a taken one gets a
    * number. */
-  async landImported(record: AgentConfig, env: Readonly<Record<string, string>>, knobs: KnobSeed | undefined): Promise<string> {
+  async landImported(
+    record: AgentConfig,
+    env: Readonly<Record<string, string>>,
+    knobs: KnobSeed | undefined,
+    profiles: readonly AgentProfileView[] = [],
+  ): Promise<string> {
     const mine = this.config(record.id);
     const landed: AgentConfig = {
       ...record,
@@ -651,6 +746,12 @@ export class AgentsStore implements ConnectionOperations {
     if (mine === undefined) name = await this.deps.configs.add(landed);
     else await this.deps.configs.upsert(landed);
     await this.deps.env.set(record.id, { ...env });
+    // its profiles as the file has them; one this machine had and the file
+    // doesn't goes, as an edit that left it out would take it
+    const kept = new Set(profiles.map((p) => p.id));
+    for (const gone of this.deps.profiles.profilesOf(record.id).filter((p) => !kept.has(p.id))) await this.forgetProfile(record.id, gone.id);
+    for (const p of profiles) await this.deps.profileEnv.set(AgentsStore.profileSecret(record.id, p.id), { ...p.env });
+    await this.deps.profiles.setProfiles(record.id, profiles.map(({ id, name }) => ({ id, name })));
     if (knobs === undefined) await this.deps.composerKnobs.remove(record.id);
     else await this.deps.composerKnobs.record(record.id, knobs);
     return name;
@@ -662,6 +763,11 @@ export class AgentsStore implements ConnectionOperations {
    * an older version left behind included. */
   async eraseAll(): Promise<void> {
     for (const { id } of this.deps.configs.list()) await this.deps.env.remove(id);
+    for (const { id, profiles } of this.deps.profiles.list()) {
+      for (const profile of profiles) await this.deps.profileEnv.remove(AgentsStore.profileSecret(id, profile.id));
+    }
+    await this.deps.profiles.wipe();
+    await this.deps.profileChoice.wipe();
     await this.deps.configs.wipe();
     await this.deps.usedCapabilities.wipe();
     await this.deps.authLocks.wipe();
@@ -909,7 +1015,8 @@ export class AgentsStore implements ConnectionOperations {
     // needsAuth reads the persisted lock (auth-evidence.ts), never a
     // literal: a logout witnessed before a reload or a reconnect is still
     // the truth — the wire has nothing to re-read it from.
-    const lock = this.deps.authLocks.lockFor(config.id);
+    const lock = this.deps.authLocks.lockFor(this.lockKey(config.id));
+    const { profile, gone } = this.profileOf(config.id);
     // A process running or starting answers for what it was spawned with;
     // otherwise the config is what the next Connect runs.
     const launch = live !== undefined && processUp(live.status) ? live.spec : config;
@@ -927,6 +1034,7 @@ export class AgentsStore implements ConnectionOperations {
       stderr: live?.status === "crashed" && live.stderrTail.length > 0 ? live.stderrTail : undefined,
       command: formatCommandLine(launch.command, launch.args),
       needsAuth: lock !== null,
+      ...(profile !== null ? { profile: { id: profile.id, name: profile.name } } : gone ? { profile: { gone: true as const } } : {}),
       ...(this.authStatus.has(config.id) ? { accounts: this.authStatus.get(config.id)!.accounts } : {}),
       authReason: lock?.reason ?? undefined,
       capabilities: this.deps.tracker.matrix(config.id),

@@ -120,6 +120,8 @@ export function App({ state }: { state: SettingsState }) {
               send({ kind: "authenticateAgent", patchbayAgentId, methodId })
             }
             onLogout={(patchbayAgentId) => send({ kind: "logoutAgent", patchbayAgentId })}
+            onSetProfile={(patchbayAgentId, profileId) => send({ kind: "setAgentProfile", patchbayAgentId, profileId })}
+            onSaveProfiles={(patchbayAgentId, profiles) => send({ kind: "saveAgentProfiles", patchbayAgentId, profiles })}
             onUpgrade={(patchbayAgentId) => send({ kind: "upgradeAgent", patchbayAgentId })}
             onReset={(patchbayAgentId) => send({ kind: "resetAgent", patchbayAgentId })}
             onGoBack={(patchbayAgentId) => send({ kind: "goBackAgent", patchbayAgentId })}

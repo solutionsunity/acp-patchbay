@@ -29,6 +29,7 @@ export function fakeAgentConfig(
     command: process.execPath,
     args: [fakeAgentPath],
     env: { FAKE_AGENT_SCRIPT: JSON.stringify(script), FAKE_AGENT_STORE: fakeAgentStore(label) },
+    profiles: [],
     autoConnect: false,
     defaults: {},
     ...registry,

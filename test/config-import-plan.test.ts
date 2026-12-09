@@ -21,6 +21,7 @@ async function golden(): Promise<ConfigurationRead> {
 const empty: LocalConfiguration = {
   agents: [],
   agentEnv: {},
+  agentProfiles: {},
   knobs: {},
   mcpServers: [],
   serverSecrets: {},

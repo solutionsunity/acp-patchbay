@@ -40,6 +40,14 @@ export type AuthLockEntry = z.infer<typeof authLockEntrySchema>;
 
 const KEY = STORAGE_KEYS.authLocks;
 
+/** A lock's key: the agent's id for its default profile — the key a lock
+ * always had, so none stored before moves — and the agent's id with the
+ * profile's for another: one account's expired sign-in doesn't lock the
+ * agent on another. */
+export function lockKeyOf(patchbayAgentId: PatchbayAgentId, profileId: string | null): PatchbayAgentId {
+  return (profileId === null ? patchbayAgentId : `${patchbayAgentId}#${profileId}`) as PatchbayAgentId;
+}
+
 export class AuthLockStore extends GlobalRecordStore<AuthLockEntry> {
   constructor(kv: KV) {
     super(kv, KEY, authLockEntrySchema);

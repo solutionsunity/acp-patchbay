@@ -326,7 +326,16 @@ mode, `Add from list` in custom mode). A
 registry agent already added is listed with `— added`; adding it again adds a
 second agent under a numbered name.
 
-Per-agent card: the version chip beside the name — the same chip as the Agent
+Per-agent card: the person button beside the version chip (#200) — the env
+profile this window runs the agent with, named on the button, only the person
+for its default; its menu lists the default ("its own sign-in") and each
+profile, the one in use checked — picking another switches, restarting the
+agent here after the host's one question when conversations would be cut off
+— then `Edit profiles…`, which opens the profile editor under the head: each
+profile a name and its env values one per line (as the card's env), a trash to
+remove it, `Add profile`, Save refused with the reason while a name is blank or
+repeated. A profile removed under this window shows a note: the agent runs
+with its default from its next start. The version chip beside the name — the same chip as the Agent
 View's: the pinned version for a registry agent, the reported one otherwise
 (muted, cut to fit, both in its tooltip); the amber `⬆ pinned → latest`
 upgrade while the registry has a newer version, indicator and action in one;

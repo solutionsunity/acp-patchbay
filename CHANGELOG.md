@@ -26,6 +26,11 @@
   and Codex can) is asked when it connects: signed out, its card asks for a
   sign-in before you open a session, and a sign-in or sign-out in a terminal
   shows up on its own. The card names the accounts it uses. (#195)
+- **Env profiles: one agent, several accounts.** An agent's card holds named
+  env profiles — another account's token, say — and a person button picks
+  one per window, so one window can run Claude on your work account and
+  another on your personal one. Switching restarts the agent in that window;
+  its sessions carry on under the new account. (#200)
 
 ## 1.2.0 — 2026-12-09
 

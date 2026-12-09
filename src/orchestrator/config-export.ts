@@ -26,6 +26,8 @@ export const STORED_KEYS: Readonly<Record<StorageKey, ExportPart | { never: stri
   [STORAGE_KEYS.agents]: "agents",
   [STORAGE_KEYS.agentsBefore090]: { readInto: "agents" },
   [STORAGE_KEYS.lastKnobs]: "agents",
+  [STORAGE_KEYS.agentProfiles]: "agents",
+  [STORAGE_KEYS.agentProfileChoice]: { never: "which profile this workspace runs an agent with — each window picks its own" },
   [STORAGE_KEYS.mcpServers]: "mcpServers",
   [STORAGE_KEYS.mcpServersBefore090]: { readInto: "mcpServers" },
   [STORAGE_KEYS.preferences]: "settings",
@@ -61,6 +63,8 @@ export interface ExportSources {
   agents: {
     ids(): readonly string[];
     env(id: string): Promise<Env>;
+    /** Its env profiles' values, by profile id. */
+    profiles(id: string): Promise<Record<string, Env>>;
   };
   mcpServers: {
     ids(): readonly string[];
@@ -82,7 +86,7 @@ export interface ConfigurationFile {
   /** By the id of the record they belong to; a record with nothing
    * stored has no row. */
   secrets: {
-    agents?: Record<string, { env: Env }>;
+    agents?: Record<string, { env: Env; profiles?: Record<string, Env> }>;
     mcpServers?: Record<string, { env?: Env; headers?: Env; key?: string }>;
   };
 }
@@ -102,10 +106,12 @@ export async function exportConfiguration(
   }
   const secrets: ConfigurationFile["secrets"] = {};
   if (parts.has("agents")) {
-    const agents: Record<string, { env: Env }> = {};
+    const agents: Record<string, { env: Env; profiles?: Record<string, Env> }> = {};
     for (const id of sources.agents.ids()) {
       const env = await sources.agents.env(id);
-      if (Object.keys(env).length > 0) agents[id] = { env };
+      const profiles = await sources.agents.profiles(id);
+      const anyProfile = Object.values(profiles).some((p) => Object.keys(p).length > 0);
+      if (Object.keys(env).length > 0 || anyProfile) agents[id] = { env, ...(anyProfile ? { profiles } : {}) };
     }
     secrets.agents = agents;
   }

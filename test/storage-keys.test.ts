@@ -28,6 +28,7 @@ describe("storage keys", () => {
       savedRootsBefore090: "acpPatchbay.machineSavedRoots",
       usedCapabilities: "acpPatchbay.usedCapabilities",
       authLocks: "acpPatchbay.authLocks",
+      agentProfiles: "acpPatchbay.agentProfiles",
       sessionContinuity: "acpPatchbay.sessionRows",
       sessionContinuityBefore092: "acpPatchbay.sessionContinuity",
       spawnRegistry: "acpPatchbay.spawnRegistry",
@@ -38,12 +39,13 @@ describe("storage keys", () => {
       workspaceSavedRootsBefore090: "acpPatchbay.savedRoots",
       lastConnected: "acpPatchbay.lastConnected",
       lastActiveSession: "acpPatchbay.lastActiveSession",
+      agentProfileChoice: "acpPatchbay.agentProfileChoice",
       seenVersion: "acpPatchbay.seenVersion",
     });
   });
 
   it("every secret family is spelled as it is stored", () => {
-    expect(SECRET_FAMILIES).toEqual({ agent: "acpPatchbay.agent", mcpServer: "acpPatchbay.integration" });
+    expect(SECRET_FAMILIES).toEqual({ agent: "acpPatchbay.agent", agentProfile: "acpPatchbay.agentProfile", mcpServer: "acpPatchbay.integration" });
   });
 
   // The export's table is typed over the key table, so a key there without

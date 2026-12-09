@@ -57,6 +57,8 @@ const ERASED_BY: Readonly<
   [STORAGE_KEYS.lastKnobs]: "agents",
   [STORAGE_KEYS.usedCapabilities]: "agents",
   [STORAGE_KEYS.authLocks]: "agents",
+  [STORAGE_KEYS.agentProfiles]: "agents",
+  [STORAGE_KEYS.agentProfileChoice]: "agents",
   [STORAGE_KEYS.mcpServers]: "mcpServers",
   [STORAGE_KEYS.mcpServersBefore090]: "mcpServers",
   [STORAGE_KEYS.sessionContinuity]: "sessions",

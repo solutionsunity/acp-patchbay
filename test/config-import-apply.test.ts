@@ -70,6 +70,7 @@ async function machine(resolves = true) {
         return (await stores.mcpServerTokens.get(id as PatchbayMcpServerId))?.accessToken;
       },
       headers: (id) => stores.mcpServerHeaders.get(id),
+      agentProfiles: (id) => h.orchestrator.agents.profilesWithEnv(id as PatchbayAgentId),
     });
   return { stores, targets, local, resolved };
 }

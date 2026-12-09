@@ -7,7 +7,7 @@
 import { ReportFailure } from "../shared/report-failure";
 import { crashOf } from "../shared/shown-failures";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { AgentConfigView, AgentSummary, AuthAccountView, AuthMethodView, SettingsState } from "../../shared/protocol";
+import type { AgentConfigView, AgentProfileView, AgentSummary, AuthAccountView, AuthMethodView, SettingsState } from "../../shared/protocol";
 import { formatCommandLine } from "../../shared/command-line";
 import { count } from "../../shared/count";
 import { agentCardControls, runnableLoginMethods } from "./card-controls";
@@ -24,7 +24,7 @@ import { formatEnvLines, parseEnvLines } from "./parse-env";
 import { SortableItem, SortableList } from "./sortable";
 import { AddTiles, SearchPicker } from "./add-controls";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -120,6 +120,7 @@ function configFor(state: SettingsState, agent: AgentSummary): AgentConfigView {
     command: (agent.command ?? "").trim(),
     args: [],
     env: {},
+    profiles: [],
     autoConnect: false,
     defaults: {},
     origin: null,
@@ -257,6 +258,109 @@ function AddAgentRow(props: {
           }}
         >
           {mode === "registry" ? "Add custom…" : "Add from registry"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The profile this window runs an agent with, and the switch: the default
+ * first — the agent's own sign-in — then each profile, the one in use
+ * checked; picking another restarts the agent here. Its button names the
+ * profile in use, and only the person where it's the default. */
+function ProfileMenu(props: {
+  agentName: string;
+  profiles: readonly AgentProfileView[];
+  inUse: AgentSummary["profile"];
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  onPick(profileId: string | null): void;
+  onEdit(): void;
+}) {
+  const current = props.inUse !== undefined && "id" in props.inUse ? props.inUse : null;
+  const label = current === null ? `${props.agentName}: its default profile` : `${props.agentName}: profile ${current.name}`;
+  const item = (profileId: string | null, name: string, hint?: string) => (
+    <DropdownMenuItem key={profileId ?? ""} onSelect={() => profileId !== (current?.id ?? null) && props.onPick(profileId)}>
+      <Icon name={profileId === (current?.id ?? null) ? "check" : "blank"} />
+      <span className="min-w-0 truncate">{name}</span>
+      {hint !== undefined && <span className="ml-auto pl-3 text-xs text-muted-foreground">{hint}</span>}
+    </DropdownMenuItem>
+  );
+  return (
+    <DropdownMenu open={props.open} onOpenChange={props.onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="profile-trigger h-8 min-w-0 max-w-[12rem] gap-1 px-2" title={label} aria-label={label}>
+          <Icon name="person" />
+          {current !== null && <span className="min-w-0 truncate">{current.name}</span>}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {item(null, "Default", "its own sign-in")}
+        {props.profiles.map((p) => item(p.id, p.name))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={props.onEdit}>
+          <Icon name="edit" /> Edit profiles…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The agent's env profiles, edited whole: each a name and its env values,
+ * one per line as the card's own env — laid over the card's env when a
+ * window runs the agent with it. The default isn't here: it adds nothing. */
+function ProfilesForm(props: {
+  initial: readonly AgentProfileView[];
+  onSave(profiles: readonly { id?: string; name: string; env: Readonly<Record<string, string>> }[]): void;
+  onCancel(): void;
+}) {
+  const [rows, setRows] = useState(() => props.initial.map((p) => ({ id: p.id as string | undefined, name: p.name, envText: formatEnvLines(p.env) })));
+  const names = rows.map((r) => r.name.trim());
+  const problem = names.some((n) => n === "")
+    ? "Every profile needs a name."
+    : names.some((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) !== i)
+      ? "Two profiles have the same name."
+      : null;
+  const set = (i: number, patch: Partial<(typeof rows)[number]>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <div className="profiles-form mt-2 flex flex-col gap-2">
+      <div className="note">
+        A profile is a set of env values laid over this agent's own — another account's token, say. Each window picks one from the person
+        button; the default adds nothing, so the agent uses its own sign-in.
+      </div>
+      {rows.map((row, i) => (
+        <div key={row.id ?? `new-${i}`} className="profile-row flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <Input className="h-8 min-w-0 flex-1" aria-label="Profile name" placeholder="name — work, personal…" value={row.name} onInput={(e) => set(i, { name: e.currentTarget.value })} />
+            <Button variant="outline" size="icon" className="size-8" title="Remove this profile" aria-label="Remove this profile" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+              <Icon name="trash" />
+            </Button>
+          </div>
+          <Textarea
+            rows={2}
+            className="resize-y"
+            aria-label={`${row.name.trim() || "New profile"}: environment variables`}
+            placeholder={"CLAUDE_CODE_OAUTH_TOKEN=…"}
+            value={row.envText}
+            onInput={(e) => set(i, { envText: e.currentTarget.value })}
+          />
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => setRows([...rows, { id: undefined, name: "", envText: "" }])}>
+          <Icon name="add" /> Add profile
+        </Button>
+        <span className="flex-1" />
+        {problem !== null && <span className="note m-0">{problem}</span>}
+        <Button variant="outline" size="sm" onClick={props.onCancel}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          disabled={problem !== null}
+          onClick={() => props.onSave(rows.map((r) => ({ ...(r.id !== undefined ? { id: r.id } : {}), name: r.name.trim(), env: parseEnvLines(r.envText) })))}
+        >
+          Save
         </Button>
       </div>
     </div>
@@ -431,15 +535,21 @@ export function AgentsSection(props: {
   /** A card's knob editor is showing (open) or gone — the host opens or
    * ends the throwaway session that reads the agent's surface. */
   onEditDefaults(patchbayAgentId: PatchbayAgentId, open: boolean): void;
+  /** Runs the agent in this window with another env profile — null, its
+   * default. */
+  onSetProfile(patchbayAgentId: PatchbayAgentId, profileId: string | null): void;
+  onSaveProfiles(patchbayAgentId: PatchbayAgentId, profiles: readonly { id?: string; name: string; env: Readonly<Record<string, string>> }[]): void;
 }) {
   const { state } = props;
   const [editing, setEditing] = useState<PatchbayAgentId | null>(null); // the agent being edited
   // The cards' menus are siblings: one open at a time, and a close clears
   // only its own — a cross-card click's dismiss can land after the other's
   // open, and must not stomp it.
-  const [menuOpen, setMenuOpen] = useState<PatchbayAgentId | null>(null);
-  const menuChange = (patchbayAgentId: PatchbayAgentId) => (open: boolean) =>
-    setMenuOpen((current) => (open ? patchbayAgentId : current === patchbayAgentId ? null : current));
+  // A card has two: its ⋯ menu, keyed by the agent, and its profile menu.
+  const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const menuChange = (menu: string) => (open: boolean) => setMenuOpen((current) => (open ? menu : current === menu ? null : current));
+  // the agent whose env profiles are being edited
+  const [editingProfiles, setEditingProfiles] = useState<PatchbayAgentId | null>(null);
   // Card body (command line, capabilities, knobs) is collapsed by default —
   // the header row carries status and actions; the gear opens the rest.
   const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({});
@@ -579,6 +689,17 @@ export function AgentsSection(props: {
                         onUpgrade={() => props.onUpgrade(patchbayAgentId)}
                       />
                     )}
+                    {config !== undefined && (
+                      <ProfileMenu
+                        agentName={a?.name ?? effectiveConfig.name}
+                        profiles={effectiveConfig.profiles}
+                        inUse={a?.profile}
+                        open={menuOpen === `profile:${patchbayAgentId}`}
+                        onOpenChange={menuChange(`profile:${patchbayAgentId}`)}
+                        onPick={(profileId) => props.onSetProfile(patchbayAgentId, profileId)}
+                        onEdit={() => setEditingProfiles(patchbayAgentId)}
+                      />
+                    )}
                     <span className="flex-1" />
                     {controls.login.show && (
                       <LoginControl patchbayAgentId={patchbayAgentId} methods={a?.authMethods ?? []} disabled={controls.login.disabled} onAuthenticate={props.onAuthenticate} />
@@ -681,6 +802,21 @@ export function AgentsSection(props: {
                     <div className="note mt-1.5">
                       <Icon name="info" /> {a.authReason}
                     </div>
+                  )}
+                  {a?.profile !== undefined && "gone" in a.profile && (
+                    <div className="note mt-1.5">
+                      <Icon name="warning" /> The profile this window ran {a.name} with was removed — it runs with its default from its next start.
+                    </div>
+                  )}
+                  {editingProfiles === patchbayAgentId && (
+                    <ProfilesForm
+                      initial={effectiveConfig.profiles}
+                      onSave={(profiles) => {
+                        props.onSaveProfiles(patchbayAgentId, profiles);
+                        setEditingProfiles(null);
+                      }}
+                      onCancel={() => setEditingProfiles(null)}
+                    />
                   )}
                   {/* The accounts the agent says it is set up with (ACP's
                       auth/status) — shown, never acted on; the ones in use

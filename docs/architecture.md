@@ -912,6 +912,11 @@ wire fact means for auth.
   nothing on it. Clearing on it proves no row. The agent's last word and its
   accounts live in the agents store's memory per connection — display only,
   never written, never logged.
+- **A lock is its env profile's** (#200): the agent's default keeps the key
+  a lock always had (its id), another profile the agent's id with the
+  profile's (`auth-locks.ts:lockKeyOf`) — an expired token on one account
+  never locks the agent on another. The writer reads the profile this
+  window runs the agent with; removing a profile takes its lock.
 - **Locks persist** (machine store, `stores/auth-locks.ts`): reload +
   autoConnect cannot launder a witnessed logout. Not a cache of readable
   reality — for most agents the wire has no auth query; the witnessed event

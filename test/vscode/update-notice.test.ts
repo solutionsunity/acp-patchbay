@@ -26,6 +26,7 @@ const config = (registryId: string, pinnedVersion: string): AgentConfigView => (
   command: "npx",
   args: [],
   env: {},
+  profiles: [],
   autoConnect: false,
   defaults: {},
   origin: registryId,

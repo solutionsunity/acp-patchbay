@@ -11,10 +11,11 @@
 import { z } from "zod";
 import { count } from "../shared/count";
 import { isNewer, PRODUCT } from "../shared/product";
-import type { ExportPart, KnobSeed, PreferencesView, WriteEntry } from "../shared/protocol";
+import type { AgentProfileView, ExportPart, KnobSeed, PreferencesView, WriteEntry } from "../shared/protocol";
 import { STORED_KEYS } from "./config-export";
 import { STORAGE_KEYS, type StorageKey } from "./stores/storage-keys";
 import { AgentConfigStore, type AgentConfig } from "./stores/agent-configs";
+import { AgentProfileStore } from "./stores/agent-profiles";
 import { ComposerKnobsStore } from "./stores/composer-knobs";
 import { MemoryKV } from "./stores/kv";
 import { headersBefore090, McpServerConfigStore, type McpServerConfig } from "./stores/mcp-server-configs";
@@ -35,6 +36,8 @@ export interface ConfigurationRead {
   parts: ReadonlySet<ExportPart>;
   agents: readonly AgentConfig[];
   knobs: Readonly<Record<string, KnobSeed>>;
+  /** Each agent's env profiles, with their values, by the agent's id. */
+  profiles: Readonly<Record<string, readonly AgentProfileView[]>>;
   mcpServers: readonly McpServerConfig[];
   /** Only the preferences the file holds. */
   preferences: Partial<PreferencesView>;
@@ -53,7 +56,7 @@ export interface ConfigurationRead {
 export type ReadOutcome = { ok: true; read: ConfigurationRead } | { ok: false; reason: string };
 
 const envSchema = z.record(z.string(), z.string());
-const agentSecretSchema = z.object({ env: envSchema });
+const agentSecretSchema = z.object({ env: envSchema.optional(), profiles: z.record(z.string(), envSchema).optional() });
 const serverSecretSchema = z.object({
   env: envSchema.optional(),
   headers: envSchema.optional(),
@@ -122,10 +125,19 @@ export function readConfiguration(text: string): ReadOutcome {
   short(STORAGE_KEYS.savedRoots, savedRoots.length, (n) => count(n, "saved root"));
 
   const agentSecrets: Record<string, Env> = {};
+  const profileSecrets: Record<string, Record<string, Env>> = {};
   for (const [id, row] of Object.entries(record(secrets.agents) ?? {})) {
     const read = agentSecretSchema.safeParse(row);
-    if (read.success && agents.some((a) => a.id === id)) agentSecrets[id] = read.data.env;
-    else unread.push(`the env values of an agent the file doesn't carry as one (${id})`);
+    if (read.success && agents.some((a) => a.id === id)) {
+      agentSecrets[id] = read.data.env ?? {};
+      profileSecrets[id] = read.data.profiles ?? {};
+    } else unread.push(`the env values of an agent the file doesn't carry as one (${id})`);
+  }
+  const profileStore = new AgentProfileStore(kv);
+  const profiles: Record<string, AgentProfileView[]> = {};
+  for (const agent of agents) {
+    const named = profileStore.profilesOf(agent.id);
+    if (named.length > 0) profiles[agent.id] = named.map((p) => ({ ...p, env: profileSecrets[agent.id]?.[p.id] ?? {} }));
   }
   const serverSecrets: Record<string, { env: Env; headers: Env; key?: string }> = {};
   const serverRows = new Map<string, z.infer<typeof serverSecretSchema>>();
@@ -155,6 +167,7 @@ export function readConfiguration(text: string): ReadOutcome {
       parts,
       agents,
       knobs,
+      profiles,
       mcpServers,
       preferences,
       machineCommandRules,

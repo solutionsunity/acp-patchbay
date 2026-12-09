@@ -35,6 +35,7 @@ export function fakeConfig(patchbayAgentId: string, script: FakeAgentScript, ove
     command: process.execPath,
     args: [FAKE_AGENT],
     env: { FAKE_AGENT_SCRIPT: JSON.stringify(script) },
+    profiles: [],
     autoConnect: false,
     defaults: {},
     origin: null,

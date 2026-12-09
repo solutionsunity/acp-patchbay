@@ -36,6 +36,7 @@ const GATES = {
   goBack: { way: "waits", ends: true },
   login: { way: "waits", ends: false },
   logout: { way: "waits", ends: true },
+  switchProfile: { way: "waits", ends: true },
   stop: { way: "cuts in", ends: true },
   remove: { way: "cuts in", ends: true },
 } as const satisfies Record<AgentOperation, { way: "waits" | "cuts in"; ends: boolean }>;
@@ -74,6 +75,10 @@ export function endQuestion(
         : null;
     case "restart":
       return inHand ? { message: `Restart ${name}? It disconnects ${open}.`, choice: "Restart" } : null;
+    case "switchProfile":
+      return inHand
+        ? { message: `Switch ${name} to another profile? It restarts the agent in this window, disconnecting ${open}.`, choice: "Switch" }
+        : null;
     case "logout":
       return inHand
         ? { message: `Log out of ${name}? It signs the agent out and stops it, disconnecting ${open}.`, choice: "Log out" }
@@ -147,6 +152,17 @@ export class AgentGates implements ConnectionOperations {
    * off, and a repeat shares the question. */
   logout(patchbayAgentId: PatchbayAgentId): Promise<void> {
     return this.pass("logout", patchbayAgentId, () => this.unlessDeclined("logout", patchbayAgentId, () => this.agents.logout(patchbayAgentId)));
+  }
+
+  /** Another env profile in this window: asks when its turn comes, as a
+   * restart does; one switch per profile asked for. */
+  switchProfile(patchbayAgentId: PatchbayAgentId, profileId: string | null): Promise<void> {
+    return this.pass(
+      "switchProfile",
+      patchbayAgentId,
+      (signal) => this.unlessDeclined("switchProfile", patchbayAgentId, () => this.agents.switchProfile(patchbayAgentId, profileId, signal)),
+      profileId ?? "",
+    );
   }
 
   /** Asks before cutting in — nothing is cut while the question is open. */

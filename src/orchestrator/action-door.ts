@@ -105,6 +105,8 @@ export const ACTION_FAILURE: Readonly<Record<Action["kind"], string | null>> = {
   unsaveRoot: "The saved folder wasn't removed",
 
   // The crash and its reason land on the agent's row.
+  setAgentProfile: "The profile wasn't switched",
+  saveAgentProfiles: "The profiles weren't saved",
   restartAgent: null,
   // The chat's pane says why, with a Retry.
   startChat: null,

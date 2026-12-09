@@ -32,6 +32,15 @@ deliverable.
   alone — a sign-in a request found expired stays one until a sign-in or a
   prompt proves otherwise. Its card names the accounts it is set up with,
   the ones in use first; patchbay never logs who they belong to *(#195)*.
+- An agent can run under more than one account: env profiles on its card —
+  each a name and the env values it lays over the agent's own (another
+  account's token, say) — picked per window from the person button without
+  opening the card. One window can run the agent on one account and another
+  window on another; the default adds nothing, so the agent uses its own
+  sign-in. Switching restarts the agent in that window, asking first when
+  conversations would be cut off; the sessions are the same and reconnect
+  under the new account. A sign-in that expired on one profile doesn't lock
+  another. Profiles travel in an export like the card's env *(#200)*.
 - Adding an agent is one form in Settings › Agents — registry search or any
   command line that speaks ACP — with a command-palette shortcut for the quick
   case; one agent added twice (two profiles, two argument sets) is two agents,

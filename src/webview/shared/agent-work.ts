@@ -81,6 +81,8 @@ function workLine(work: AgentWork, name: string): string {
       return `Connecting ${name}…`;
     case "restart":
       return `Restarting ${name}…`;
+    case "switchProfile":
+      return `Switching ${name} to another profile…`;
     case "upgrade":
       return work.to !== undefined ? `Upgrading ${name} to ${work.to}…` : `Upgrading ${name}…`;
     case "reset":

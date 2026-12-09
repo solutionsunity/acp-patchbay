@@ -11,6 +11,7 @@ import {
   type ExportSources,
 } from "../src/orchestrator/config-export";
 import { AgentConfigStore } from "../src/orchestrator/stores/agent-configs";
+import { AgentProfileStore } from "../src/orchestrator/stores/agent-profiles";
 import { ComposerKnobsStore } from "../src/orchestrator/stores/composer-knobs";
 import { MemoryKV } from "../src/orchestrator/stores/kv";
 import { McpServerConfigStore } from "../src/orchestrator/stores/mcp-server-configs";
@@ -30,6 +31,7 @@ async function machine() {
   const kv = new MemoryKV();
   const secrets = new MemorySecrets();
   const agentConfigs = new AgentConfigStore(kv);
+  const agentProfiles = new AgentProfileStore(kv);
   const composerKnobs = new ComposerKnobsStore(kv);
   const mcpServerConfigs = new McpServerConfigStore(kv);
   const preferences = new PreferencesStore(kv);
@@ -129,10 +131,11 @@ async function machine() {
   await savedRoots.save("/home/me/workspace-only", "file:///home/me/project" as WorkspaceId);
 
   const sources: ExportSources = {
-    entries: [agentConfigs, composerKnobs, mcpServerConfigs, preferences, machineRules, machineWriteScope, savedRoots],
+    entries: [agentConfigs, agentProfiles, composerKnobs, mcpServerConfigs, preferences, machineRules, machineWriteScope, savedRoots],
     agents: {
       ids: () => agentConfigs.list().map((c) => c.id),
       env: (id) => agentEnv.get(id),
+      profiles: async () => ({}),
     },
     mcpServers: {
       ids: () => mcpServerConfigs.list().map((c) => c.id),
@@ -204,7 +207,7 @@ describe("configuration export", () => {
       new Set<ExportPart>(["settings"]),
       {
         entries: [new PreferencesStore(empty), new MachineRulesStore(empty), new MachineWriteScopeStore(empty), new SavedRootsStore(empty)],
-        agents: { ids: () => [], env: async () => ({}) },
+        agents: { ids: () => [], env: async () => ({}), profiles: async () => ({}) },
         mcpServers: { ids: () => [], env: async () => ({}), headers: async () => ({}), headerKey: async () => undefined },
       },
       at,

@@ -940,6 +940,12 @@ export class OrchestratorHost {
         // failure surfaces as a crashed status patch — no reply channel by design
         await this.orchestrator.gates.restart(action.patchbayAgentId);
         break;
+      case "setAgentProfile":
+        await this.orchestrator.gates.switchProfile(action.patchbayAgentId, action.profileId);
+        break;
+      case "saveAgentProfiles":
+        await this.orchestrator.agents.saveProfiles(action.patchbayAgentId, action.profiles);
+        break;
       case "stopAgent":
         await this.orchestrator.gates.stop(action.patchbayAgentId);
         break;
