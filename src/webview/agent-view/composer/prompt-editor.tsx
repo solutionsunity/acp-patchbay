@@ -38,8 +38,8 @@ import {
   type TextNode,
   CLEAR_HISTORY_COMMAND,
 } from "lexical";
-import type { AvailableCommand, ContextChip, OpenEditorView, PromptPart, UserBlock } from "../../../shared/protocol";
-import { promptPieces } from "../chat/prompt-pieces";
+import type { AvailableCommand, ContextChip, OpenEditorView, PromptPart, PromptSuggestionView, UserBlock } from "../../../shared/protocol";
+import { piecesText, promptPieces, type PromptPiece } from "../chat/prompt-pieces";
 import { useActions } from "../../shared/actions";
 import { basename } from "../../shared/path";
 import { isListKey, listStep, pageOf } from "../../shared/list-keys";
@@ -48,6 +48,7 @@ import {
   filterCommands,
   MentionMenu,
   SlashMenu,
+  SuggestionMenu,
   type MentionEntry,
 } from "./menus";
 import { chipTitle, chipToken } from "./chip-token";
@@ -91,6 +92,10 @@ export interface PromptEditorProps {
    * them with. */
   onReused(prompt: UserBlock, landed: boolean, chipIds: readonly string[]): void;
   commands: readonly AvailableCommand[];
+  /** The prompts the agent predicts, most likely first — offered while the
+   * box is empty: the first in place of the placeholder, Tab to take it, or
+   * to open the list when there are more. Taking one only fills the box. */
+  suggestions: readonly PromptSuggestionView[];
   openEditors: readonly OpenEditorView[];
   workspaceFiles: { query: string; files: readonly string[]; dirs: readonly string[] };
   hasSelection: boolean;
@@ -129,6 +134,11 @@ function takeKeyboard(editor: LexicalEditor): void {
 
 export function PromptEditor(props: PromptEditorProps) {
   const history = useMemo(createEmptyHistoryState, []);
+  // The suggestions' list, opened by Tab or by the count under the first.
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  useEffect(() => setSuggestionsOpen(false), [props.suggestions]);
+  const offered = props.enabled ? props.suggestions.map(suggestionText) : [];
+  const first = offered[0];
   return (
     <LexicalComposer
       initialConfig={{
@@ -145,14 +155,35 @@ export function PromptEditor(props: PromptEditorProps) {
         contentEditable={
           <ContentEditable
             className="prompt-editor"
-            aria-placeholder={props.placeholder}
-            placeholder={<div className="prompt-placeholder">{props.placeholder}</div>}
+            aria-placeholder={first === undefined ? props.placeholder : `${first} — Tab to ${offered.length > 1 ? "choose a suggestion" : "accept"}`}
+            placeholder={
+              first === undefined ? (
+                <div className="prompt-placeholder">{props.placeholder}</div>
+              ) : (
+                <div className="prompt-placeholder suggestion">
+                  <span className="suggestion-text">{first}</span>
+                  <span className="suggestion-hint">
+                    <kbd>Tab</kbd>{" "}
+                    {offered.length === 1 ? (
+                      "to accept"
+                    ) : (
+                      <>
+                        to choose ·{" "}
+                        <button type="button" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => setSuggestionsOpen(true)}>
+                          {offered.length} suggestions
+                        </button>
+                      </>
+                    )}
+                  </span>
+                </div>
+              )
+            }
           />
         }
         ErrorBoundary={LexicalErrorBoundary}
       />
       <HistoryPlugin externalHistoryState={history} />
-      <EditorCore {...props} history={history} />
+      <EditorCore {...props} history={history} suggestionsOpen={suggestionsOpen} onSuggestionsOpen={setSuggestionsOpen} />
       <ChipPreview chips={props.chips} />
     </LexicalComposer>
   );
@@ -195,7 +226,14 @@ function caretRect(root: HTMLElement): DOMRect | null {
   return rect;
 }
 
-function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
+/** A suggestion as it reads before it is in the box. */
+function suggestionText(suggestion: PromptSuggestionView): string {
+  return piecesText(promptPieces(suggestion));
+}
+
+function EditorCore(
+  props: PromptEditorProps & { history: HistoryState; suggestionsOpen: boolean; onSuggestionsOpen(open: boolean): void },
+) {
   const [editor] = useLexicalComposerContext();
   const send = useActions();
   const [trigger, setTrigger] = useState<Trigger | null>(null);
@@ -324,12 +362,29 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
     return () => window.removeEventListener("focus", onFocus);
   }, [editor]);
 
-  // Reuse: the prompt's words, line breaks and mentions, written into an
-  // empty box through the history — Undo takes them out again — and the
-  // keyboard handed over. A box with something in it is never overwritten.
-  // A history cleared at a session switch holds no state to return to, and
-  // the history records an edit only against one: the empty box is given
-  // as that state first.
+  /** A prompt's words, line breaks and tokens, written into the empty box
+   * through the history — Undo takes them out again — and the keyboard
+   * handed over. A history cleared at a session switch holds no state to
+   * return to, and the history records an edit only against one: the empty
+   * box is given as that state first. */
+  const fill = (pieces: readonly PromptPiece[]) => {
+    if (props.history.current === null) props.history.current = { editor, editorState: editor.getEditorState() };
+    editor.update(() => {
+      const paragraph = $createParagraphNode();
+      for (const piece of pieces) {
+        if (piece.kind === "text") paragraph.append($createTextNode(piece.text));
+        else if (piece.kind === "break") paragraph.append($createLineBreakNode());
+        else if (piece.kind === "mention") paragraph.append($createMentionNode(piece.path, piece.label));
+        else paragraph.append($createChipNode(piece.id, piece.label, piece.title));
+      }
+      $getRoot().clear().append(paragraph);
+      paragraph.selectEnd();
+    });
+    takeKeyboard(editor);
+  };
+
+  // Reuse: a sent prompt back in the box. A box with something in it is
+  // never overwritten.
   const seenReuse = useRef(props.reuse?.seq);
   useEffect(() => {
     if (props.reuse === null || props.reuse.seq === seenReuse.current) return;
@@ -340,24 +395,13 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
       return;
     }
     const chipIds: string[] = [];
-    if (props.history.current === null) props.history.current = { editor, editorState: editor.getEditorState() };
-    editor.update(() => {
-      const paragraph = $createParagraphNode();
-      const mint = () => {
+    fill(
+      promptPieces(prompt.parts, () => {
         const id = `chip-${crypto.randomUUID()}`;
         chipIds.push(id);
         return id;
-      };
-      for (const piece of promptPieces(prompt.parts, mint)) {
-        if (piece.kind === "text") paragraph.append($createTextNode(piece.text));
-        else if (piece.kind === "break") paragraph.append($createLineBreakNode());
-        else if (piece.kind === "mention") paragraph.append($createMentionNode(piece.path, piece.label));
-        else paragraph.append($createChipNode(piece.id, piece.label, piece.title));
-      }
-      $getRoot().clear().append(paragraph);
-      paragraph.selectEnd();
-    });
-    takeKeyboard(editor);
+      }),
+    );
     props.onReused(prompt, true, chipIds);
   }, [editor, props.reuse]);
 
@@ -436,7 +480,9 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
     if (inserted) takeKeyboard(editor);
   }, [editor, props.chips, props.patchbaySessionId, focused]);
 
-  // Trigger tracking: recomputed on every state/selection change.
+  // Trigger tracking: recomputed on every state/selection change — and
+  // whether the box is empty, which is when suggestions are offered.
+  const [empty, setEmpty] = useState(true);
   useEffect(
     () =>
       editor.registerUpdateListener(({ editorState }) => {
@@ -445,6 +491,7 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
           setTrigger((prev) =>
             prev?.kind === next?.kind && prev?.token === next?.token ? prev : next,
           );
+          setEmpty($getRoot().getTextContent() === "");
         });
       }),
     [editor],
@@ -471,8 +518,19 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
     active?.kind === "mention"
       ? buildMentionEntries(filter!, props.openEditors, props.workspaceFiles, props.hasSelection)
       : [];
-  const optionCount = active?.kind === "slash" ? slashMatches.length : mentionEntries.length;
-  const menuOpen = active !== null && optionCount > 0;
+  const triggerCount = active?.kind === "slash" ? slashMatches.length : mentionEntries.length;
+  const triggerOpen = active !== null && triggerCount > 0;
+  // Offered only into an empty box: typing a word takes the offer away.
+  const offered = props.enabled && empty ? props.suggestions : [];
+  const suggestionsOpen = !triggerOpen && props.suggestionsOpen && offered.length > 0;
+  useEffect(() => {
+    if (props.suggestionsOpen && offered.length === 0) props.onSuggestionsOpen(false);
+  }, [props.suggestionsOpen, offered.length]);
+  useEffect(() => {
+    if (suggestionsOpen) setSelected(0);
+  }, [suggestionsOpen]);
+  const menuOpen = triggerOpen || suggestionsOpen;
+  const optionCount = triggerOpen ? triggerCount : offered.length;
   const sel = Math.min(selected, Math.max(0, optionCount - 1));
 
   // The menu sits just above the line being typed, across the prompt box it
@@ -565,8 +623,17 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
     else if (entry.kind === "attach") props.onPickAttach();
     else props.onPickAttachFolder();
   };
+  /** A suggestion taken: in the box, never sent. */
+  const takeSuggestion = (index: number) => {
+    const suggestion = offered[index];
+    if (suggestion === undefined) return;
+    props.onSuggestionsOpen(false);
+    fill(promptPieces(suggestion));
+  };
   const pickSelected = () => {
-    if (active?.kind === "slash") {
+    if (suggestionsOpen) {
+      takeSuggestion(sel);
+    } else if (active?.kind === "slash") {
       const match = slashMatches[sel];
       if (match !== undefined) pickCommand(match.name);
     } else {
@@ -670,12 +737,30 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
       ),
       editor.registerCommand<KeyboardEvent | null>(
         KEY_ESCAPE_COMMAND,
-        (e) => handled(e, () => setDismissed(active!.token)),
+        (e) => handled(e, () => (suggestionsOpen ? props.onSuggestionsOpen(false) : setDismissed(active!.token))),
         COMMAND_PRIORITY_HIGH,
       ),
     ];
     return () => unregister.forEach((u) => u());
   });
+
+  // Tab in the empty box takes the suggestion offered there, or opens the
+  // list when there are more; with nothing offered, and with Shift, Tab
+  // moves the focus on as anywhere. The open menu's own Tab outranks this.
+  useEffect(
+    () =>
+      editor.registerCommand<KeyboardEvent | null>(
+        KEY_TAB_COMMAND,
+        (event) => {
+          if (event === null || event.shiftKey || offered.length === 0) return false;
+          event.preventDefault();
+          if (offered.length === 1) takeSuggestion(0);
+          else props.onSuggestionsOpen(true);
+          return true;
+        },
+        COMMAND_PRIORITY_LOW,
+      ),
+  );
 
   // Enter sends (menu-closed case; the open-menu handler above outranks
   // this); Shift+Enter falls through to the plain-text line break.
@@ -777,6 +862,17 @@ function EditorCore(props: PromptEditorProps & { history: HistoryState }) {
   );
 
   if (!menuOpen) return null;
+  if (suggestionsOpen) {
+    return (
+      <SuggestionMenu
+        suggestions={offered.map(suggestionText)}
+        selected={sel}
+        onPick={takeSuggestion}
+        containerRef={refs.setFloating}
+        style={menuStyle}
+      />
+    );
+  }
   return active!.kind === "slash" ? (
     <SlashMenu
       matches={slashMatches}

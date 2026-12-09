@@ -189,6 +189,11 @@ export interface FakeAgentScript {
   /** session/set_title answers with the stored title only — no
    * session_info_update for a loaded session (the spec's MAY, left out). */
   titleSetRepliesOnly?: boolean;
+  /** The prompts it predicts after each turn, sent once the turn's answer
+   * is out — only to a client that declares `session.promptSuggestions`,
+   * never recorded (a suggestion is no part of the history). A prompt
+   * withdraws the list it sent before, as ACP has an agent do. */
+  promptSuggestions?: acp.PromptSuggestion[];
   /** Options that exist only for certain values of another option — the
    * surface is a function of its selections (observed: OpenCode offers
    * `effort` only for models with variants). After every set the surface is
@@ -231,6 +236,8 @@ interface FakeSession {
   id: string;
   cwd: string;
   pending: AbortController | null;
+  /** It offered suggestions the client may still be showing. */
+  suggested?: boolean;
   mode: string | null;
   configOptions: acp.SessionConfigOption[] | null;
   mcpServers: acp.McpServer[];
@@ -911,6 +918,14 @@ const app = acp
     }
     session.pending?.abort();
     session.pending = new AbortController();
+    const suggests = script.promptSuggestions !== undefined && clientCapabilities?.session?.promptSuggestions != null;
+    if (session.suggested === true) {
+      session.suggested = false;
+      await ctx.client.notify(acp.methods.client.session.update, {
+        sessionId: session.id,
+        update: { sessionUpdate: "prompt_suggestions_update", suggestions: [] },
+      });
+    }
     // Spec-faithful replay: session/load MUST replay the *entire*
     // conversation, user messages included — record (not emit) the prompt
     // so a later load sends it back as a user_message_chunk.
@@ -927,6 +942,16 @@ const app = acp
       ctx.client,
     );
     session.pending = null;
+    if (suggests) {
+      // After the answer, as Claude's adapter sends its prediction.
+      setTimeout(() => {
+        session.suggested = true;
+        void ctx.client.notify(acp.methods.client.session.update, {
+          sessionId: session.id,
+          update: { sessionUpdate: "prompt_suggestions_update", suggestions: script.promptSuggestions! },
+        });
+      }, 0);
+    }
     return { stopReason, ...(script.usage !== undefined ? { usage: script.usage } : {}) };
   })
   .onRequest("session/set_mode", async (ctx): Promise<acp.SetSessionModeResponse> => {

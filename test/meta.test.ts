@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { clientCapabilitiesWire } from "../src/orchestrator/capabilities";
 import { readInitialize } from "../src/orchestrator/readers/initialize";
+import { DEFAULT_PREFERENCES } from "../src/shared/protocol";
 import { agentTerminalOf, clientMetaWire, planUsageOf, terminalAuthRecipeOf } from "../src/orchestrator/meta";
 
 const recipe = {
@@ -118,7 +119,7 @@ describe("client _meta declaration", () => {
   });
 
   it("clientCapabilitiesWire rides the declaration — declared and parsed can't drift", () => {
-    expect(clientCapabilitiesWire()._meta).toEqual(clientMetaWire());
+    expect(clientCapabilitiesWire(DEFAULT_PREFERENCES)._meta).toEqual(clientMetaWire());
   });
 });
 

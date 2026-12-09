@@ -13,6 +13,7 @@ import {
   type OpenEditorView,
   type PreferencesView,
   type PromptPart,
+  type PromptSuggestionView,
   type SessionKnobView,
   type SessionSummary,
   type UsageInfo,
@@ -45,6 +46,9 @@ export function Composer(props: {
    * box is locked and says so. */
   incoming: boolean;
   commands: readonly AvailableCommand[];
+  /** The prompts the agent predicts, to offer — none while the preference
+   * that asks agents for them is off. */
+  suggestions: readonly PromptSuggestionView[];
   contextChips: readonly ContextChip[];
   contextRoots: readonly string[];
   workspaceRoots: readonly string[];
@@ -273,6 +277,7 @@ export function Composer(props: {
           reuse={props.reuse}
           onReused={onReused}
           commands={props.commands}
+          suggestions={props.suggestions}
           openEditors={props.openEditors}
           workspaceFiles={props.workspaceFiles}
           hasSelection={enabled && props.liveSelection !== null}

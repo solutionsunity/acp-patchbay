@@ -132,7 +132,7 @@ export interface Peers {
 
 /** What a session's updates carry for its transcript — every kind but the
  * session's own facts: its title, its knobs, its sub-agents. */
-export type TranscriptFact = Exclude<SessionUpdateFact, { kind: "info" | "mode" | "configOptions" | "subagent" }>;
+export type TranscriptFact = Exclude<SessionUpdateFact, { kind: "info" | "mode" | "configOptions" | "subagent" | "suggestions" }>;
 
 export class SessionStream {
   /** Agent-reported diff content per tool call (ToolCallContent "diff") —

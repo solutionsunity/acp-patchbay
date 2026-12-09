@@ -1176,6 +1176,50 @@ body {
   pointer-events: none;
 }
 
+/* A prompt the agent predicts, in the empty box: its words, cut at four
+ * lines with an ellipsis, and under them how to take it. The count of the
+ * others opens their list, so it alone takes the pointer. */
+.prompt-placeholder.suggestion {
+  right: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prompt-placeholder .suggestion-text,
+.pop.suggestions .suggestion-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.prompt-placeholder .suggestion-hint {
+  font-size: 11px;
+}
+
+.prompt-placeholder .suggestion-hint kbd {
+  font: inherit;
+  border: 1px solid var(--pb-border);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.prompt-placeholder .suggestion-hint button {
+  pointer-events: auto;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* the list of them: each row the whole prompt, up to three lines */
+.pop.suggestions .suggestion-text {
+  -webkit-line-clamp: 3;
+}
+
 /* Inline tokens (nodes.ts): an accepted `/` command, an `@` file mention
  * or a staged attachment — chip-like, atomic, visually distinct from
  * prose. */

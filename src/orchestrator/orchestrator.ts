@@ -607,6 +607,7 @@ export class Orchestrator {
             binaryDigestFor(this.acpRegistry.current().agents, distribution, version, pinned),
           readRegistry: async () => (await this.acpRegistry.read("download")).ok,
         }),
+      clientChoices: () => this.preferences.get(),
     });
 
     const sessions = new SessionsStore(

@@ -274,14 +274,8 @@
       "payload": "{\n  \"cursorId\": \"k-1\",\n  \"anchor\": {\n    \"messageId\": \"m-1\",\n    \"position\": \"before\",\n    \"type\": \"user_message\"\n  }\n}"
     },
     {
-      "kind": "carried",
-      "id": "<id-24>",
-      "updateKind": "prompt_suggestions_update",
-      "payload": "{\n  \"suggestions\": []\n}"
-    },
-    {
       "kind": "toolCall",
-      "id": "<id-25>",
+      "id": "<id-24>",
       "title": "Explore",
       "status": "in_progress",
       "toolKind": "think",
@@ -312,12 +306,12 @@
     },
     {
       "kind": "text",
-      "id": "<id-26>",
+      "id": "<id-25>",
       "text": "Done."
     },
     {
       "kind": "turnEnd",
-      "id": "<id-27>",
+      "id": "<id-26>",
       "startedAt": null,
       "endedAt": null,
       "stopReason": null,

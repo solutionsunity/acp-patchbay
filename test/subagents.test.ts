@@ -71,6 +71,17 @@ describe("sub-agents hang under their parent", () => {
     expect(state().commandsBySession[id]).toEqual([]);
   });
 
+  it("a sub-agent's prompt suggestions are never offered — not to it, not to its session", async () => {
+    const suggestion = { prompt: [{ type: "text" as const, text: "x" }] };
+    const { h, id, state } = await open({
+      turn: [announce("a"), { type: "update", as: "a", update: { sessionUpdate: "prompt_suggestions_update", suggestions: [suggestion] } }],
+    });
+    await h.orchestrator.sessionGates.prompt(id, { text: "go" });
+    const a = child(state(), id, "a")!;
+    expect(state().promptSuggestions[a.id]).toBeUndefined();
+    expect(state().promptSuggestions[id]).toEqual([]);
+  });
+
   it("the parent's own label is the roster's; the sub-agent's own title is its conversation's", async () => {
     const { h, id, state } = await open({
       turn: [announce("a"), { type: "update", as: "a", update: { sessionUpdate: "session_info_update", title: "Its own" } }],

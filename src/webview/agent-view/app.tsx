@@ -10,7 +10,7 @@ import { FailuresOfAgent, ReportFailure } from "../shared/report-failure";
 import { crashOf } from "../shared/shown-failures";
 import { restartOffered } from "../shared/agent-work";
 import { useMemo, useState } from "react";
-import { attaching, type AgentViewState, type SubagentView, type UserBlock } from "../../shared/protocol";
+import { attaching, type AgentViewState, type PromptSuggestionView, type SubagentView, type UserBlock } from "../../shared/protocol";
 import { elsewhere, sessionMark, waitingOn } from "../../shared/attention";
 import { useActions } from "../shared/actions";
 import { Icon } from "../shared/icon";
@@ -35,6 +35,7 @@ type Drawer = "agents" | "sessions" | null;
 
 /** One instance, so a session with no sub-agents keeps its derived view. */
 const NO_SUBAGENTS: readonly SubagentView[] = [];
+const NO_SUGGESTIONS: readonly PromptSuggestionView[] = [];
 
 export function App({
   state,
@@ -281,6 +282,7 @@ export function App({
           session={active}
           incoming={incoming}
           commands={active !== null ? (state.commandsBySession[active.id] ?? []) : []}
+          suggestions={(active !== null && state.preferences.promptSuggestions ? state.promptSuggestions[active.id] : undefined) ?? NO_SUGGESTIONS}
           contextChips={active !== null ? (state.contextChips[active.id] ?? []) : []}
           contextRoots={active !== null ? (state.contextRoots[active.id] ?? []) : []}
           workspaceRoots={state.workspaceRoots}

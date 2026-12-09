@@ -15,13 +15,13 @@ export * from "@agentclientprotocol/sdk/unstable";
  * proposes it), whose only watch is the SDK's schema.
  * When an RFD reaches Completed its surface joins the stable schema and
  * leaves this list; when one is withdrawn, what patchbay built on it goes
- * with it. Two of them are read only to be carried: each sits behind a
- * client capability patchbay doesn't declare, so an agent that sends one
- * anyway is shown as it sent it. */
+ * with it. One is read only to be carried: it sits behind a client
+ * capability patchbay doesn't declare, so an agent that sends it anyway is
+ * shown as it sent it. */
 export const UNSTABLE_SURFACES = {
   "session/fork": { rfd: "session-fork", use: "Fork: a session copied, to continue apart" },
   "session/set_title": { rfd: "session-set-title", use: "Rename: the agent stores the title the user typed" },
   Usage: { rfd: null, use: "the token counts a turn's answer carries" },
   cursor_update: { rfd: "session-cursors", use: "carried" },
-  prompt_suggestions_update: { rfd: "prompt-suggestions", use: "carried" },
+  prompt_suggestions_update: { rfd: "prompt-suggestions", use: "the prompts the composer offers while its box is empty" },
 } as const satisfies Record<string, { rfd: string | null; use: string }>;

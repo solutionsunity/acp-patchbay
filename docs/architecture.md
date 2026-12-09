@@ -1078,6 +1078,21 @@ first prompt's derived title never replaces it. Patchbay keeps no title of
 its own: an agent that declares none offers no Rename, and its titles stay
 its own, through its list and its info updates.
 
+## Prompt suggestions
+
+**The agent's prediction, offered — never sent** (#187, the prompt-suggestions
+RFD). Declaring `session.promptSuggestions` makes an agent spend a model call per
+turn, so it is the one client claim the user decides: `capabilities.ts:ClientChoices`,
+read from Preferences when an agent starts (the pool's `clientChoices`), a change
+reaching each agent at its next start. The list is session state, not transcript —
+the agent's latest whole, an empty one withdrawing it — and not history: one read
+before a load answered goes no further, and a transcript rebuild clears it. The
+agent owns the list; patchbay takes only the client's MAY to stop offering it: the
+prompt door spends it at the user's send, before the agent's withdrawal arrives.
+Both writes are the sessions store's (`offerSuggestions`, `spendSuggestions`). The
+composer offers it in the empty box and a pick only fills the box, through the
+same undoable write a reused prompt takes.
+
 ## Sub-agents
 
 **A child of its session, never a session of the list** (#60, decided

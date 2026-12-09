@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// The composer's typed-trigger suggestion lists (`/` commands, `@` context).
+// The composer's typed-trigger suggestion lists (`/` commands, `@` context),
+// and the list of prompts the agent predicts.
 // Deliberately NOT Radix menus: these are editor-anchored autocomplete —
 // focus must stay in the prompt editor while they're open, and a
 // focus-trapping menu primitive would break typing (recorded exclusion).
@@ -88,6 +89,42 @@ export function buildMentionEntries(
   if (hasSelection) entries.push({ kind: "selection" });
   entries.push({ kind: "problems" }, { kind: "attach" }, { kind: "attachFolder" });
   return entries;
+}
+
+/** The prompts the agent predicts, most likely first — Tab opens it when
+ * there is more than one. A pick puts the prompt in the box; nothing here
+ * sends. Each row reads as the prompt will: its words, a linked file by its
+ * `@` name. */
+export function SuggestionMenu(props: {
+  suggestions: readonly string[];
+  selected: number;
+  onPick(index: number): void;
+  /** See SlashMenu — placed by the editor. */
+  containerRef?: Ref<HTMLDivElement>;
+  style?: CSSProperties;
+}) {
+  const selRef = useScrollSelectedIntoView(props.selected);
+  if (props.suggestions.length === 0) return null;
+  return (
+    <div ref={props.containerRef} className="pop suggestions" style={props.style}>
+      <div className="rows">
+        {props.suggestions.map((text, i) => (
+          <div
+            ref={i === props.selected ? selRef : undefined}
+            className={`it${i === props.selected ? " sel" : ""}`}
+            key={i}
+            onMouseDown={(e) => e.preventDefault() /* keep editor focus */}
+            onClick={() => props.onPick(i)}
+          >
+            <span className="suggestion-text" title={text}>
+              {text}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="src">predicted by the agent · prompt_suggestions_update</div>
+    </div>
+  );
 }
 
 export function SlashMenu(props: {

@@ -1248,6 +1248,10 @@ type ContentPartOf =
  * carries one). */
 export type UserPart = ContentPart | { kind: "attachment"; name: string; path: string };
 
+/** A prompt the agent predicts the user will send next, in the parts a
+ * prompt is made of: its words, and the files it links. */
+export type PromptSuggestionView = readonly Extract<ContentPart, { kind: "text" | "mention" }>[];
+
 /** One piece of a tool call's `content`, in the agent's order: a content
  * part, or a terminal the call runs in (by the id `terminal/create`
  * returned — its block renders inside the card). Diff entries don't appear
@@ -1894,6 +1898,12 @@ export interface PreferencesView {
    * optional read moments (acp-registry.ts). Off, it is read only when the
    * user acts on it. */
   checkAgentUpdates: boolean;
+  /** Patchbay tells each agent, when it starts, that the composer offers
+   * the prompts it predicts the user will send next (ACP's prompt
+   * suggestions), and the composer offers them. A prediction costs the
+   * agent a model call per turn; off, no agent started since is told, and
+   * none is offered. */
+  promptSuggestions: boolean;
 }
 
 export const DEFAULT_PREFERENCES: PreferencesView = {
@@ -1910,6 +1920,7 @@ export const DEFAULT_PREFERENCES: PreferencesView = {
   openThinking: false,
   executeCalls: "grouped",
   checkAgentUpdates: true,
+  promptSuggestions: true,
 };
 
 /** A sub-agent's work, as its agent reported it: `running`,
@@ -1994,6 +2005,10 @@ export interface AgentViewState {
    * ticker's basis; cleared when the turn's TurnEndBlock lands. */
   activeTurn: Readonly<Record<string, string>>;
   commandsBySession: Readonly<Record<string, readonly AvailableCommand[]>>;
+  /** The prompts the agent predicts the user will send next, most likely
+   * first — what the composer offers while its box is empty. The agent's
+   * latest list, or none once the user sent a prompt since; absent = none. */
+  promptSuggestions: Readonly<Record<string, readonly PromptSuggestionView[]>>;
   /** Present only once `usage` is used — absence over fake. */
   sessionUsage: Readonly<Record<string, UsageInfo>>;
   /** Explicitly attached context, pending inclusion in the next prompt. */
@@ -2184,6 +2199,7 @@ export const initialAgentViewState: AgentViewState = {
   activePlan: {},
   activeTurn: {},
   commandsBySession: {},
+  promptSuggestions: {},
   sessionUsage: {},
   contextChips: {},
   promptQueue: {},
@@ -2350,6 +2366,8 @@ export type AgentViewEvent =
       error?: string;
     }
   | { kind: "commandsAdvertised"; patchbaySessionId: PatchbaySessionId; commands: readonly AvailableCommand[] }
+  /** The session's prompt suggestions, whole — an empty list offers none. */
+  | { kind: "promptSuggestionsUpdated"; patchbaySessionId: PatchbaySessionId; suggestions: readonly PromptSuggestionView[] }
   | {
       kind: "permissionRequested";
       patchbaySessionId: PatchbaySessionId;
@@ -2773,6 +2791,7 @@ export function reduceAgentView(
       const base = withoutSubagents(state, event.patchbaySessionId);
       const { [event.patchbaySessionId]: _t, ...transcripts } = base.transcripts;
       const { [event.patchbaySessionId]: _c, ...commandsBySession } = base.commandsBySession;
+      const { [event.patchbaySessionId]: _g, ...promptSuggestions } = state.promptSuggestions;
       const { [event.patchbaySessionId]: _p, ...activePlan } = base.activePlan;
       const { [event.patchbaySessionId]: _a, ...activeTurn } = state.activeTurn;
       const { [event.patchbaySessionId]: _x, ...contextChips } = state.contextChips;
@@ -2793,6 +2812,7 @@ export function reduceAgentView(
         sessions,
         transcripts,
         commandsBySession,
+        promptSuggestions,
         activePlan,
         activeTurn,
         contextChips,
@@ -2814,12 +2834,15 @@ export function reduceAgentView(
       // The strip mirrors only what the agent reports: a reset means replay
       // is about to rebuild the transcript, and the live plan rebuilds from
       // the same replay — a stale strip must not outlive its source. Same
-      // for a stale ticker: no turn survives a transcript rebuild.
+      // for a stale ticker: no turn survives a transcript rebuild. A
+      // reloaded session offers no suggestions until its agent sends some.
       const { [event.patchbaySessionId]: _a, ...activeTurn } = state.activeTurn;
+      const { [event.patchbaySessionId]: _g, ...promptSuggestions } = state.promptSuggestions;
       return {
         ...withTranscript(withoutSubagents(state, event.patchbaySessionId), event.patchbaySessionId, []),
         activePlan: { ...state.activePlan, [event.patchbaySessionId]: null },
         activeTurn,
+        promptSuggestions,
       };
     }
     case "userMessageAppended":
@@ -2943,6 +2966,8 @@ export function reduceAgentView(
         ...state,
         commandsBySession: { ...state.commandsBySession, [event.patchbaySessionId]: event.commands },
       };
+    case "promptSuggestionsUpdated":
+      return { ...state, promptSuggestions: { ...state.promptSuggestions, [event.patchbaySessionId]: event.suggestions } };
     case "usageReported": {
       // What an update leaves out — a plan reading, the cost — stays as
       // it was.

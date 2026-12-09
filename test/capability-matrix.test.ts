@@ -15,6 +15,7 @@ import { MemoryKV } from "../src/orchestrator/stores/kv";
 import { UsedCapabilityStore } from "../src/orchestrator/stores/used-capabilities";
 import {
   capabilityState,
+  DEFAULT_PREFERENCES,
   initialAgentViewState,
   reduceAgentView,
   type DeclaredCapabilities,
@@ -380,19 +381,25 @@ describe("terminalAuthOf — the executable half of a typed terminal method", ()
 
 describe("elicitation client claim", () => {
   it("names each presented mode explicitly — ACP reads an absent mode as unsupported", () => {
-    expect(clientCapabilitiesWire().elicitation).toEqual({ form: {}, url: {} });
+    expect(clientCapabilitiesWire(DEFAULT_PREFERENCES).elicitation).toEqual({ form: {}, url: {} });
   });
 });
 
 describe("session client claims", () => {
   it("declares compaction and notices alongside the config surface — an agent sends either only to a client that says it shows them", () => {
-    expect(clientCapabilitiesWire().session).toEqual({ configOptions: { boolean: {} }, compaction: {}, notices: {} });
+    expect(clientCapabilitiesWire({ promptSuggestions: false }).session).toEqual({ configOptions: { boolean: {} }, compaction: {}, notices: {} });
+  });
+
+  it("declares prompt suggestions as the user chose — text and file links only, the kinds the composer holds", () => {
+    expect(clientCapabilitiesWire({ promptSuggestions: true }).session?.promptSuggestions).toEqual({});
+    expect(clientCapabilitiesWire({ promptSuggestions: false }).session).not.toHaveProperty("promptSuggestions");
+    expect(DEFAULT_PREFERENCES.promptSuggestions).toBe(true);
   });
 });
 
 describe("auth.terminal client opt-in", () => {
   it("rides initialize — an agent gating its terminal login offers on it sees the claim", () => {
-    expect((clientCapabilitiesWire() as { auth?: unknown }).auth).toEqual({ terminal: true });
+    expect((clientCapabilitiesWire(DEFAULT_PREFERENCES) as { auth?: unknown }).auth).toEqual({ terminal: true });
   });
 });
 

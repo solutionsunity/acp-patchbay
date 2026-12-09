@@ -175,6 +175,19 @@ orchestrator; the input never reads the filesystem), plus the adder's fixed rows
 A picked file becomes an inline token sent at its position in the prompt; the fixed
 rows attach like the adder's, the token landing where the `@` was typed.
 
+**Prompt suggestions** (#187): while the box is empty, a prompt the agent predicts
+takes the placeholder's place, in the same grey, cut at four lines, with how to take
+it under it — `Tab to accept`, or with more than one `Tab to choose · N suggestions`,
+the count clickable. Tab takes the one suggestion, or opens the list: the third menu,
+placed and walked like the other two, each row the whole prompt up to three lines,
+most likely first, a linked file by its `@` name, its footer naming the update it
+came from. A pick — Enter, Tab or a click — puts the prompt in the box as one
+undoable edit, its link a mention token, and nothing is sent. Tab is taken only while
+something is offered; Shift+Tab, and Tab in a box with words in it, move the focus as
+anywhere. A word typed takes the offer away; Undo back to an empty box brings it back
+while it stands. Sending spends it, an empty update withdraws it, and Preferences ›
+Prompt suggestions off offers none.
+
 **Attachments are tokens in the text.** A selection, the current file, the
 problems, a pasted or dropped image or file, a picked file or folder: each is
 one token at the cursor, named as the user knows it (`@xyz.go:12-34`,
@@ -463,6 +476,11 @@ the stored truth — the page never assumes its own write landed:
   (Chromium's rule for starting audio), and no view open, where the badge alone
   marks the turn. Two tones made in the view, no sound to pick; ▶ plays them
   in Settings itself (the click is the touch Chromium asks for).
+- **Prompt suggestions** — whether agents are asked for the prompts they
+  predict, and offered them in the composer (default on). The card says the
+  cost — a model call per turn, the agent's — and that an agent learns it when
+  it starts: a change reaches a running agent at its next start, while off
+  stops the offering at once.
 - **New sessions** — knob seed source: `agent defaults` (the config's saved
   defaults) or `last used` (the last agent-confirmed combination, recorded per
   agent; falls back to the defaults when none). Either way a stale knob is

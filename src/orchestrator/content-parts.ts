@@ -7,9 +7,10 @@
 // same wherever it arrives. Only kinds nothing can show yet (audio, binary
 // resources) fall to a labeled placeholder.
 import type { PatchbaySessionId } from "../shared/ids";
-import type { ContentPart, ToolContentPart } from "../shared/protocol";
+import type { ContentPart, PromptSuggestionView, ToolContentPart } from "../shared/protocol";
 import { imageFileName, stashPreview } from "./attachments";
 import { forModelOnly, type ContentFact, type ToolContentFact } from "./readers/content";
+import type { SuggestionFact } from "./readers/session-update";
 
 /** Agent-sized text rides every state snapshot — bounded here, with an
  * honest marker, never a silent cut. */
@@ -31,6 +32,20 @@ export function contentPartOf(content: ContentFact, images: ImageStash): Content
   const part = partOf(content, images);
   return forModelOnly(content) ? { ...part, forModel: true } : part;
 }
+
+/** A predicted prompt's block as the composer holds it: its words, or the
+ * file it links — the same part a sent prompt's block is. */
+export function suggestionPartOf(block: SuggestionFact[number]): PromptSuggestionView[number] {
+  return partOf(block, NO_IMAGES) as PromptSuggestionView[number];
+}
+
+/** Words and links never reach for the image stash. */
+const NO_IMAGES: ImageStash = {
+  id: () => {
+    throw new Error("no image in a prompt suggestion");
+  },
+  onError: () => {},
+};
 
 function partOf(content: ContentFact, images: ImageStash): ContentPart {
   switch (content.type) {

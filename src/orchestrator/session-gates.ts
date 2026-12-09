@@ -145,6 +145,7 @@ export class SessionGates {
    * refuse); words already held ahead keep their order — this prompt joins
    * the back. */
   prompt(patchbaySessionId: PatchbaySessionId, words: Omit<QueuedPrompt, "id">): Promise<void> {
+    this.sessions.spendSuggestions(patchbaySessionId);
     const running = this.turnLine.held(patchbaySessionId).length > 0;
     const locked = this.sessions.locked(patchbaySessionId);
     // Sent while a Stop's pause holds the queue: these words go first, and

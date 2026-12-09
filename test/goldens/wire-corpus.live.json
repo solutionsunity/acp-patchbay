@@ -263,14 +263,8 @@
       "payload": "{\n  \"cursorId\": \"k-1\",\n  \"anchor\": {\n    \"messageId\": \"m-1\",\n    \"position\": \"before\",\n    \"type\": \"user_message\"\n  }\n}"
     },
     {
-      "kind": "carried",
-      "id": "<id-23>",
-      "updateKind": "prompt_suggestions_update",
-      "payload": "{\n  \"suggestions\": []\n}"
-    },
-    {
       "kind": "toolCall",
-      "id": "<id-24>",
+      "id": "<id-23>",
       "title": "Explore",
       "status": "in_progress",
       "toolKind": "think",
@@ -301,12 +295,12 @@
     },
     {
       "kind": "text",
-      "id": "<id-25>",
+      "id": "<id-24>",
       "text": "Done."
     },
     {
       "kind": "turnEnd",
-      "id": "<id-26>",
+      "id": "<id-25>",
       "startedAt": "<time>",
       "endedAt": "<time>",
       "stopReason": "end_turn",
@@ -340,6 +334,19 @@
       "description": "Run tests",
       "inputHint": "which suite"
     }
+  ],
+  "suggestions": [
+    [
+      {
+        "kind": "text",
+        "text": "Add tests for "
+      },
+      {
+        "kind": "mention",
+        "name": "parser.rs",
+        "uri": "file:///w/src/parser.rs"
+      }
+    ]
   ],
   "usage": {
     "used": 1900,

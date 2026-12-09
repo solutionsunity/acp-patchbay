@@ -65,13 +65,13 @@ import { newBlockId } from "./block-ids";
 import { SessionStream, type Peers, type StreamState } from "./session-stream";
 import { agentErrorText } from "./readers/agent-error";
 import { NoteLog } from "./readers/notes";
-import { sessionMetaOf, type SessionUpdateFact } from "./readers/session-update";
+import { sessionMetaOf, type SessionUpdateFact, type SuggestionFact } from "./readers/session-update";
 import type { SubagentFact, SubagentStateFact } from "./readers/subagent";
 import type { ToolCallFact } from "./readers/tool-call";
 import type { ListedSessionFact } from "./readers/responses";
 import type { SessionContinuityStore } from "./stores/session-continuity";
 import type { SessionFilesStore } from "./stores/session-files";
-import { boundedText } from "./content-parts";
+import { boundedText, suggestionPartOf } from "./content-parts";
 import type { PatchbayAgentId, PatchbayMcpServerId, PatchbaySessionId } from "../shared/ids";
 import { rootDelivery } from "../shared/root-delivery";
 import { sessionOffers, type SessionOffers } from "../shared/session-offers";
@@ -2175,6 +2175,26 @@ export class SessionsStore {
     }
   }
 
+  /** The prompts the composer offers, and their two writes, both here. The
+   * agent owns the list: its latest is offered whole, an empty one
+   * withdrawing it. A load's replay carries none that stand — a reloaded
+   * session offers none until its agent sends a list — so one read as
+   * history is noted and not offered. */
+  private offerSuggestions(patchbaySessionId: PatchbaySessionId, session: LiveSession, suggestions: readonly SuggestionFact[], seq: number): void {
+    if (this.isHistory(patchbaySessionId, session, seq)) {
+      this.notes.at(this.agentOfLive(patchbaySessionId), "session/update")("prompt suggestions came with the replay — not offered");
+      return;
+    }
+    this.hooks.emit({ kind: "promptSuggestionsUpdated", patchbaySessionId, suggestions: suggestions.map((blocks) => blocks.map(suggestionPartOf)) });
+  }
+
+  /** The user sent a prompt: the suggestions offered for the one before it
+   * are spent. The composer stops offering them now, not when the agent
+   * withdraws them — the agent's next list is offered again. */
+  spendSuggestions(patchbaySessionId: PatchbaySessionId): void {
+    this.hooks.emit({ kind: "promptSuggestionsUpdated", patchbaySessionId, suggestions: [] });
+  }
+
   /** Words that wait their turn — the held prompts, saved on the
    * session's row; only the user discards them (the row's ×, close).
    * Ids outlive the window with the row, so they are unique anywhere. */
@@ -2761,6 +2781,9 @@ export class SessionsStore {
       case "subagent":
         this.noteSubagent(patchbaySessionId, session, patchbaySessionId, update, seq);
         break;
+      case "suggestions":
+        this.offerSuggestions(patchbaySessionId, session, update.suggestions, seq);
+        break;
       default:
         this.stream.apply(patchbaySessionId, session, update, this.peersOf(patchbaySessionId, session, sessionId));
         if (update.kind === "usage" && update.answerEnd !== undefined) this.noteAnswerEnd(patchbaySessionId, session, update.answerEnd, seq);
@@ -2810,6 +2833,9 @@ export class SessionsStore {
         return;
       case "commands":
         note("a sub-agent's commands are never offered — dropped");
+        return;
+      case "suggestions":
+        note("a sub-agent's prompt suggestions are never offered — dropped");
         return;
       case "subagent":
         this.noteSubagent(root, session, child.id, update, seq);

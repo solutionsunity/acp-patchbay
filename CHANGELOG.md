@@ -8,6 +8,11 @@
   renames. Any session the agent lists can be renamed, open or not. The
   agent keeps the title and stops replacing it with ones it makes up, and
   patchbay shows the title the agent stored. (#194)
+- **Prompt suggestions.** When an agent predicts the prompt you'll send
+  next (Claude does), the empty prompt box shows it in grey: Tab puts it in
+  the box, and it is sent only when you send it. With several, Tab opens the
+  list. Predicting costs the agent a model call per turn; Preferences ›
+  Prompt suggestions turns it off. (#187)
 
 ## 1.2.0 — 2026-12-09
 

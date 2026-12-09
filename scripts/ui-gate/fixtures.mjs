@@ -199,7 +199,7 @@ export const preferences = {
   soundOnDone: true, knobSource: "agent-default", idleCloseMinutes: 60,
   statsToolCalls: true, statsContextGauge: "details", statsPlanGauge: "details", statsCost: true,
   detachWindows: true, sessionsLayout: "chat", attachmentMaxMB: 10, openThinking: false, executeCalls: "grouped",
-  checkAgentUpdates: true,
+  checkAgentUpdates: true, promptSuggestions: true,
 };
 
 /** live=true streams the last block (caret, ticker); live=false is the
@@ -234,6 +234,7 @@ export function agentViewState({ live }) {
     subagents: {},
     activeTurn: live ? { s1: new Date(Date.now() - 42_000).toISOString() } : {},
     commandsBySession: { s1: [{ name: "create-plan", description: "draft a plan" }, { name: "review" }, longCommand] },
+    promptSuggestions: {},
     sessionUsage: {},
     contextChips: { s1: [] }, sessionKnobs: { s1: [] }, promptQueue: { s1: [longQueuedPrompt] }, drafts: {},
     contextRoots: { s1: [] }, workspaceRoots: ["/ws"], liveSelection: null,

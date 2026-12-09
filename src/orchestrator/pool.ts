@@ -11,11 +11,11 @@
 import type { ChildProcess } from "node:child_process";
 import { PassThrough, Readable, Writable } from "node:stream";
 import * as acp from "./acp";
-import { processUp, type AgentStatus, type CapabilityRowId, type DeclaredCapabilities, type KnobSeed } from "../shared/protocol";
+import { DEFAULT_PREFERENCES, processUp, type AgentStatus, type CapabilityRowId, type DeclaredCapabilities, type KnobSeed } from "../shared/protocol";
 import { nullLogger, type Logger } from "./logger";
 import { unlessAborted } from "./abort";
 import { isRefusal } from "./client-replies";
-import { clientCapabilitiesWire, rowsProvenBy, type WireFact } from "./capabilities";
+import { clientCapabilitiesWire, rowsProvenBy, type ClientChoices, type WireFact } from "./capabilities";
 import { LauncherFailure, prepareLauncher } from "./launcher-health";
 import { agentErrorText, authRequiredReasonOf } from "./readers/agent-error";
 import {
@@ -329,6 +329,7 @@ function killFailedLaunch(child: ChildProcess): void {
 export class AgentPool {
   private entries = new Map<PatchbayAgentId, Entry>();
   private readonly launchResolver?: LaunchResolver;
+  private readonly clientChoices: () => ClientChoices;
 
   constructor(
     private readonly hooks: PoolHooks,
@@ -337,9 +338,15 @@ export class AgentPool {
     /** `resolveLaunch` is the launch-phase prerequisite seam (the agent's
      * own binary, the launcher's runtime) — absent (tests, or a host without
      * one) means specs spawn exactly as given. */
-    opts?: { resolveLaunch?: LaunchResolver },
+    opts?: {
+      resolveLaunch?: LaunchResolver;
+      /** What the user decides patchbay declares, read at each agent's
+       * start — absent (tests): the preferences' defaults. */
+      clientChoices?: () => ClientChoices;
+    },
   ) {
     this.launchResolver = opts?.resolveLaunch;
+    this.clientChoices = opts?.clientChoices ?? (() => DEFAULT_PREFERENCES);
   }
 
   get(patchbayAgentId: PatchbayAgentId): PooledAgentView | undefined {
@@ -659,7 +666,7 @@ export class AgentPool {
         {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientInfo: PRODUCT,
-          clientCapabilities: clientCapabilitiesWire(),
+          clientCapabilities: clientCapabilitiesWire(this.clientChoices()),
         },
         readInitialize,
       );

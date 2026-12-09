@@ -188,7 +188,11 @@ const CORPUS: SessionUpdate[] = [
   { sessionUpdate: "plan_update", plan: { type: "markdown", planId: "p-1", content: "# Plan" } },
   { sessionUpdate: "plan_removed", planId: "p-1" } as SessionUpdate,
   { sessionUpdate: "cursor_update", cursorId: "k-1", anchor: { type: "user_message", messageId: "m-1", position: "before" } },
-  { sessionUpdate: "prompt_suggestions_update", suggestions: [] },
+  // the prompts it predicts: offered live, never brought back by the replay
+  {
+    sessionUpdate: "prompt_suggestions_update",
+    suggestions: [{ prompt: [{ type: "text", text: "Add tests for " }, { type: "resource_link", uri: "file:///w/src/parser.rs", name: "parser.rs" }] }],
+  },
   // a sub-agent, and its reply streamed to the session
   { sessionUpdate: "subagent_update", sessionId: "child-1", title: "Explore", state: { state: "running" } },
   // the call that started it, naming the session it works on
@@ -208,6 +212,7 @@ function rendered(state: AgentViewState, patchbaySessionId: PatchbaySessionId): 
     transcript: state.transcripts[patchbaySessionId],
     plan: state.activePlan[patchbaySessionId],
     commands: state.commandsBySession[patchbaySessionId],
+    suggestions: state.promptSuggestions[patchbaySessionId],
     usage: state.sessionUsage[patchbaySessionId],
     knobs: state.sessionKnobs[patchbaySessionId],
   };

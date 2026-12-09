@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { echoed } from "./support/transcript";
 import { fakeAgent, fakeConfig, fakeSessionRecord, heldFakeSession } from "./support/fake-agent";
 import { atTestEnd, tempDir } from "./support/teardown";
-import { SETTLE } from "./support/wait-for";
+import { SETTLE, waitFor } from "./support/wait-for";
 import { assertKind } from "./support/assert-kind";
 import { ATTACHMENTS_DIR, imageFileName } from "../src/orchestrator/attachments";
 import type { LaunchSpec } from "../src/orchestrator/pool";
@@ -3353,6 +3353,84 @@ describe("session history (list / resume / delete)", () => {
     await expect(h.gates.setTitle(patchbaySessionId, "x")).rejects.toThrow(/doesn't offer session\/set_title/);
     expect(h.state().sessions.find((s) => s.id === patchbaySessionId)?.title).toBe(before);
     expect(h.state().sessions.find((s) => s.id === patchbaySessionId)?.busy).toEqual([]);
+    await h.pool.stop(agent);
+  });
+
+  it("the prompts the agent predicts after a turn are offered, most likely first, a linked file as a mention — and the next prompt takes them away at once", async () => {
+    const h = harness();
+    const agent = "sg1" as PatchbayAgentId;
+    const parser = pathToFileURL(at("src/parser.rs")).href;
+    await h.connect(
+      spec(
+        {
+          promptSuggestions: [
+            { prompt: [{ type: "text", text: "Run the tests" }] },
+            { prompt: [{ type: "text", text: "Add tests for " }, { type: "resource_link", uri: parser, name: "parser.rs" }] },
+          ],
+        },
+        "sg1",
+      ),
+    );
+    const id = await h.gates.create(agent, "Fake Agent", cwd);
+    const offered = () => h.state().promptSuggestions[id] ?? [];
+
+    await h.gates.prompt(id, { text: "the first question" });
+    expect(await waitFor(() => offered().length > 0 && offered())).toEqual([
+      [{ kind: "text", text: "Run the tests" }],
+      [
+        { kind: "text", text: "Add tests for " },
+        { kind: "mention", name: "parser.rs", uri: parser },
+      ],
+    ]);
+
+    // gone with the send, before the agent withdraws them
+    const next = h.gates.prompt(id, { text: "the second question" });
+    expect(offered()).toEqual([]);
+    await next;
+    // the agent's next prediction is offered again
+    await waitFor(() => offered().length === 2);
+    await h.pool.stop(agent);
+  });
+
+  it("with the preference off, an agent started since is not asked for predictions, and none is offered", async () => {
+    const h = harness();
+    await h.orchestrator.preferences.set({ promptSuggestions: false });
+    const agent = "sg2" as PatchbayAgentId;
+    await h.connect(spec({ promptSuggestions: [{ prompt: [{ type: "text", text: "Run the tests" }] }] }, "sg2"));
+    const id = await h.gates.create(agent, "Fake Agent", cwd);
+    await h.gates.prompt(id, { text: "the first question" });
+    // the second turn starts after anything the first would have predicted
+    await h.gates.prompt(id, { text: "the second question" });
+    expect(h.events().filter((e) => e.kind === "promptSuggestionsUpdated" && e.suggestions.length > 0)).toEqual([]);
+    await h.pool.stop(agent);
+  });
+
+  it("a reloaded session offers nothing: the list before goes, and one replayed with the conversation is not offered", async () => {
+    const h = harness();
+    const agent = "sg3" as PatchbayAgentId;
+    const suggestion = { prompt: [{ type: "text" as const, text: "Run the tests" }] };
+    await h.connect(
+      spec(
+        {
+          declare: { loadSession: true },
+          promptSuggestions: [suggestion],
+          loadReplay: {
+            replay: [
+              { update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "the first question" } } },
+              { update: { sessionUpdate: "prompt_suggestions_update", suggestions: [{ prompt: [{ type: "text", text: "From the past" }] }] } },
+            ],
+            after: [],
+          },
+        },
+        "sg3",
+      ),
+    );
+    const id = await h.gates.create(agent, "Fake Agent", cwd);
+    await h.gates.prompt(id, { text: "the first question" });
+    await waitFor(() => h.state().promptSuggestions[id]?.length === 1);
+
+    await h.gates.reload(id);
+    expect(h.state().promptSuggestions[id]).toBeUndefined();
     await h.pool.stop(agent);
   });
 

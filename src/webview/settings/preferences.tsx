@@ -123,6 +123,21 @@ export function PreferencesSection(props: {
       </PrefCard>
 
       <PrefCard
+        title="Prompt suggestions"
+        help="An agent that predicts the prompt you'll send next offers it in the empty box, in
+        grey: Tab puts it in the box, and it is sent only when you send it. With more than one, Tab
+        opens the list. A prediction costs the agent a model call each turn. An agent learns this
+        when it starts, so a change reaches a running agent at its next start — off, nothing is
+        offered from now on."
+      >
+        <Toggle
+          checked={prefs.promptSuggestions}
+          label={prefs.promptSuggestions ? "ask agents for them" : "off"}
+          onChange={(promptSuggestions) => props.onSet({ promptSuggestions })}
+        />
+      </PrefCard>
+
+      <PrefCard
         title="Composer stats"
         help="Read-outs at the composer's foot, each shown or hidden on its own: this session's
         tool-call count, the context-window gauge, the session's cost and the plan-usage gauge (the

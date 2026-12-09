@@ -55,3 +55,10 @@ export function promptPieces(parts: readonly UserPart[], chipId?: () => string):
   }
   return pieces;
 }
+
+/** The pieces as one line of reading — what a prompt says before it is in
+ * the box: its words, a mention or an attachment by its label, a line
+ * break as one. */
+export function piecesText(pieces: readonly PromptPiece[]): string {
+  return pieces.map((p) => (p.kind === "text" ? p.text : p.kind === "break" ? "\n" : p.label)).join("");
+}

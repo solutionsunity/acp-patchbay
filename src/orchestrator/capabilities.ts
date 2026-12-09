@@ -7,7 +7,7 @@
 // table), refreshed every connect; used is proven by CAPABILITY_PROOFS
 // below, consulted at pool.ts's wire chokepoints and by the auth authority.
 import { methods, type ClientCapabilities, type PromptRequest } from "./acp";
-import type { CapabilityMatrix, CapabilityRowId, DeclaredCapabilities } from "../shared/protocol";
+import type { CapabilityMatrix, CapabilityRowId, DeclaredCapabilities, PreferencesView } from "../shared/protocol";
 import type { AuthEvidence } from "./auth-evidence";
 import { clientMetaWire } from "./meta";
 
@@ -69,16 +69,26 @@ const CLIENT_DECLARES: {
   subagents: true,
 };
 
-/** CLIENT_DECLARES in its wire form. Elicitation is object-shaped, one key
- * per mode: a mode patchbay does not present is left out entirely, which is
- * how ACP says "unsupported" — an agent then never sends that mode. */
-export function clientCapabilitiesWire(): ClientCapabilities {
+/** What the user decides patchbay declares — read when an agent starts, so
+ * a change reaches an agent at its next start. Prompt suggestions: the
+ * composer offers the prompts the agent predicts (text and file links, the
+ * kinds every agent takes); declaring them costs the agent a model call per
+ * turn, so the user may decline. No matrix row: the suggestion offered in
+ * the composer is the claim's visible proof. */
+export type ClientChoices = Pick<PreferencesView, "promptSuggestions">;
+
+/** CLIENT_DECLARES in its wire form, with the user's choices. Elicitation is
+ * object-shaped, one key per mode: a mode patchbay does not present is left
+ * out entirely, which is how ACP says "unsupported" — an agent then never
+ * sends that mode. */
+export function clientCapabilitiesWire(choices: ClientChoices): ClientCapabilities {
   const meta = clientMetaWire();
+  const session = sessionWire(choices);
   return {
     fs: { readTextFile: CLIENT_DECLARES.fs, writeTextFile: CLIENT_DECLARES.fs },
     terminal: CLIENT_DECLARES.terminal,
     ...(Object.keys(elicitationWire()).length > 0 ? { elicitation: elicitationWire() } : {}),
-    ...(Object.keys(sessionWire()).length > 0 ? { session: sessionWire() } : {}),
+    ...(Object.keys(session).length > 0 ? { session } : {}),
     ...(CLIENT_DECLARES.authTerminal ? { auth: { terminal: true } } : {}),
     ...(CLIENT_DECLARES.subagents ? { subagents: {} } : {}),
     // Adopted _meta extensions (meta.ts — the declare flags there are the
@@ -88,10 +98,11 @@ export function clientCapabilitiesWire(): ClientCapabilities {
 }
 
 /** The declared session surfaces, exactly as they ride initialize. */
-function sessionWire(): {
+function sessionWire(choices: ClientChoices): {
   configOptions?: { boolean: Record<string, never> };
   compaction?: Record<string, never>;
   notices?: Record<string, never>;
+  promptSuggestions?: Record<string, never>;
 } {
   return {
     // `{ boolean: {} }` = "agents may include type:'boolean' entries" —
@@ -99,6 +110,8 @@ function sessionWire(): {
     ...(CLIENT_DECLARES.sessionConfigOptions ? { configOptions: { boolean: {} } } : {}),
     ...(CLIENT_DECLARES.sessionCompaction ? { compaction: {} } : {}),
     ...(CLIENT_DECLARES.sessionNotices ? { notices: {} } : {}),
+    // `{}`: text and file links only — the composer holds no other kind.
+    ...(choices.promptSuggestions ? { promptSuggestions: {} } : {}),
   };
 }
 

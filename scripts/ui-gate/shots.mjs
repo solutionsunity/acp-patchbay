@@ -2587,6 +2587,81 @@ if (runs("rename")) {
   await p.close();
 }
 
+// ── prompt suggestions (#187): what the agent predicts, offered in the
+// empty box — Tab takes it, or opens the list when there are more; taking
+// one only fills the box. Theme-independent. ──
+if (runs("suggestions")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
+  await renderView(p, "agent-view", agentViewState({ live: false }));
+  await p.waitForSelector(".prompt-editor");
+  const offer = (suggestions) => p.evaluate((s) => window.__patch([{ kind: "promptSuggestionsUpdated", patchbaySessionId: "s1", suggestions: s }]), suggestions);
+  const ghost = () => p.locator(".prompt-placeholder.suggestion .suggestion-text").textContent({ timeout: 2000 }).catch(() => null);
+  const boxText = () => p.locator(".prompt-editor").evaluate((el) => el.textContent);
+  const sends = () => p.evaluate(() => window.__actions.filter((a) => a.kind === "sendPrompt").length);
+  const box = p.locator(".prompt-editor");
+  const parser = "file:///workspace/src/parser.rs";
+
+  await offer([[{ kind: "text", text: "Run the test suite and fix what breaks" }]]);
+  await p.waitForSelector(".prompt-placeholder.suggestion", { timeout: 3000 }).catch(() => {});
+  check(`[suggestions] the prediction shows in the empty box, in place of the placeholder (${await ghost()})`, (await ghost()) === "Run the test suite and fix what breaks");
+  check("[suggestions] …and says Tab takes it", ((await p.locator(".prompt-placeholder .suggestion-hint").textContent()) ?? "").includes("Tab to accept"));
+  await p.screenshot({ path: `${OUT}/suggestion-ghost.png` });
+  await box.click();
+  await p.keyboard.press("Tab");
+  check(
+    `[suggestions] Tab puts it in the box, and nothing is sent (${await boxText()})`,
+    (await boxText()) === "Run the test suite and fix what breaks" && (await sends()) === 0 && (await p.locator(".prompt-placeholder").count()) === 0,
+  );
+  check("[suggestions] …the box keeps the keyboard", await box.evaluate((el) => el.contains(document.activeElement) || el === document.activeElement));
+  await p.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  check("[suggestions] Undo takes it out, and it is offered again", (await boxText()) === "" && (await ghost()) === "Run the test suite and fix what breaks");
+  await p.keyboard.type("x");
+  check("[suggestions] a word typed takes the offer away", (await p.locator(".prompt-placeholder").count()) === 0);
+  await p.keyboard.press("Tab");
+  check("[suggestions] …and Tab is the editor's again: nothing taken", (await boxText()) === "x");
+  await box.click();
+  await p.keyboard.press("Backspace");
+
+  await offer([
+    [{ kind: "text", text: "Run the tests" }],
+    [{ kind: "text", text: "Add tests for " }, { kind: "mention", name: "parser.rs", uri: parser }],
+    [{ kind: "text", text: "Explain the failure" }],
+  ]);
+  await p.waitForFunction(() => document.querySelector(".prompt-placeholder .suggestion-hint")?.textContent?.includes("3 suggestions"), null, { timeout: 3000 }).catch(() => {});
+  check("[suggestions] with more, the first shows and its hint counts them", ((await p.locator(".prompt-placeholder .suggestion-hint").textContent()) ?? "").includes("3 suggestions") && (await ghost()) === "Run the tests");
+  await box.click();
+  await p.keyboard.press("Tab");
+  await p.waitForSelector(".pop.suggestions");
+  const rows = await p.$$eval(".pop.suggestions .it", (els) => els.map((el) => el.textContent));
+  check(`[suggestions] Tab opens the list, most likely first, a linked file by its @ name (${JSON.stringify(rows)})`, JSON.stringify(rows) === JSON.stringify(["Run the tests", "Add tests for @parser.rs", "Explain the failure"]));
+  await p.screenshot({ path: `${OUT}/suggestion-list.png` });
+  await p.keyboard.press("ArrowDown");
+  await p.keyboard.press("Enter");
+  check(
+    `[suggestions] Enter on a row puts that prompt in the box — its link a mention — and sends nothing (${await boxText()})`,
+    (await boxText()) === "Add tests for @parser.rs" && (await box.locator(".mention-token").count()) === 1 && (await sends()) === 0 && (await p.locator(".pop.suggestions").count()) === 0,
+  );
+  await p.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  await p.click(".prompt-placeholder .suggestion-hint button");
+  await p.waitForSelector(".pop.suggestions");
+  await p.keyboard.press("Escape");
+  check("[suggestions] the count opens the list too, and Escape closes it with the box still empty", (await p.locator(".pop.suggestions").count()) === 0 && (await boxText()) === "");
+  await p.click(".prompt-placeholder .suggestion-hint button");
+  await p.locator(".pop.suggestions .it").nth(2).click();
+  check("[suggestions] a click on a row takes it", (await boxText()) === "Explain the failure" && (await sends()) === 0);
+  await p.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+
+  await p.evaluate((prefs) => window.__patch([{ kind: "preferencesChanged", preferences: prefs }]), { ...preferences, promptSuggestions: false });
+  await p.waitForSelector(".prompt-placeholder.suggestion", { state: "detached", timeout: 3000 }).catch(() => {});
+  check("[suggestions] with the preference off, nothing is offered", (await p.locator(".prompt-placeholder.suggestion").count()) === 0 && (await p.locator(".prompt-placeholder").count()) === 1);
+  await p.evaluate((prefs) => window.__patch([{ kind: "preferencesChanged", preferences: prefs }]), preferences);
+  await p.waitForSelector(".prompt-placeholder.suggestion", { timeout: 3000 }).catch(() => {});
+  await offer([]);
+  await p.waitForSelector(".prompt-placeholder.suggestion", { state: "detached", timeout: 3000 }).catch(() => {});
+  check("[suggestions] an empty list withdraws the offer", (await p.locator(".prompt-placeholder.suggestion").count()) === 0);
+  await p.close();
+}
+
 // ── the Agent View's two layouts: the chat, or the sessions list in place
 // with each chat in a tab — one switch in the header, either way. The list
 // keeps the header's read-out of the other sessions and leaves out what it

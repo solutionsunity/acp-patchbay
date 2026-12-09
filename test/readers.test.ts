@@ -120,7 +120,7 @@ describe("readSessionUpdate", () => {
     expect(said).toHaveBeenCalledWith("plan_removed has no surface yet — shown as the agent sent it");
   });
 
-  it("a cursor and prompt suggestions, each behind a capability patchbay doesn't declare, are carried", () => {
+  it("a cursor, behind a capability patchbay doesn't declare, is carried", () => {
     const said = vi.fn();
     const anchor = { type: "user_message", messageId: "m-1", position: "before" } as const;
     expect(readSessionUpdate({ sessionUpdate: "cursor_update", cursorId: "k-1", anchor }, said)).toEqual({
@@ -128,15 +128,37 @@ describe("readSessionUpdate", () => {
       updateKind: "cursor_update",
       payload: { cursorId: "k-1", anchor },
     });
-    expect(readSessionUpdate({ sessionUpdate: "prompt_suggestions_update", suggestions: [] }, said)).toEqual({
-      kind: "carried",
-      updateKind: "prompt_suggestions_update",
-      payload: { suggestions: [] },
+    expect(said.mock.calls).toEqual([["cursor_update has no surface yet — shown as the agent sent it"]]);
+  });
+
+  it("prompt suggestions: the list in the agent's order; one with a kind patchbay doesn't offer, or blank words, skipped whole and noted", () => {
+    const said = vi.fn();
+    const link = { type: "resource_link", uri: "file:///w/src/parser.rs", name: "parser.rs" } as const;
+    const fact = readSessionUpdate(
+      {
+        sessionUpdate: "prompt_suggestions_update",
+        suggestions: [
+          { prompt: [{ type: "text", text: "Run the tests" }] },
+          { prompt: [{ type: "text", text: "Look at " }, { type: "image", mimeType: "image/png", data: "AA==" }] },
+          { prompt: [{ type: "text", text: "  \n " }] },
+          { prompt: [] },
+          { prompt: [{ type: "text", text: "Add tests for " }, link] },
+        ],
+      },
+      said,
+    );
+    expect(fact).toEqual({
+      kind: "suggestions",
+      suggestions: [[{ type: "text", text: "Run the tests" }], [{ type: "text", text: "Add tests for " }, link]],
     });
     expect(said.mock.calls).toEqual([
-      ["cursor_update has no surface yet — shown as the agent sent it"],
-      ["prompt_suggestions_update has no surface yet — shown as the agent sent it"],
+      ["a prompt suggestion carries a block patchbay doesn't offer (image) — that suggestion is skipped"],
+      ["a prompt suggestion says nothing — it is skipped"],
+      ["a prompt suggestion says nothing — it is skipped"],
     ]);
+    // an empty list withdraws: nothing to skip, nothing said
+    expect(readSessionUpdate({ sessionUpdate: "prompt_suggestions_update", suggestions: [] }, said)).toEqual({ kind: "suggestions", suggestions: [] });
+    expect(said).toHaveBeenCalledTimes(3);
   });
 
   it("a sub-agent's association keeps the patch rules: absent is unchanged, null clears, a value replaces", () => {

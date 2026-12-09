@@ -240,6 +240,13 @@ deliverable.
   agent reports them. What the agent's engine does with roots is the
   agent's business — patchbay passes, it does not index.
 - Slash commands the agent advertises are discoverable and invokable in the input.
+- When an agent predicts the prompt the user will send next, the empty
+  composer offers it in grey: Tab puts it in the box, and it is sent only
+  when the user sends it. With several, Tab (or their count) opens the list,
+  most likely first; a file the prompt links becomes a mention. Typing or
+  sending takes the offer away, and the agent's next prediction replaces it.
+  A prediction costs the agent a model call per turn, so it can be turned
+  off in Preferences, for agents started from then on *(#187)*.
 - Every prompt the session asked is one click away: listed newest first, it
   takes the chat to where it was asked, and from any prompt the previous and
   next are one step. An earlier prompt can be reused — put back in an empty

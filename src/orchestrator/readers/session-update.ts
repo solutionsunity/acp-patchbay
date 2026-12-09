@@ -8,7 +8,7 @@
 // noted — until a surface of its own is decided. Nothing an agent sends is
 // dropped without a word.
 import { readConfigOptions } from "./config-options";
-import type { SessionUpdate } from "../acp";
+import type { ContentBlock, SessionUpdate } from "../acp";
 import type { AvailableCommand, PlanEntry, PlanUsageInfo, SessionKnobView } from "../../shared/protocol";
 import { answerEndOf } from "../extensions";
 import { planUsageOf } from "../meta";
@@ -49,6 +49,9 @@ export type SessionUpdateFact =
   /** A notice: the agent telling the user something outside its answer.
    * Plain text; a missing or null description is none. */
   | { kind: "notice"; severity: string; title: string; description?: string }
+  /** The prompts the agent predicts the user will send next, most likely
+   * first — the session's whole list; empty withdraws it. */
+  | { kind: "suggestions"; suggestions: readonly SuggestionFact[] }
   /** A sub-agent's association, patched — the outer session is its parent. */
   | SubagentFact
   /** A message one session sent another, as one transcript sees it. */
@@ -56,6 +59,10 @@ export type SessionUpdateFact =
   | SessionMessageChunkFact
   /** A kind no surface renders yet: its name and payload, shown raw. */
   | { kind: "carried"; updateKind: string; payload: unknown };
+
+/** A predicted prompt, in the two kinds of block patchbay declares it
+ * offers. */
+export type SuggestionFact = readonly Extract<ContentFact, { type: "text" | "resource_link" }>[];
 
 export function readSessionUpdate(update: SessionUpdate, note: Note): SessionUpdateFact {
   switch (update.sessionUpdate) {
@@ -119,17 +126,42 @@ export function readSessionUpdate(update: SessionUpdate, note: Note): SessionUpd
       return readSessionMessage(update);
     case "session_message_chunk":
       return readSessionMessageChunk(update);
+    case "prompt_suggestions_update":
+      return { kind: "suggestions", suggestions: readSuggestions(update.suggestions, note) };
     // Each of these sits behind a client capability patchbay doesn't
     // declare — an agent that sends one anyway is shown, not silenced.
     case "plan_update":
     case "plan_removed":
-    case "cursor_update":
-    case "prompt_suggestions_update": {
+    case "cursor_update": {
       const { sessionUpdate, ...payload } = update;
       note(`${sessionUpdate} has no surface yet — shown as the agent sent it`);
       return { kind: "carried", updateKind: sessionUpdate, payload };
     }
   }
+}
+
+/** The suggestions patchbay can offer, in the agent's order. One carrying a
+ * kind of block patchbay never declared it offers, or nothing but blank
+ * words — both of which ACP forbids — is skipped whole: offering the rest of
+ * it would change what the prompt asks. The list still replaces the one
+ * before it. */
+function readSuggestions(suggestions: readonly { prompt: readonly ContentBlock[] }[], note: Note): SuggestionFact[] {
+  const kept: SuggestionFact[] = [];
+  for (const suggestion of suggestions) {
+    const blocks = suggestion.prompt.map(readContent);
+    const foreign = blocks.find((b) => b.type !== "text" && b.type !== "resource_link");
+    if (foreign !== undefined) {
+      note(`a prompt suggestion carries a block patchbay doesn't offer (${foreign.type}) — that suggestion is skipped`);
+      continue;
+    }
+    const offered = blocks as Extract<ContentFact, { type: "text" | "resource_link" }>[];
+    if (offered.every((b) => b.type === "text" && b.text.trim() === "")) {
+      note("a prompt suggestion says nothing — it is skipped");
+      continue;
+    }
+    kept.push(offered);
+  }
+  return kept;
 }
 
 const CHANNELS = {
