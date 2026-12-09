@@ -9,6 +9,7 @@ import { agentErrorText } from "../src/orchestrator/readers/agent-error";
 import { forModelOnly, readContent } from "../src/orchestrator/readers/content";
 import { NoteLog } from "../src/orchestrator/readers/notes";
 import { readSessionUpdate, sessionMetaOf } from "../src/orchestrator/readers/session-update";
+import { readAuthStatus } from "../src/orchestrator/readers/auth-status";
 import { readToolCall, readToolCallAnnounced } from "../src/orchestrator/readers/tool-call";
 import { nullLogger } from "../src/orchestrator/logger";
 
@@ -107,6 +108,28 @@ describe("forModelOnly", () => {
     expect(forModelOnly({ type: "text", text: "x", audience: ["user", "assistant"] })).toBe(false);
     expect(forModelOnly({ type: "text", text: "x", audience: ["user"] })).toBe(false);
     expect(forModelOnly({ type: "text", text: "x" })).toBe(false);
+  });
+});
+
+describe("readAuthStatus", () => {
+  it("the agent's state as ACP names it, a word it doesn't know read as unknown; its accounts with what they say, an account without a label left out", () => {
+    const said = vi.fn();
+    expect(
+      readAuthStatus(
+        { state: "authenticated", accounts: [{ label: "Claude subscription", active: true, email: "a@b.c", organization: null, description: "" }, { label: "" }, "x", { label: "API key" }] },
+        said,
+      ),
+    ).toEqual({
+      state: "authenticated",
+      accounts: [
+        { label: "Claude subscription", active: true, email: "a@b.c" },
+        { label: "API key", active: false },
+      ],
+    });
+    expect(said).toHaveBeenCalledTimes(2);
+    expect(readAuthStatus({ state: "_vendor_state" }, said)).toEqual({ state: "unknown", accounts: [] });
+    expect(readAuthStatus({ state: "not_required" }, said)).toEqual({ state: "not_required", accounts: [] });
+    expect(readAuthStatus(null, said)).toEqual({ state: "unknown", accounts: [] });
   });
 });
 

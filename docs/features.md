@@ -25,6 +25,13 @@ deliverable.
   upgrading, …); a chat started while the agent is already connecting —
   at window open, from Settings — waits for that connect instead of
   failing.
+- An agent that can say whether it is signed in (ACP's `auth/status`) is
+  asked when it connects: signed out, its card asks for a sign-in before any
+  session is opened, and a sign-in or sign-out made in a terminal shows
+  without waiting for something to fail. Its word is weighed, never trusted
+  alone — a sign-in a request found expired stays one until a sign-in or a
+  prompt proves otherwise. Its card names the accounts it is set up with,
+  the ones in use first; patchbay never logs who they belong to *(#195)*.
 - Adding an agent is one form in Settings › Agents — registry search or any
   command line that speaks ACP — with a command-palette shortcut for the quick
   case; one agent added twice (two profiles, two argument sets) is two agents,

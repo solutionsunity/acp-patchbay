@@ -40,6 +40,7 @@ const MATRIX_ROWS = {
   concurrentSessions: "concurrent sessions",
   auth: "auth",
   "auth.logout": "auth.logout",
+  "auth.status": "auth.status",
 } as const satisfies Record<CapabilityRowId, string>;
 
 const STATE_ICON = {
@@ -84,6 +85,8 @@ const ROW_CONSEQUENCE: Partial<Record<CapabilityRowId, string>> = {
   auth: "a working session/new — proven by the free check at connect, or by the first real session",
   "auth.logout":
     "without it, there is no Log out control — the spec forbids calling logout on an agent that didn't declare it",
+  "auth.status":
+    "without it, a sign-in is learned only when a request fails, and the agent's card shows no account",
 };
 
 export function MatrixSection({ state }: { state: SettingsState }) {

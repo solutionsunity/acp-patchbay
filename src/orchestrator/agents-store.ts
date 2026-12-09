@@ -39,6 +39,7 @@ import { unlessAborted } from "./abort";
 import { agentOffers, type AgentOffers } from "../shared/agent-offers";
 import { agentUpdates } from "./agent-updates";
 import { applyAuthEvidence, type AuthEvidence } from "./auth-evidence";
+import type { AuthStatusFact } from "./readers/auth-status";
 import { agentErrorText } from "./readers/agent-error";
 import type { TerminalAuth } from "./readers/initialize";
 import { rowsProvenBy } from "./capabilities";
@@ -131,6 +132,11 @@ function mintPatchbayAgentId(): PatchbayAgentId {
 export class AgentsStore implements ConnectionOperations {
   /** PATH divergence already warned, per agent and exact version pair. */
   private readonly divergenceWarned = new Set<string>();
+  /** Each running agent's last word on its sign-in, on this connection —
+   * its state, what the authority weighs the next word against, and its
+   * accounts, for the card. In memory only: gone when the connection goes,
+   * never written anywhere. */
+  private readonly authStatus = new Map<PatchbayAgentId, AuthStatusFact>();
 
   constructor(
     private readonly deps: AgentsStoreDeps,
@@ -274,6 +280,8 @@ export class AgentsStore implements ConnectionOperations {
 
   /** The process's status, as the pool saw it change. */
   noteStatus(patchbayAgentId: PatchbayAgentId, status: AgentStatus, detail?: string): void {
+    // a word from a connection that is gone is no word about the next one
+    if (status !== "running") this.authStatus.delete(patchbayAgentId);
     this.publish(patchbayAgentId);
     const suffix = detail !== undefined ? ` — ${detail}` : "";
     if (status === "crashed") this.log.error(`${patchbayAgentId}: crashed${suffix}`);
@@ -299,6 +307,16 @@ export class AgentsStore implements ConnectionOperations {
    * reads moves. */
   noteEvidence(patchbayAgentId: PatchbayAgentId, row: CapabilityRowId, evidence: "used" | "suspect"): void {
     this.deps.tracker.noteEvidence(patchbayAgentId, row, evidence);
+  }
+
+  /** The agent's word on its sign-in (`auth/status`): evidence for the
+   * authority table, weighed against its previous word on this connection;
+   * its accounts shown on its card. */
+  noteAuthStatus(patchbayAgentId: PatchbayAgentId, status: AuthStatusFact, at: string): void {
+    const previous = this.authStatus.get(patchbayAgentId)?.state ?? null;
+    this.authStatus.set(patchbayAgentId, status);
+    this.noteAuthEvidence(patchbayAgentId, { kind: "statusReport", state: status.state, previous, at });
+    this.publish(patchbayAgentId);
   }
 
   /** One agent RPC's auth bearing, as the pool's wire chokepoint reports
@@ -909,6 +927,7 @@ export class AgentsStore implements ConnectionOperations {
       stderr: live?.status === "crashed" && live.stderrTail.length > 0 ? live.stderrTail : undefined,
       command: formatCommandLine(launch.command, launch.args),
       needsAuth: lock !== null,
+      ...(this.authStatus.has(config.id) ? { accounts: this.authStatus.get(config.id)!.accounts } : {}),
       authReason: lock?.reason ?? undefined,
       capabilities: this.deps.tracker.matrix(config.id),
       capabilitiesResetAt: live?.initializedAt ?? undefined,

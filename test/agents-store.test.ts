@@ -87,6 +87,7 @@ const NOTHING_DECLARED: DeclaredCapabilities = {
   sessionDelete: false,
   sessionClose: false,
   sessionTitle: false,
+  authStatus: false,
   promptImage: false,
   promptAudio: false,
   promptEmbeddedContext: false,

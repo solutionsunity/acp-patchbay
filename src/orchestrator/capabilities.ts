@@ -182,6 +182,7 @@ export function matrixFromDeclared(declared: DeclaredCapabilities): CapabilityMa
     // authenticate round trip, or the auth authority clearing a lock).
     auth: cell(declared.authMethods.length > 0),
     "auth.logout": cell(declared.authLogout),
+    "auth.status": cell(declared.authStatus),
   };
 }
 
@@ -321,6 +322,7 @@ const CAPABILITY_PROOFS: Readonly<Record<CapabilityRowId, readonly CapabilityPro
     { via: "lockCleared", by: "rpcOk", method: methods.agent.authenticate },
   ],
   "auth.logout": [{ via: "agentRequest", method: methods.agent.logout }],
+  "auth.status": [{ via: "agentRequest", method: methods.agent.auth.status }],
 };
 
 /** Rows whose used/suspect state may legitimately outrun the initialize

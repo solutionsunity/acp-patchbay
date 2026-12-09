@@ -813,6 +813,18 @@ export interface AgentUpdate {
   to: string;
 }
 
+/** An account or credential an agent says it has configured — for display
+ * alone (ACP's `auth/status`): never an identifier, never a reason to sign
+ * in, never logged. `active`: in use by default. */
+export interface AuthAccountView {
+  label: string;
+  active: boolean;
+  description?: string;
+  name?: string;
+  email?: string;
+  organization?: string;
+}
+
 export interface AgentSummary {
   id: PatchbayAgentId;
   name: string;
@@ -833,6 +845,10 @@ export interface AgentSummary {
    * Distinct from the `auth` capability row: this is "blocked right now,"
    * that row is "has this ever been used successfully." */
   needsAuth: boolean;
+  /** The accounts the agent says it is set up with (ACP's `auth/status`),
+   * as last said on this connection — absent where the agent doesn't say
+   * or isn't running. Display only. */
+  accounts?: readonly AuthAccountView[];
   /** The `auth_required` error's own message — the agent's login
    * instruction in its words. The only guidance that exists when an agent
    * declares no actionable auth method (Auggie logged out: "run `auggie
@@ -1036,6 +1052,9 @@ export interface DeclaredCapabilities {
   /** `agentCapabilities.auth.logout` — the agent supports the stable
    * `logout` method; absent means "Clients MUST NOT call it". */
   authLogout: boolean;
+  /** `auth.status` — the agent says whether it is signed in, and with which
+   * accounts (`auth/status`, `auth/status_update`). */
+  authStatus: boolean;
 }
 
 // ── agent-view channel ───────────────────────────────────────────────────────
@@ -1102,7 +1121,8 @@ export type CapabilityRowId =
   | "usage"
   | "concurrentSessions"
   | "auth"
-  | "auth.logout";
+  | "auth.logout"
+  | "auth.status";
 
 export interface CapabilityCell {
   declared: boolean;

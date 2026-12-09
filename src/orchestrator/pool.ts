@@ -12,9 +12,10 @@ import type { ChildProcess } from "node:child_process";
 import { PassThrough, Readable, Writable } from "node:stream";
 import * as acp from "./acp";
 import { DEFAULT_PREFERENCES, processUp, type AgentStatus, type CapabilityRowId, type DeclaredCapabilities, type KnobSeed } from "../shared/protocol";
-import { nullLogger, type Logger } from "./logger";
+import { logCatch, nullLogger, type Logger } from "./logger";
 import { unlessAborted } from "./abort";
 import { isRefusal } from "./client-replies";
+import { readAuthStatus, type AuthStatusFact } from "./readers/auth-status";
 import { clientCapabilitiesWire, rowsProvenBy, type ClientChoices, type WireFact } from "./capabilities";
 import { LauncherFailure, prepareLauncher } from "./launcher-health";
 import { agentErrorText, authRequiredReasonOf } from "./readers/agent-error";
@@ -104,6 +105,11 @@ export interface PoolHooks {
   onStatusChanged(patchbayAgentId: PatchbayAgentId, status: AgentStatus, detail?: string): void;
   /** A fresh connection's `initialize` answer is in — readable from `get`. */
   onDeclaredCaptured(patchbayAgentId: PatchbayAgentId): void;
+  /** The agent's word on its sign-in (`auth/status`): asked once it is
+   * running, where it declares it, and every `auth/status_update` after.
+   * `at`: when the word was earned — the question leaving, an update's
+   * arrival. */
+  onAuthStatus?(patchbayAgentId: PatchbayAgentId, status: AuthStatusFact, at: string): void;
   /** A `session/update`, read: what the agent said, as patchbay takes it,
    * for the session it named its own way. `seq` is its place among the
    * connection's updates, in the order they were read — what
@@ -590,6 +596,14 @@ export class AgentPool {
       .onNotification(acp.methods.client.elicitation.complete, (ctx) => {
         this.hooks.onElicitationComplete?.(patchbayAgentId, ctx.params.elicitationId);
       })
+      .onNotification(acp.methods.client.auth.statusUpdate, (ctx) => {
+        const at = new Date().toISOString();
+        try {
+          this.hooks.onAuthStatus?.(patchbayAgentId, readAuthStatus(ctx.params, entry.notes.at(patchbayAgentId, acp.methods.client.auth.statusUpdate)), at);
+        } catch (err) {
+          this.log.info(`${patchbayAgentId}: auth/status_update handling failed — dropped: ${agentErrorText(err)}`);
+        }
+      })
       .onNotification(acp.methods.client.session.update, (ctx) => {
         // Chokepoint: the kind tag is the wire fact (e.g. usage_update has
         // no initialize-time claim — its arrival is the only signal), so it
@@ -703,7 +717,22 @@ export class AgentPool {
     );
     this.hooks.onDeclaredCaptured(patchbayAgentId);
     this.setStatus(entry, "running");
+    if (entry.declared.authStatus) this.askAuthStatus(entry, patchbayAgentId).catch(logCatch(this.log, `${patchbayAgentId}: auth/status`));
     return entry.declared;
+  }
+
+  /** The agent's word on its sign-in, asked once it runs — free, and never
+   * refused with auth_required (the spec forbids it). Its answer is
+   * evidence for the auth authority, never a verdict; a failure only costs
+   * the answer, and the agent's own updates still come. */
+  private async askAuthStatus(entry: Entry, patchbayAgentId: PatchbayAgentId): Promise<void> {
+    const at = new Date().toISOString();
+    try {
+      const status = await this.request(entry, acp.methods.agent.auth.status, {}, readAuthStatus);
+      this.hooks.onAuthStatus?.(patchbayAgentId, status, at);
+    } catch (err) {
+      this.log.info(`${patchbayAgentId}: auth/status failed — ${agentErrorText(err)}`);
+    }
   }
 
   /** Intentional stop — reads as "stopped", never "crashed". The graceful

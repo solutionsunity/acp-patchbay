@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeAgent, fakeConfig, fakeSessionRecord } from "./support/fake-agent";
 import { tempDir } from "./support/teardown";
 import { SETTLE, waitFor } from "./support/wait-for";
-import { LOGGED_OUT_REASON, type AuthLock } from "../src/orchestrator/auth-evidence";
+import { AGENT_REPORT_REASON, LOGGED_OUT_REASON, type AuthLock } from "../src/orchestrator/auth-evidence";
 import type { LaunchSpec } from "../src/orchestrator/pool";
 import { capabilityState } from "../src/shared/protocol";
 import type { FakeAgentScript } from "./fake-agent/main";
@@ -243,5 +243,85 @@ describe("auth flows on the wire", () => {
     expect(h.state().agents.find((a) => a.id === "expired")?.needsAuth).toBe(true);
 
     await h.pool.stop("expired" as PatchbayAgentId);
+  });
+});
+
+describe("the agent's own word on its sign-in (auth/status)", () => {
+  const ACCOUNT = { label: "Claude subscription", email: "user@example.com", organization: "Example Org", active: true };
+  const reporting = (answer: FakeAgentScript["authStatus"]): FakeAgentScript => ({
+    ...LAZY,
+    declare: { ...LAZY.declare, auth: { status: {} } },
+    authStatus: answer,
+  });
+
+  it("an agent that says it is signed out is locked before any session is opened; its sign-in clears it, and the account it then names shows", async () => {
+    const h = harness();
+    const id = "out" as PatchbayAgentId;
+    const script = reporting({ answer: { state: "unauthenticated" }, afterLogin: { state: "authenticated", accounts: [ACCOUNT] } });
+    await h.saveAgent(fakeConfig(id, script));
+    await h.pool.connect(spec(script, id));
+    const locked = await waitFor(() => h.row(id)?.needsAuth === true && h.row(id));
+    expect(locked.authReason).toBe(AGENT_REPORT_REASON);
+    expect(locked.accounts).toEqual([]);
+
+    await h.tracker.authenticate(id, "default");
+    // the agent's update after the login names the account
+    const signedIn = await waitFor(() => (h.row(id)?.accounts?.length ?? 0) > 0 && h.row(id));
+    expect(signedIn.needsAuth).toBe(false);
+    expect(signedIn.accounts).toEqual([ACCOUNT]);
+    expect(capabilityState(h.row(id)!.capabilities!["auth.status"])).toBe("used");
+    await h.pool.stop(id);
+  });
+
+  it("a sign-out and a sign-in made outside patchbay show from the agent's updates alone", async () => {
+    const h = harness();
+    const id = "outside" as PatchbayAgentId;
+    const script = reporting({ answer: { state: "authenticated", accounts: [ACCOUNT] } });
+    await h.saveAgent(fakeConfig(id, script));
+    await h.pool.connect(spec(script, id));
+    await waitFor(() => h.row(id)?.accounts?.length === 1);
+    expect(h.row(id)?.needsAuth).toBe(false);
+
+    h.agents.noteAuthStatus(id, { state: "unauthenticated", accounts: [] }, new Date().toISOString());
+    expect(h.row(id)?.needsAuth).toBe(true);
+    await new Promise((r) => setTimeout(r, 2));
+    h.agents.noteAuthStatus(id, { state: "authenticated", accounts: [ACCOUNT] }, new Date().toISOString());
+    expect(h.row(id)?.needsAuth).toBe(false);
+    await h.pool.stop(id);
+  });
+
+  it("authenticated never clears a lock a request raised: present is not valid", async () => {
+    const h = harness();
+    const id = "expired-creds" as PatchbayAgentId;
+    const script = reporting({ answer: { state: "authenticated", accounts: [ACCOUNT] } });
+    await h.saveAgent(fakeConfig(id, script));
+    h.locks.set(id, { kind: "authRequired", method: methods.agent.session.prompt, reason: "OAuth session expired", at: "2026-01-01T00:00:00.000Z" });
+    await h.pool.connect(spec(script, id));
+    await waitFor(() => h.row(id)?.accounts?.length === 1);
+    expect(h.row(id)?.needsAuth).toBe(true);
+    expect(h.row(id)?.authReason).toBe("OAuth session expired");
+    await h.pool.stop(id);
+  });
+
+  it("the accounts go with the connection; an agent that doesn't declare it is never asked", async () => {
+    const h = harness();
+    const id = "gone" as PatchbayAgentId;
+    const script = reporting({ answer: { state: "authenticated", accounts: [ACCOUNT] } });
+    await h.saveAgent(fakeConfig(id, script));
+    await h.pool.connect(spec(script, id));
+    await waitFor(() => h.row(id)?.accounts?.length === 1);
+    await h.pool.stop(id);
+    expect(h.row(id)?.accounts).toBeUndefined();
+
+    const quiet = "quiet" as PatchbayAgentId;
+    const undeclared: FakeAgentScript = { ...LAZY, authStatus: { answer: { state: "unauthenticated" } } };
+    await h.saveAgent(fakeConfig(quiet, undeclared));
+    await h.pool.connect(spec(undeclared, quiet));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(h.row(quiet)?.needsAuth).toBe(false);
+    expect(h.row(quiet)?.accounts).toBeUndefined();
+    // asked anyway, its refusal would have marked the row suspect
+    expect(capabilityState(h.row(quiet)!.capabilities!["auth.status"])).not.toBe("suspect");
+    await h.pool.stop(quiet);
   });
 });

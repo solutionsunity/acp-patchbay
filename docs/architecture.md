@@ -898,10 +898,26 @@ wire fact means for auth.
   after the lock was raised — a sibling session's `auth_required`, a
   witnessed logout — contradicts nothing. Every lock carries its `at`;
   every success carries when it started; the table orders the two.
+- **The agent's own word** (`auth/status`, #195): an agent declaring
+  `auth.status` is asked once it runs (`pool.ts:askAuthStatus`), and every
+  `auth/status_update` after is read the same way (`readers/auth-status.ts`).
+  It is evidence, never a verdict — `authenticated` says credentials are
+  there, not that they work. `unauthenticated` locks where nothing stands,
+  under a local key (`agent-report`) no wire success can same-method-clear;
+  `authenticated` or `not_required` clears only where it reports a sign-in:
+  the agent's previous word on this connection was `unauthenticated`, the
+  lock was its own word, or the lock is a witnessed logout (credentials
+  present again since). A lock a real request's `auth_required` raised
+  stays. `unknown` bears nothing; a word earned before the lock bears
+  nothing on it. Clearing on it proves no row. The agent's last word and its
+  accounts live in the agents store's memory per connection — display only,
+  never written, never logged.
 - **Locks persist** (machine store, `stores/auth-locks.ts`): reload +
   autoConnect cannot launder a witnessed logout. Not a cache of readable
-  reality — the wire has no auth query; the witnessed event is the only
-  record there is. Cleared with the agent's config, wiped by erase-all.
+  reality — for most agents the wire has no auth query; the witnessed event
+  is the only record there is (and where an agent can be asked, its answer
+  is weighed against it, above). Cleared with the agent's config, wiped by
+  erase-all.
 - The matrix `auth` row is proven only by the affirmative auth actions (the
   proof table's `lockCleared` entries, reported by the writer): an
   `authenticate` round-trip (declared methods only) or a terminal login
@@ -942,7 +958,10 @@ Decisions, recorded:
   byte reaches the channel (`wire-log.ts`); over-redaction of plumbing values
   is accepted as the safe direction. What an agent echoes back on its own
   initiative cannot be masked — the disclosure prompt says so instead of
-  pretending otherwise.
+  pretending otherwise. One shape is masked by what it is: the accounts an
+  agent reports (`auth/status`) — their `name`, `email` and `organization`,
+  which ACP asks a client never to log — masked wherever such a list rides a
+  frame, since a frame is logged before any reader sees it.
 - **Never persisted; TTL-bounded.** Debugging is a session act, not
   configuration: a reload always starts clean, and the log turns itself off
   after 30 minutes unless deliberately extended. While on, a warning-tinted

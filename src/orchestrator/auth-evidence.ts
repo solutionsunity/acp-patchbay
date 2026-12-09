@@ -28,7 +28,18 @@
 // bears on a lock only if its RPC started after the lock's `at`; older
 // evidence never overwrites newer state. A wire `auth_required` needs no
 // ordering: whenever it settles, the wire said locked.
+//
+// The third rule is the agent's own word (`auth/status`). It is evidence,
+// weighed like any other: `unauthenticated` raises a lock where none
+// stands; `authenticated` (or `not_required`) says credentials are there,
+// not that they work, so it clears a lock only where it reports a sign-in —
+// the agent's previous word on this connection was `unauthenticated`, the
+// lock was its own word, or the lock is a witnessed logout (credentials
+// present again since). A lock a real request's `auth_required` raised
+// stays until a request or a login proves otherwise. `unknown` bears
+// nothing.
 import { methods } from "./acp";
+import type { AuthState } from "./readers/auth-status";
 
 /** A standing reason the agent is unusable without login. `loggedOut` is
  * patchbay-witnessed (the logout round-trip succeeded); `authRequired`
@@ -49,7 +60,12 @@ export type AuthEvidence =
   /** A terminal login flow (recipe or typed method) exited 0. */
   | { kind: "loginOk" }
   /** A terminal login flow exited non-zero. */
-  | { kind: "loginFailed"; reason: string };
+  | { kind: "loginFailed"; reason: string }
+  /** The agent said where it stands (`auth/status`, `auth/status_update`).
+   * `previous`: what it last said on this connection — null for its first
+   * word; `at`: when the word was earned (an answer's call leaving, an
+   * update's arrival). */
+  | { kind: "statusReport"; state: AuthState; previous: AuthState | null; at: string };
 
 export const LOGGED_OUT_REASON =
   "logged out — the process was disconnected to clear its session; Connect to use this agent again";
@@ -67,6 +83,14 @@ const CLEARS_ANY_LOCK = new Set<string>([
  * so no wire method's success can same-method-clear it (only an
  * affirmative login or a real prompt can). */
 const TERMINAL_LOGIN = "terminal-login";
+
+/** The lock the agent's own `unauthenticated` raises — local, like the
+ * terminal login's, so no wire method's success (`auth/status` itself
+ * included) can same-method-clear it. */
+const AGENT_REPORT = "agent-report";
+
+/** What the agent's `unauthenticated` lock says on the card. */
+export const AGENT_REPORT_REASON = "the agent reports that it needs a sign-in";
 
 export type AuthTransition =
   | { changed: false }
@@ -104,6 +128,19 @@ export function applyAuthEvidence(
       };
     case "loginOk":
       return current === null ? { changed: false } : { changed: true, lock: null };
+    case "statusReport": {
+      if (evidence.state === "unauthenticated") {
+        return current === null ? { changed: true, lock: { kind: "authRequired", method: AGENT_REPORT, reason: AGENT_REPORT_REASON, at } } : { changed: false };
+      }
+      if (evidence.state === "unknown" || current === null) return { changed: false };
+      // earned before the lock: bears nothing on it
+      if (evidence.at <= current.at) return { changed: false };
+      const signedIn =
+        evidence.previous === "unauthenticated" ||
+        current.kind === "loggedOut" ||
+        (current.kind === "authRequired" && current.method === AGENT_REPORT);
+      return signedIn ? { changed: true, lock: null } : { changed: false };
+    }
     case "rpcOk": {
       if (evidence.method === methods.agent.logout) {
         // Logout succeeding is not a clear — it is the strongest lock.

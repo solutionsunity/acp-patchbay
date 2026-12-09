@@ -502,6 +502,7 @@ export class Orchestrator {
         // above, and an expanded card reopens one once running.
       },
       onDeclaredCaptured: (patchbayAgentId) => this.agents.noteDeclared(patchbayAgentId),
+      onAuthStatus: (patchbayAgentId, status, at) => this.agents.noteAuthStatus(patchbayAgentId, status, at),
       onSessionUpdate: (patchbayAgentId, sessionId, update, seq) => {
         // Throwaway sessions never reach a transcript: the probe's traffic
         // is dropped, the defaults editor's feeds its own surface.

@@ -3,6 +3,7 @@
 // scenarios at the bottom are the bugs this table exists to prevent.
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_REPORT_REASON,
   applyAuthEvidence,
   LOGGED_OUT_REASON,
   type AuthLock,
@@ -67,6 +68,43 @@ describe("locking evidence", () => {
     expect(r.changed && r.lock?.kind === "authRequired" && r.lock.method).toBe("terminal-login");
     const lock = r.changed ? r.lock! : null;
     expect(applyAuthEvidence(lock, { kind: "rpcOk", method: "session/new", startedAt: AFTER }, AT).changed).toBe(false);
+  });
+});
+
+describe("the agent's own word (auth/status)", () => {
+  const report = (state: "authenticated" | "unauthenticated" | "not_required" | "unknown", previous: typeof state | null = null, at = AFTER) =>
+    ({ kind: "statusReport", state, previous, at }) as const;
+
+  it("unauthenticated locks where nothing stands, under a local key; a standing lock — a witnessed logout above all — stays as it is", () => {
+    expect(applyAuthEvidence(null, report("unauthenticated"), AT)).toEqual({
+      changed: true,
+      lock: { kind: "authRequired", method: "agent-report", reason: AGENT_REPORT_REASON, at: AT },
+    });
+    expect(applyAuthEvidence(loggedOut, report("unauthenticated"), AFTER)).toEqual({ changed: false });
+    expect(applyAuthEvidence(promptLock, report("unauthenticated"), AFTER)).toEqual({ changed: false });
+  });
+
+  it("its own lock is cleared by its own later word; no wire success can — auth/status succeeding included", () => {
+    const own: AuthLock = { kind: "authRequired", method: "agent-report", reason: AGENT_REPORT_REASON, at: AT };
+    expect(applyAuthEvidence(own, report("authenticated"), AFTER)).toEqual({ changed: true, lock: null });
+    expect(applyAuthEvidence(own, report("not_required"), AFTER)).toEqual({ changed: true, lock: null });
+    expect(applyAuthEvidence(own, { kind: "rpcOk", method: "auth/status", startedAt: AFTER }, AFTER)).toEqual({ changed: false });
+  });
+
+  it("authenticated clears a witnessed logout — credentials there again since — and any lock when it follows the agent's own unauthenticated", () => {
+    expect(applyAuthEvidence(loggedOut, report("authenticated"), AFTER)).toEqual({ changed: true, lock: null });
+    expect(applyAuthEvidence(promptLock, report("authenticated", "unauthenticated"), AFTER)).toEqual({ changed: true, lock: null });
+  });
+
+  it("authenticated never clears a lock a real request raised without a sign-in: present is not valid", () => {
+    expect(applyAuthEvidence(promptLock, report("authenticated"), AFTER)).toEqual({ changed: false });
+    expect(applyAuthEvidence(newLock, report("authenticated", "authenticated"), AFTER)).toEqual({ changed: false });
+  });
+
+  it("unknown bears nothing; a word earned before the lock bears nothing on it", () => {
+    expect(applyAuthEvidence(null, report("unknown"), AT)).toEqual({ changed: false });
+    expect(applyAuthEvidence(loggedOut, report("unknown"), AFTER)).toEqual({ changed: false });
+    expect(applyAuthEvidence(loggedOut, report("authenticated", "unauthenticated", BEFORE), AFTER)).toEqual({ changed: false });
   });
 });
 

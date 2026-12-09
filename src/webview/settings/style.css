@@ -214,6 +214,31 @@ h2 {
   margin-top: 8px;
 }
 
+/* the accounts an agent says it is set up with: the ones in use as text,
+   the others dimmed; one line that wraps between accounts */
+.note.agent-accounts {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--pb-text-dim);
+}
+
+.note.agent-accounts .accounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.note.agent-accounts .account {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note.agent-accounts .account.idle {
+  color: var(--pb-text-faint);
+}
+
 .note.good {
   color: var(--pb-ok);
 }

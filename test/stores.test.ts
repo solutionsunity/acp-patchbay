@@ -697,7 +697,7 @@ describe("ComposerKnobsStore — the composer combination per agent", () => {
 describe("UsedCapabilityStore.seed — the fresh claim outranks the cache", () => {
   const declared = (over: Partial<DeclaredCapabilities>): DeclaredCapabilities => ({
     loadSession: false, sessionFork: false, sessionResume: false, sessionList: false,
-    sessionDelete: false, sessionClose: false, sessionTitle: false, sessionAdditionalDirectories: false,
+    sessionDelete: false, sessionClose: false, sessionTitle: false, authStatus: false, sessionAdditionalDirectories: false,
     promptImage: false, promptAudio: false, promptEmbeddedContext: false,
     mcpHttp: false, mcpSse: false, authMethods: [], authLogout: false,
     ...over,

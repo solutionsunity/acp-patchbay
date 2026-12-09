@@ -3979,6 +3979,38 @@ if (runs("tool-session-ref")) {
   await p.close();
 }
 
+// ── the accounts an agent says it is set up with (#195): on its card in
+// Settings, the ones in use first, the others dimmed; none, no line; a long
+// one wraps in a narrow pane rather than run past it. Theme-independent. ──
+if (runs("agent-accounts")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 360, height: 700 });
+  await renderView(p, "settings", settingsState());
+  await p.waitForSelector(".section h1");
+  const line = p.locator(".card", { has: p.locator(".nm", { hasText: "Claude Code" }) }).locator(".note.agent-accounts");
+  check("[accounts] an agent that names no account shows no line", (await line.count()) === 0);
+  const claudeRow = settingsState().agents.find((a) => a.id === "claude");
+  await p.evaluate((row) => window.__patch([{ kind: "agentUpserted", agent: row }]), {
+    ...claudeRow,
+    accounts: [
+      { label: "Anthropic API key", active: false, description: "ANTHROPIC_API_KEY" },
+      { label: "Claude subscription", active: true, name: "Ann Example", email: "ann.example.with.a.long.address@example-organization.com", organization: "Example Org" },
+    ],
+  });
+  await line.waitFor({ timeout: 3000 });
+  const shown = await line.locator(".account").evaluateAll((els) => els.map((el) => ({ text: el.textContent, idle: el.classList.contains("idle") })));
+  check(
+    `[accounts] the ones in use first, each as the agent describes it, the others dimmed (${JSON.stringify(shown)})`,
+    JSON.stringify(shown) ===
+      JSON.stringify([
+        { text: "Claude subscription — Ann Example · ann.example.with.a.long.address@example-organization.com · Example Org", idle: false },
+        { text: "Anthropic API key (ANTHROPIC_API_KEY)", idle: true },
+      ]),
+  );
+  check("[accounts] a long one wraps within the card, never past it", await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await line.screenshot({ path: `${OUT}/agent-accounts.png` });
+  await p.close();
+}
+
 // ── editing a sent prompt (#185, #91): Edit where the agent forks before
 // the prompt (a cursor there) and on the first prompt (a new session), none
 // elsewhere; the edit asks the host, and the words come back in the new

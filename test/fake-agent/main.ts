@@ -130,6 +130,10 @@ export interface FakeAgentScript {
   version?: string;
   /** agentCapabilities fragment returned from initialize. */
   declare?: acp.AgentCapabilities;
+  /** What `auth/status` answers, for an agent declaring `auth.status` — and
+   * what it sends as an `auth/status_update` after a successful
+   * `authenticate`: `afterLogin`. */
+  authStatus?: { answer: acp.AuthStatusResponse; afterLogin?: acp.AuthStatusResponse };
   authMethods?: acp.AuthMethod[];
   /** Steps streamed per prompt turn (default: two text chunks). */
   turn?: TurnStep[];
@@ -821,6 +825,11 @@ const app = acp
       agentInfo: { name: script.name ?? "fake-agent", version: script.version ?? "0.0.0" },
     };
   })
+  // The spec's auth status: answered only by an agent that declares it.
+  .onRequest("auth/status", (): acp.AuthStatusResponse => {
+    if (script.declare?.auth?.status == null || script.authStatus === undefined) throw acp.RequestError.methodNotFound("auth/status");
+    return script.authStatus.answer;
+  })
   // The spec's logout: answered only by an agent that declares it.
   .onRequest("logout", (): acp.LogoutResponse => {
     if (script.declare?.auth?.logout == null) throw acp.RequestError.methodNotFound("logout");
@@ -840,6 +849,9 @@ const app = acp
       await ctx.client.notify(acp.methods.client.elicitation.complete, { elicitationId });
     }
     authenticated = true;
+    // the spec's SHOULD: a status that changed is sent, here after the answer
+    const afterLogin = script.authStatus?.afterLogin;
+    if (afterLogin !== undefined) setTimeout(() => void ctx.client.notify(acp.methods.client.auth.statusUpdate, afterLogin), 0);
     return {};
   })
   .onRequest("session/new", async (ctx): Promise<acp.NewSessionResponse> => {

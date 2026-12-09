@@ -22,6 +22,10 @@
   prompt (Claude does), the prompt offers Edit: a new session opens with the
   history up to it and the prompt waiting in its composer, files and
   mentions included, to change and send. The original stays. (#185, #91)
+- **Signed in or not, before anything fails.** An agent that can say (Claude
+  and Codex can) is asked when it connects: signed out, its card asks for a
+  sign-in before you open a session, and a sign-in or sign-out in a terminal
+  shows up on its own. The card names the accounts it uses. (#195)
 
 ## 1.2.0 — 2026-12-09
 

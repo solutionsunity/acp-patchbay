@@ -7,7 +7,7 @@
 import { ReportFailure } from "../shared/report-failure";
 import { crashOf } from "../shared/shown-failures";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { AgentConfigView, AgentSummary, AuthMethodView, SettingsState } from "../../shared/protocol";
+import type { AgentConfigView, AgentSummary, AuthAccountView, AuthMethodView, SettingsState } from "../../shared/protocol";
 import { formatCommandLine } from "../../shared/command-line";
 import { count } from "../../shared/count";
 import { agentCardControls, runnableLoginMethods } from "./card-controls";
@@ -261,6 +261,13 @@ function AddAgentRow(props: {
       </div>
     </div>
   );
+}
+
+/** An account as its agent describes it: its label, what it is (an API key
+ * helper, say), and whose — name, email, organization — as far as said. */
+function accountText(account: AuthAccountView): string {
+  const whose = [account.name, account.email, account.organization].filter((t) => t !== undefined).join(" · ");
+  return `${account.label}${account.description !== undefined ? ` (${account.description})` : ""}${whose !== "" ? ` — ${whose}` : ""}`;
 }
 
 /** `needsAuth` gate — runnable methods per card-controls.ts's
@@ -673,6 +680,23 @@ export function AgentsSection(props: {
                   {a?.needsAuth === true && a.authReason !== undefined && (
                     <div className="note mt-1.5">
                       <Icon name="info" /> {a.authReason}
+                    </div>
+                  )}
+                  {/* The accounts the agent says it is set up with (ACP's
+                      auth/status) — shown, never acted on; the ones in use
+                      first, the rest dimmed. */}
+                  {a?.accounts !== undefined && a.accounts.length > 0 && (
+                    <div className="note agent-accounts mt-1.5">
+                      <Icon name="account" />
+                      <span className="accounts">
+                        {[...a.accounts]
+                          .sort((x, y) => Number(y.active) - Number(x.active))
+                          .map((account, i) => (
+                            <span key={i} className={account.active ? "account" : "account idle"} title={account.active ? "In use" : "Set up, not in use"}>
+                              {accountText(account)}
+                            </span>
+                          ))}
+                      </span>
                     </div>
                   )}
                   {/* What the agent asks outside any session — its login's

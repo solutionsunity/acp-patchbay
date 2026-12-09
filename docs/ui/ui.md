@@ -333,7 +333,12 @@ upgrade while the registry has a newer version, indicator and action in one;
 while a move of the version runs it reads `upgrading to {version}…` (or
 `resetting…`, `going back…`) with a spinner and takes no click · `⋯` menu,
 present only with an item: `Reset to ACP registry` (an edited agent from the
-registry) and `Back to previous ({version})` (after an Upgrade) · launch command (mono) · `✎ Edit` (launch config + env) · `Remove`
+registry) and `Back to previous ({version})` (after an Upgrade) · the accounts
+the agent says it is set up with (ACP's `auth/status`), one line under its
+head: each as the agent describes it — label, what it is, then name · email ·
+organization as far as said — the ones in use first, the others dimmed,
+wrapping rather than running past the card; absent where the agent says none
+or isn't running (#195) · launch command (mono) · `✎ Edit` (launch config + env) · `Remove`
 (spins and takes no click while the agent is being removed) — no dialog of
 its own: every operation that ends the agent's connection puts the host's one question, a
 modal with the open conversations and running turns they would cut off,

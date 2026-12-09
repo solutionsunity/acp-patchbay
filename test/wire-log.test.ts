@@ -6,7 +6,7 @@ import { fakeAgent } from "./support/fake-agent";
 import { stopsAtTestEnd, tempDir } from "./support/teardown";
 import { nullLogger } from "../src/orchestrator/logger";
 import { AgentPool, type LaunchSpec } from "../src/orchestrator/pool";
-import { WireLog, WIRE_LOG_TTL_MS } from "../src/orchestrator/wire-log";
+import { WireLog, WIRE_LOG_TTL_MS, withAccountsMasked } from "../src/orchestrator/wire-log";
 import type { FakeAgentScript } from "./fake-agent/main";
 import { stubFsTerminalHooks } from "./support/stub-hooks";
 import type { PatchbayAgentId } from "../src/shared/ids";
@@ -118,6 +118,28 @@ beforeEach(async () => {
 });
 
 const spec = (script: FakeAgentScript, patchbayAgentId: string): LaunchSpec => fakeAgent(script, patchbayAgentId, cwd);
+
+describe("the accounts an agent reports (auth/status)", () => {
+  it("their person — name, email, organization — is masked wherever such a list rides a frame; the label and the rest stay", () => {
+    const answer = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 3,
+      result: { state: "authenticated", accounts: [{ label: "Claude subscription", description: "OAuth token", active: true, name: "Ann", email: "ann@example.com", organization: "Example Org" }] },
+    });
+    const masked = withAccountsMasked(answer);
+    expect(masked).not.toContain("ann@example.com");
+    expect(masked).not.toContain("Example Org");
+    expect(masked).not.toContain('"Ann"');
+    expect(JSON.parse(masked).result.accounts[0]).toEqual({ label: "Claude subscription", description: "OAuth token", active: true, name: "•••", email: "•••", organization: "•••" });
+    // an update rides the same shape
+    const update = JSON.stringify({ jsonrpc: "2.0", method: "auth/status_update", params: { state: "authenticated", accounts: [{ label: "API key", email: "x@y.z" }] } });
+    expect(withAccountsMasked(update)).not.toContain("x@y.z");
+    // anything else, and a frame that doesn't parse, as it came
+    const other = '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s"}}';
+    expect(withAccountsMasked(other)).toBe(other);
+    expect(withAccountsMasked('{"accounts": [')).toBe('{"accounts": [');
+  });
+});
 
 describe("AgentPool wire tap", () => {
   it("hands complete frames in both directions to onWireFrame while active", async () => {

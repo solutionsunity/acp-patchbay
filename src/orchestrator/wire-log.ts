@@ -84,7 +84,7 @@ export class WireLog {
    * additionally gates on `active` before even assembling lines. */
   frame(patchbayAgentId: PatchbayAgentId, direction: "→" | "←", line: string): void {
     if (!this.active) return;
-    let out = this.redact(line);
+    let out = this.redact(withAccountsMasked(line));
     if (out.length > MAX_FRAME_CHARS) {
       out = `${out.slice(0, MAX_FRAME_CHARS)} … [truncated — ${line.length} chars total]`;
     }
@@ -123,4 +123,41 @@ export class WireLog {
     this.timer.unref?.();
     this.onStateChanged(true, this.until);
   }
+}
+
+/** Who an agent says its accounts belong to — a person's name, email and
+ * organization (ACP's `auth/status`) — masked wherever an `accounts` list
+ * of that shape rides a frame: the spec asks that they never be logged. The
+ * frame is logged as it arrives, before any reader sees it, so the shape is
+ * what tells; a frame that doesn't parse is left as it came. */
+export function withAccountsMasked(line: string): string {
+  if (!line.includes('"accounts"')) return line;
+  let frame: unknown;
+  try {
+    frame = JSON.parse(line);
+  } catch {
+    return line;
+  }
+  return maskAccounts(frame) ? JSON.stringify(frame) : line;
+}
+
+const PERSONAL = ["name", "email", "organization"] as const;
+
+function maskAccounts(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  let masked = false;
+  for (const [key, child] of Object.entries(value)) {
+    if (key === "accounts" && Array.isArray(child)) {
+      for (const account of child) {
+        if (typeof account !== "object" || account === null) continue;
+        for (const field of PERSONAL) {
+          if (typeof (account as Record<string, unknown>)[field] === "string") {
+            (account as Record<string, unknown>)[field] = "•••";
+            masked = true;
+          }
+        }
+      }
+    } else if (maskAccounts(child)) masked = true;
+  }
+  return masked;
 }

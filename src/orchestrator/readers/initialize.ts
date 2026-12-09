@@ -75,6 +75,7 @@ export function readInitialize(raw: unknown, note: Note): InitializeFact {
       mcpSse: flag(mcp.sse, "mcpCapabilities.sse"),
       authMethods: methods.map((m) => m.view),
       authLogout: object(auth.logout, "auth.logout"),
+      authStatus: object(auth.status, "auth.status"),
     },
     logins: new Map(methods.flatMap((m) => (m.run !== null ? [[m.view.id, m.run] as const] : []))),
   };

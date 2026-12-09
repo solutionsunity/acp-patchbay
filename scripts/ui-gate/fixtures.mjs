@@ -182,7 +182,7 @@ export const CAPABILITY_ROWS = [
   "prompt.image", "prompt.audio", "prompt.embeddedContext", "session.fork", "session.load",
   "session.resume", "session.list", "session.delete", "session.close", "session.title",
   "session.additionalDirectories", "mcp.http", "mcp.sse", "usage", "concurrentSessions",
-  "auth", "auth.logout",
+  "auth", "auth.logout", "auth.status",
 ];
 
 /** A full matrix: every row neither declared nor used, but `cells`. */
