@@ -186,6 +186,9 @@ export interface FakeAgentScript {
    * response field only — no config_option_update echo. Spec-conformant, not
    * a lie: claude-agent-acp behaves this way for client-initiated sets. */
   configSetRepliesOnly?: boolean;
+  /** session/set_title answers with the stored title only — no
+   * session_info_update for a loaded session (the spec's MAY, left out). */
+  titleSetRepliesOnly?: boolean;
   /** Options that exist only for certain values of another option — the
    * surface is a function of its selections (observed: OpenCode offers
    * `effort` only for models with variants). After every set the surface is
@@ -236,6 +239,9 @@ interface FakeSession {
 
 const sessions = new Map<string, FakeSession>();
 let sessionCounter = 0;
+/** Titles set by session/set_title, by session id — what session/list
+ * reports for them from then on, over any title it would make up. */
+const titles = new Map<string, string>();
 
 // ── durable per-session record, so session/load survives this process dying ─
 
@@ -993,7 +999,7 @@ const app = acp
         ? (JSON.parse(readFileSync(script.listRootsFrom, "utf8")) as string[])
         : undefined;
     const meta = (id: string, held?: string[]) => ({
-      ...(script.listWithTitles ? { title: `fake:${id}` } : {}),
+      ...(titles.has(id) ? { title: titles.get(id) } : script.listWithTitles ? { title: `fake:${id}` } : {}),
       ...(script.listUpdatedAt !== undefined ? { updatedAt: script.listUpdatedAt } : {}),
       ...(reportedRoots !== undefined
         ? { additionalDirectories: reportedRoots }
@@ -1033,6 +1039,23 @@ const app = acp
     sessions.delete(ctx.params.sessionId);
     if (s !== undefined) rmSync(storeFile(s.cwd, s.id), { force: true });
     return {};
+  })
+  .onRequest("session/set_title", async (ctx): Promise<acp.SetSessionTitleResponse> => {
+    if (script.declare?.sessionCapabilities?.title == null) {
+      throw acp.RequestError.methodNotFound("session/set_title");
+    }
+    // Normalized the way the adapters do — whitespace collapsed, cut to a
+    // length — and refused when nothing is left.
+    const title = ctx.params.title.replace(/\s+/g, " ").trim().slice(0, 40);
+    if (title === "") throw acp.RequestError.invalidParams(undefined, "Title must not be empty.");
+    titles.set(ctx.params.sessionId, title);
+    // A session loaded here hears it too, as the spec allows — and, kept in
+    // its record, a later load replays it, as Claude's transcript does.
+    const loaded = sessions.get(ctx.params.sessionId);
+    if (loaded !== undefined && script.titleSetRepliesOnly !== true) {
+      await emitUpdate(ctx.client, loaded.id, loaded.cwd, { sessionUpdate: "session_info_update", title });
+    }
+    return { title };
   })
   .onRequest("session/close", (ctx): acp.CloseSessionResponse => {
     if (script.declare?.sessionCapabilities?.close == null) {

@@ -1646,6 +1646,20 @@ export class Orchestrator {
     }
   }
 
+  /** The session menu's Rename: the agent stores the title typed, and the
+   * list shows the one it kept. The rename needs the agent: one that is off
+   * is connected for it. A rename it refuses says why, and the title stays. */
+  async renameSession(patchbaySessionId: PatchbaySessionId, title: string): Promise<void> {
+    const session = this.agentView.current.sessions.find((s) => s.id === patchbaySessionId);
+    if (session === undefined) return;
+    try {
+      if (this.agents.row(session.patchbayAgentId)?.status !== "running") await this.gates.connect(session.patchbayAgentId);
+      await this.sessionGates.setTitle(patchbaySessionId, title);
+    } catch (err) {
+      this.ports.warnCatch(`rename ${patchbaySessionId}`, `"${session.title}" was not renamed`)(err);
+    }
+  }
+
   /** The session menu's Delete: the agent removes the session from its
    * history, which nothing brings back — so the user confirms first. The
    * delete needs the agent: one that is off is connected for it. A delete

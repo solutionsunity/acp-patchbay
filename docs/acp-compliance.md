@@ -80,7 +80,7 @@ chapters (see §19).
 | Roots re-apply (`additionalDirectories` set-complete-list) | ✅ | `sessions-store.ts:reapplyRoots` — the three-case rung (recreate on a zero-turn session / in place via `session/resume` only, never `load` / deferred to turn end and awaited before the held queue drains) is a recorded design; where no rung applies the list is still recorded and the session's MCP servers told (they read `sessions-store.ts:rootsOf`), and the roots chip says the agent takes it at the next open, or never. |
 | Roots read-back (`SessionInfo.additionalDirectories` on `session/list`) | ✅ | `sessions-store.ts:adoptReportedRoots` — a present list replaces the intended user-added list (never merged: spec MUST NOT), workspace folders subtracted, for sessions not open here; a malformed list degrades to not reported (`readers/responses.ts:readSessionList`). **Deliberate departure:** an omitted field is read as *not reported*, not as *no roots* — the spec makes the report a MAY, so omission cannot distinguish the two, and it lets the client's list differ from any reported list. Observed: claude-agent-acp 0.81.0 and codex-acp declare the field and omit it on every row. A proposal to restore the RFD's earlier wording (#1227) was declined upstream (agentclientprotocol/agent-client-protocol#2212, 2026-09-23): the published spec keeps "omitted and empty are equivalent". |
 
-## 5. Session list / delete / close
+## 5. Session list / rename / delete / close
 
 Spec (session-list): cursor is opaque; missing `nextCursor` = end; MUST NOT call
 without the capability; list is read-only. Delete: idempotent (SHOULD succeed
@@ -89,8 +89,9 @@ silently on unknown id). Close: frees resources, history intact.
 | Duty | Verdict | Notes |
 |---|---|---|
 | `session/list` pagination, opaque cursor | ✅ | `sessions-store.ts` sync walk (`MAX_LIST_PAGES` guard); stricter than spec: a *truncated* walk never prunes local rows — "a truncated read must never erase". |
-| Capability gating | ✅ | Every session op follows what the agent declares; the capability matrix decides nothing. The session menu offers what the agent declares, and the store refuses anything else (`session-offers.ts`): Fork where `session/fork` is declared — a new session the agent seeds with this one's context; Delete where `session/delete` is declared — the agent removes the session from its history, then patchbay forgets what it kept for it; Close where `session/close` is declared — the session leaves the list and the agent frees it, patchbay keeps what it saved, and an agent that lists its sessions lists it again at the next read. |
+| Capability gating | ✅ | Every session op follows what the agent declares; the capability matrix decides nothing. The session menu offers what the agent declares, and the store refuses anything else (`session-offers.ts`): Fork where `session/fork` is declared — a new session the agent seeds with this one's context; Rename where `sessionCapabilities.title` is declared — the agent stores the title typed; Delete where `session/delete` is declared — the agent removes the session from its history, then patchbay forgets what it kept for it; Close where `session/close` is declared — the session leaves the list and the agent frees it, patchbay keeps what it saved, and an agent that lists its sessions lists it again at the next read. |
 | `session/delete` idempotency tolerance | ✅ | The agent goes first: the session leaves patchbay only once the delete succeeds — an unknown id included, as the spec has it — and a refused delete leaves it where it was, with the reason shown to the user. |
+| `session/set_title` | ✅ | `pool.ts:setSessionTitle`, sent by the menu's Rename on any session the agent lists, attached or not, mid-turn or not. The title shown is the one the response carries (the spec's SHOULD), and the session is marked titled, so neither patchbay's first-prompt title nor a later list read replaces it; an answer without one leaves the title as it was. It rides the session's attachment line, so a load's replay, which may carry the agent's earlier title, never lands after it. A refusal (`-32602`, an unknown session) leaves the title, with the reason shown. |
 | `session/close` | ✅ | `pool.ts:closeSession`, sent by the idle release and by the menu's Close (after the session leaves; a failure only means the agent frees it when its process ends); `release()` additionally requires declared `session/load` — **deliberately not** `load || resume`: patchbay persists no transcripts, so closing anything less than fully-replayable would destroy the only history there is. Recorded guard, do not relax. |
 
 ## 6. Prompt turn & stop reasons
@@ -289,6 +290,7 @@ against 2.13.2).
 |---|---|---|
 | `session/resume` | stable | **Adopted** — real agents declare it; capability-gated and used-tracked. |
 | `session/fork` | UNSTABLE (`methods.agent.session.fork`, the unstable entrypoint's) | **Adopted** — the session menu's Fork, offered where declared. |
+| `session/set_title`, `sessionCapabilities.title` | UNSTABLE (new since 1.8.0) | **Adopted** (§5, #194) — the session menu's Rename, offered where declared. |
 | Turn `usage` on the prompt response | UNSTABLE | **Adopted** (§6) — read where an agent sends it; nothing to declare. |
 | `session/close` | stable | **Adopted** (§5). |
 | `session.configOptions` client capability | stable | **Declared** (§2, §16). |
@@ -302,7 +304,7 @@ against 2.13.2).
 | Providers config (`providers/list`, `providers/set`, `providers/disable`) | UNSTABLE | **Declined** — no consumer in patchbay's feature set; re-evaluate per feature, not per SDK release. A `models` root field observed from auggie on new/load responses is outside even this SDK's schema — an agent-side preview surface, nothing to consume (the Auggie dossier). |
 | NES, position encoding | not in v1 (SDK 2.x moved them to its separate `experimental/nes` entrypoint) | **Not adopted** — nothing of them left in the v1 surface. |
 | Auth status (`auth/status`, the `auth/status_update` notification) | stable (UNSTABLE through 2.4.0; new since 1.8.0) | **Not adopted** — no consumer yet; it bears on the auth lock (§3). |
-| Session status, title and archive (`session/status`, `session/set_title`, `session/archive` / `unarchive`, `SessionInfo.archived`) | UNSTABLE (new since 1.8.0) | **Not adopted** — no consumer yet. |
+| Session status and archive (`session/status`, `session/archive` / `unarchive`, `SessionInfo.archived`) | UNSTABLE (new since 1.8.0) | **Not adopted** — no consumer yet. |
 | System prompt (`systemPrompt` on new / load / resume / fork, its session capability) | stable (UNSTABLE through 2.4.0; new since 1.8.0) | **Not adopted** — no consumer yet. |
 | MCP-over-ACP (`McpServerAcp`, `mcp/message` both ways; the SDK's caller, provider and HTTP bridge since 2.1) | UNSTABLE | **Not adopted** — no consumer yet; it bears on patchbay's MCP bridge. |
 | Proxy chains (`proxy/initialize`, `proxy/successor`) | UNSTABLE (new since 1.8.0) | **Not adopted** — a conductor's surface between chained components; a client at the head of a chain has no part in it. |

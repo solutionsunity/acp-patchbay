@@ -233,7 +233,7 @@ the pair: the session's saved row, and the last-open pointer.
   history;
 - busy — what the session's two lines hold.
 
-**Operations:** create, open, prompt, stop, reload, fork, delete, close, set a knob,
+**Operations:** create, open, prompt, stop, reload, fork, rename, delete, close, set a knob,
 release, list, and the saves — roots, chips, the draft, held-word edits. Those that
 ride the session's connection pass the session gates; a saved root list is
 re-applied to the agent's copy on the attachment line. A duty lives in its
@@ -245,8 +245,8 @@ the held words.
 
 - **The attachment line** orders what binds the session to its connection or
   rides it between turns (a fork rides its original's): an open's attach (the
-  zero-turn re-mint with it), a reload, a roots re-apply, a knob set, an idle
-  release, a delete, a close.
+  zero-turn re-mint with it), a reload, a roots re-apply, a knob set, a
+  rename, an idle release, a delete, a close.
 - **The turn line** holds the session's turn, one at a time, as ACP has it.
   Held words wait on the continuity row, each with the chips staged when it
   was held, and enter the line one by one — after
@@ -256,8 +256,9 @@ the held words.
   rejection forever.
 
 A turn starts once the attachment line is idle, so nothing re-binds a session
-under its turn and no prompt fires into a replay. A knob set waits for the
-attachment line only — a mode or option change may land mid-turn. A root
+under its turn and no prompt fires into a replay. A knob set and a rename
+wait for the attachment line only — a mode, option or title change may land
+mid-turn. A root
 change made during a turn is re-applied when the turn ends, however it ends,
 ahead of the next held words. A repeat joins: a second open of a session still
 attaching, a second Reload, the same knob value set again.

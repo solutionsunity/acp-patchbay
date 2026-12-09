@@ -62,6 +62,13 @@ export interface ConfigSetFact {
   options?: readonly SessionKnobView[];
 }
 
+/** session/set_title: the title the agent stored — which may differ from
+ * the one sent, trimmed or cut to its length — absent when the answer
+ * names none. */
+export interface TitleSetFact {
+  title?: string;
+}
+
 export const readSessionOpened =
   (method: "session/new" | "session/fork") =>
   (raw: unknown, note: Note): SessionOpenedFact => {
@@ -124,6 +131,17 @@ export function readConfigSet(raw: unknown, note: Note): ConfigSetFact {
     return {};
   }
   return { options: readConfigOptions(r.configOptions, note) };
+}
+
+export function readTitleSet(raw: unknown, note: Note): TitleSetFact {
+  const r = record(raw);
+  if (r === null || !isString(r.title)) {
+    // The spec requires the stored title here; without it the title shown
+    // stays until the agent names one (its info update, its list).
+    note("session/set_title: the answer carries no title — the title shown stays as it was");
+    return {};
+  }
+  return { title: r.title };
 }
 
 /** For answers patchbay reads nothing from (authenticate, logout, delete,

@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { basename, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ContentBlock, McpServer } from "./acp";
+import { methods, type ContentBlock, type McpServer } from "./acp";
 import {
   type AgentStatus,
   type AgentViewEvent,
@@ -181,6 +181,14 @@ export function normalizeRootPath(path: string): string {
 
 /** A session's name until it has one — never taken for a title. */
 const UNTITLED = "Untitled session";
+
+/** The request each session offer sends — what a refusal names. */
+const OFFER_METHODS: Readonly<Record<keyof SessionOffers, string>> = {
+  fork: methods.agent.session.fork,
+  setTitle: methods.agent.session.setTitle,
+  delete: methods.agent.session.delete,
+  close: methods.agent.session.close,
+};
 
 function deriveTitle(promptText: string): string {
   const flat = promptText.trim().replace(/\s+/g, " ");
@@ -1088,6 +1096,21 @@ export class SessionsStore {
     if (this.known.get(patchbaySessionId) === row) this.leave(patchbaySessionId, row);
   }
 
+  /** The agent stores the session's title (`session/set_title`) — attached
+   * or not, mid-turn or not, only where the agent offers it. The title shown
+   * is the one it answers with, which may be trimmed or cut; the session is
+   * then titled, so the first prompt's own title never replaces it. A
+   * rename it refuses leaves the title as it was, and the caller tells why. */
+  async setTitle(patchbaySessionId: PatchbaySessionId, title: string): Promise<void> {
+    const row = this.known.get(patchbaySessionId);
+    if (row === undefined) return;
+    this.requireOffer(patchbaySessionId, "setTitle");
+    const kept = await this.pool.setSessionTitle(row.patchbayAgentId, row.sessionId, title);
+    if (this.known.get(patchbaySessionId) !== row) return;
+    row.titled = true;
+    if (kept.title !== undefined) this.hooks.emit({ kind: "sessionRefreshed", patchbaySessionId, title: kept.title });
+  }
+
   /** The session closes: it leaves the list, whatever it still asks is
    * cancelled, and `session/close` stops its work and frees what the agent
    * holds for it, where attached — after the session has left, so a hung
@@ -1117,7 +1140,7 @@ export class SessionsStore {
   requireOffer(patchbaySessionId: PatchbaySessionId, offer: keyof SessionOffers): void {
     const row = this.known.get(patchbaySessionId);
     if (row === undefined || sessionOffers(this.hooks.capabilities(row.patchbayAgentId))[offer]) return;
-    throw new Error(`the agent doesn't offer session/${offer}`);
+    throw new Error(`the agent doesn't offer ${OFFER_METHODS[offer]}`);
   }
 
   /** What leaves with a deleted session: whatever it still asks — it asks
@@ -1364,9 +1387,9 @@ export class SessionsStore {
   }
 
   /** One listed session into the view. Title rule: the agent's title wins
-   * (patchbay-side rename is gone — ACP has no rename request; in-chat
-   * agent commands like /rename round-trip through the agent's own list
-   * and session_info_update). */
+   * — patchbay keeps no title of its own; a Rename is the agent's to store
+   * (session/set_title), and an in-chat /rename round-trips through the
+   * agent's own list and session_info_update. */
   private noteListedSession(patchbayAgentId: PatchbayAgentId, info: ListedSessionFact): void {
     if (this.closedDuringSync.get(patchbayAgentId)?.has(info.sessionId) === true) return;
     const existing = this.rowFor(patchbayAgentId, info.sessionId);
@@ -2933,7 +2956,7 @@ export class SessionsStore {
   }
 
   /** `session_info_update`: the agent pushed new title/updatedAt. The
-   * agent's title always wins (there is no patchbay-side rename). A null
+   * agent's title always wins (patchbay keeps none of its own). A null
    * title is a clear, not a rename: patchbay keeps its own (a session list
    * with blank rows helps no one). Both facts ride one refresh to the row
    * they live on — the drawer's title and sort key move now, not at the

@@ -14,6 +14,7 @@ const DECLARED: DeclaredCapabilities = {
   sessionList: false,
   sessionDelete: false,
   sessionClose: false,
+  sessionTitle: false,
   sessionAdditionalDirectories: false,
   promptImage: false,
   promptAudio: false,

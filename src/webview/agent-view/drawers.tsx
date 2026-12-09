@@ -17,7 +17,7 @@ import { timeAgo } from "../../shared/time";
 import { MarkDot } from "./attention";
 import { unlistedAgents } from "./drawer-notes";
 import { Dot } from "../shared/dot";
-import { SessionActions } from "./session-row";
+import { inTitleEdit, SessionActions, TitleEdit } from "./session-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,7 +30,14 @@ import type { PatchbaySessionId } from "../../shared/ids";
 function Drawer({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="drawer" aria-describedby={undefined}>
+      <SheetContent
+        className="drawer"
+        aria-describedby={undefined}
+        // An Escape that ends a title's edit is the edit's: the drawer stays.
+        onEscapeKeyDown={(event) => {
+          if (inTitleEdit(event.target)) event.preventDefault();
+        }}
+      >
         <div className="flex items-center">
           <SheetTitle asChild>
             <h3 className="flex-1">{title}</h3>
@@ -142,6 +149,8 @@ export function SessionsList(props: {
   // another's needs a single state transition (session-row.tsx), not two
   // independent Radix instances racing to close/open on the same click.
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  // The one row whose title is being typed.
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<SessionFilter>(NO_SESSION_FILTER);
   // The rows are the agents' own session/list as last read, so the list
   // reads it again whenever the user may be reading the rows: it comes on
@@ -232,33 +241,50 @@ export function SessionsList(props: {
       {rows.map(({ session: s, loaded: here, found }) => {
         const agent = props.agents.find((a) => a.id === s.patchbayAgentId);
         const isActive = s.id === props.activePatchbaySessionId;
+        const renaming = renamingId === s.id;
+        const body = (
+          <>
+            <MarkDot mark={props.markOf(s)} />
+            <div className={renaming ? "min-w-0 flex-1" : "min-w-0"}>
+              {renaming ? (
+                <TitleEdit session={s} className="h-6" onDone={() => setRenamingId(null)} />
+              ) : (
+                <div className="nm">{s.title}</div>
+              )}
+              <div className="sub">
+                {agent?.name ?? s.patchbayAgentId} · {timeAgo(s.updatedAt)}
+                {here && " · loaded"}
+              </div>
+              {found !== null && <div className="found">{found}</div>}
+            </div>
+          </>
+        );
         return (
           <div className={`s-row relative${isActive ? " active" : ""}`} key={s.id}>
-            <button
-              type="button"
-              className="s-row-pick"
-              aria-current={isActive ? "true" : undefined}
-              onClick={() => {
-                send({ kind: "switchSession", patchbaySessionId: s.id });
-                props.onPicked();
-              }}
-            >
-              <MarkDot mark={props.markOf(s)} />
-              <div className="min-w-0">
-                <div className="nm">{s.title}</div>
-                <div className="sub">
-                  {agent?.name ?? s.patchbayAgentId} · {timeAgo(s.updatedAt)}
-                  {here && " · loaded"}
-                </div>
-                {found !== null && <div className="found">{found}</div>}
-              </div>
-            </button>
+            {/* While its title is typed, the row is no button: a key or a
+                click in the field must not pick the session. */}
+            {renaming ? (
+              <div className="s-row-pick cursor-default">{body}</div>
+            ) : (
+              <button
+                type="button"
+                className="s-row-pick"
+                aria-current={isActive ? "true" : undefined}
+                onClick={() => {
+                  send({ kind: "switchSession", patchbaySessionId: s.id });
+                  props.onPicked();
+                }}
+              >
+                {body}
+              </button>
+            )}
             <div className="badges">
               <SessionActions
                 session={s}
                 agent={agent}
                 detach={props.detach}
                 inTabs={props.inTabs === true}
+                onRename={() => setRenamingId(s.id)}
                 open={openMenuId === s.id}
                 // Radix's DismissableLayer defers an outside-pointerdown
                 // dismiss to the following click event (deferPointerDownOutside,

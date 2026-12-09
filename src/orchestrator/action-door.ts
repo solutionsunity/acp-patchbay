@@ -114,6 +114,7 @@ export const ACTION_FAILURE: Readonly<Record<Action["kind"], string | null>> = {
   logoutAgent: null,
   setSessionKnob: null,
   forkSession: null,
+  renameSession: null,
   deleteSession: null,
   // The store holds the outcome and shows it on the card.
   connectCatalogKey: null,

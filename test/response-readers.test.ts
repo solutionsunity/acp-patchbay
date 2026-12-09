@@ -13,6 +13,7 @@ import {
   readSessionAttached,
   readSessionList,
   readSessionOpened,
+  readTitleSet,
   readTurnEnd,
 } from "../src/orchestrator/readers/responses";
 
@@ -231,5 +232,17 @@ describe("session/set_config_option", () => {
     expect(readConfigSet("x", note)).toEqual({});
     expect(said).toHaveLength(2);
     expect(readConfigSet({ configOptions: [] }, note)).toEqual({ options: [] });
+  });
+});
+
+describe("session/set_title", () => {
+  it("the title the agent stored is the fact; an answer without one names none, and is noted", () => {
+    const { said, note } = notes();
+    expect(readTitleSet({ title: "Investigate OAuth timeout" }, note)).toEqual({ title: "Investigate OAuth timeout" });
+    expect(said).toEqual([]);
+    expect(readTitleSet({}, note)).toEqual({});
+    expect(readTitleSet({ title: 7 }, note)).toEqual({});
+    expect(readTitleSet(null, note)).toEqual({});
+    expect(said).toHaveLength(3);
   });
 });

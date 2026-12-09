@@ -193,10 +193,11 @@ export type Action =
   | { kind: "detachSession"; patchbaySessionId: PatchbaySessionId; into: "tab" | "window" }
   /** What the session menu offers (session-offers.ts), each where the
    * agent declares it: Fork opens a new session the agent seeds with this
-   * one's context; Delete removes the session from the agent's history,
-   * after the user confirms; Close stops its work and takes it off the
-   * list. */
+   * one's context; Rename has the agent store the title typed; Delete
+   * removes the session from the agent's history, after the user confirms;
+   * Close stops its work and takes it off the list. */
   | { kind: "forkSession"; patchbaySessionId: PatchbaySessionId }
+  | { kind: "renameSession"; patchbaySessionId: PatchbaySessionId; title: string }
   | { kind: "deleteSession"; patchbaySessionId: PatchbaySessionId }
   | { kind: "closeSession"; patchbaySessionId: PatchbaySessionId }
   /** Copy the agent's own id for the session — the one its own tools know
@@ -1003,6 +1004,9 @@ export interface DeclaredCapabilities {
   sessionList: boolean;
   sessionDelete: boolean;
   sessionClose: boolean;
+  /** `sessionCapabilities.title` — the agent stores a title the client
+   * sets (`session/set_title`). */
+  sessionTitle: boolean;
   /** `sessionCapabilities.additionalDirectories` — extra workspace roots may
    * ride session lifecycle requests (new/load/resume/fork). */
   sessionAdditionalDirectories: boolean;
@@ -1074,6 +1078,7 @@ export type CapabilityRowId =
   | "session.list"
   | "session.delete"
   | "session.close"
+  | "session.title"
   | "session.additionalDirectories"
   | "mcp.http"
   | "mcp.sse"
@@ -1141,7 +1146,7 @@ export interface SessionSummary {
 /** What a session's lines can hold: the turn line's prompt — which reads
  * stopping once told to stop while its agent still owes the answer that
  * ends it — and, every other member, the attachment line's work. */
-export type SessionWork = "open" | "reload" | "roots" | "knob" | "release" | "fork" | "close" | "delete" | "prompt" | "stopping";
+export type SessionWork = "open" | "reload" | "roots" | "knob" | "title" | "release" | "fork" | "close" | "delete" | "prompt" | "stopping";
 
 /** A turn underway on the session — running, or waiting for its session to
  * attach: what Stop ends, the running mark. Not the same as a live turn,

@@ -17,6 +17,7 @@ const NOTHING = {
   sessionList: false,
   sessionDelete: false,
   sessionClose: false,
+  sessionTitle: false,
   promptImage: false,
   promptAudio: false,
   promptEmbeddedContext: false,
@@ -33,7 +34,7 @@ function matrix(declared: Partial<typeof NOTHING>): CapabilityMatrix {
 
 describe("sessionOffers", () => {
   it("an agent not heard from offers nothing", () => {
-    expect(sessionOffers(undefined)).toEqual({ fork: false, delete: false, close: false });
+    expect(sessionOffers(undefined)).toEqual({ fork: false, setTitle: false, delete: false, close: false });
   });
 
   it("fork where the agent declares it — a fork that failed the check is still offered", () => {
@@ -41,6 +42,13 @@ describe("sessionOffers", () => {
     expect(sessionOffers(m).fork).toBe(true);
     expect(sessionOffers({ ...m, "session.fork": { declared: true, used: false, suspect: true } }).fork).toBe(true);
     expect(sessionOffers(matrix({})).fork).toBe(false);
+  });
+
+  it("rename where the agent declares a title it stores — nothing else stands in", () => {
+    const m = matrix({ sessionTitle: true });
+    expect(sessionOffers(m).setTitle).toBe(true);
+    expect(sessionOffers({ ...m, "session.title": { declared: true, used: false, suspect: true } }).setTitle).toBe(true);
+    expect(sessionOffers(matrix({ sessionList: true })).setTitle).toBe(false);
   });
 
   it("delete where the agent declares it — the check's findings decide nothing", () => {

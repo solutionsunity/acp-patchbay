@@ -3270,6 +3270,92 @@ describe("session history (list / resume / delete)", () => {
     await h.pool.stop("sf4" as PatchbayAgentId);
   });
 
+  it("rename, where the agent declares it: the title shown is the one the agent stored, and neither the first prompt nor a list read replaces it", async () => {
+    const h = harness();
+    const agent = "st1" as PatchbayAgentId;
+    // The answer alone names the title — no info update follows it.
+    await h.connect(spec({ declare: { sessionCapabilities: { list: {}, title: {} } }, titleSetRepliesOnly: true }, "st1"));
+    const patchbaySessionId = await h.gates.create(agent, "Fake Agent", cwd);
+    const titleOf = () => h.state().sessions.find((s) => s.id === patchbaySessionId)?.title;
+
+    // the agent collapses the spaces: what it stored is what shows
+    await h.gates.setTitle(patchbaySessionId, "  Investigate   OAuth timeout ");
+    expect(titleOf()).toBe("Investigate OAuth timeout");
+
+    await h.gates.prompt(patchbaySessionId, { text: "the first question" });
+    expect(titleOf()).toBe("Investigate OAuth timeout");
+    await h.sessions.syncAgentSessions(agent);
+    expect(titleOf()).toBe("Investigate OAuth timeout");
+    await h.pool.stop(agent);
+  });
+
+  it("a session the agent lists can be renamed without being opened", async () => {
+    const kv = new MemoryKV();
+    const agent = "st2" as PatchbayAgentId;
+    const script: FakeAgentScript = { declare: { sessionCapabilities: { list: {}, title: {} } } };
+    const h1 = harness({ machineKV: kv });
+    await h1.connect(spec(script, "st2"));
+    const first = await h1.gates.create(agent, "Fake Agent", cwd);
+    await h1.gates.prompt(first, { text: "the first question" });
+    const sessionId = h1.sessions.sessionIdOf(first)!;
+    await h1.pool.stop(agent);
+
+    // a later window: the row comes from the agent's list, nothing attached
+    const h2 = harness({ machineKV: kv });
+    await h2.connect(spec(script, "st2"));
+    await h2.sessions.syncAgentSessions(agent);
+    const row = h2.sessions.rowFor(agent, sessionId)!;
+    expect(h2.sessions.isLive(row)).toBe(false);
+
+    await h2.gates.setTitle(row, "Named from the list");
+    expect(h2.state().sessions.find((s) => s.id === row)?.title).toBe("Named from the list");
+    expect(h2.sessions.isLive(row)).toBe(false);
+    await h2.sessions.syncAgentSessions(agent);
+    expect(h2.state().sessions.find((s) => s.id === row)?.title).toBe("Named from the list");
+    await h2.pool.stop(agent);
+  });
+
+  it("a rename lands mid-turn and never ends the turn", async () => {
+    const h = harness();
+    const agent = "st3" as PatchbayAgentId;
+    await h.connect(
+      spec({ declare: { sessionCapabilities: { title: {} } }, turn: [{ type: "chunk", text: "a" }, { type: "chunk", text: "b" }], stepDelayMs: 150 }, "st3"),
+    );
+    const patchbaySessionId = await h.gates.create(agent, "Fake Agent", cwd);
+    const turn = h.gates.prompt(patchbaySessionId, { text: "go" }).then(() => "finished", (err: unknown) => err);
+    await untilTurnOnWire(h, patchbaySessionId);
+    await h.gates.setTitle(patchbaySessionId, "Renamed mid-turn");
+    expect(h.state().activeTurn[patchbaySessionId]).toBeDefined();
+    expect(await turn).toBe("finished");
+    expect(h.state().sessions.find((s) => s.id === patchbaySessionId)?.title).toBe("Renamed mid-turn");
+    await h.pool.stop(agent);
+  });
+
+  it("a rename the agent refuses leaves the title, and its reason comes back", async () => {
+    const h = harness();
+    const agent = "st4" as PatchbayAgentId;
+    await h.connect(spec({ declare: { sessionCapabilities: { title: {} } } }, "st4"));
+    const patchbaySessionId = await h.gates.create(agent, "Fake Agent", cwd);
+    const before = h.state().sessions.find((s) => s.id === patchbaySessionId)?.title;
+
+    await expect(h.gates.setTitle(patchbaySessionId, "   ")).rejects.toThrow(/Title must not be empty/);
+    expect(h.state().sessions.find((s) => s.id === patchbaySessionId)?.title).toBe(before);
+    await h.pool.stop(agent);
+  });
+
+  it("rename is refused where the agent doesn't offer it — nothing reaches the agent", async () => {
+    const h = harness();
+    const agent = "st5" as PatchbayAgentId;
+    await h.connect(spec({ declare: { sessionCapabilities: { list: {} } } }, "st5"));
+    const patchbaySessionId = await h.gates.create(agent, "Fake Agent", cwd);
+    const before = h.state().sessions.find((s) => s.id === patchbaySessionId)?.title;
+
+    await expect(h.gates.setTitle(patchbaySessionId, "x")).rejects.toThrow(/doesn't offer session\/set_title/);
+    expect(h.state().sessions.find((s) => s.id === patchbaySessionId)?.title).toBe(before);
+    expect(h.state().sessions.find((s) => s.id === patchbaySessionId)?.busy).toEqual([]);
+    await h.pool.stop(agent);
+  });
+
   it("delete is refused where the agent never offered it — nothing of the session ends", async () => {
     const h = harness();
     await h.connect(spec({ declare: { sessionCapabilities: { list: {} } } }, "sh8"));

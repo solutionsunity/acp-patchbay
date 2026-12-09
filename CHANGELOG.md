@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Rename a session.** Where the agent stores titles (Claude and Codex
+  do), the session menu offers **Rename**: the title turns into a field
+  where it shows, in the session row and in the Sessions list, and Enter
+  renames. Any session the agent lists can be renamed, open or not. The
+  agent keeps the title and stops replacing it with ones it makes up, and
+  patchbay shows the title the agent stored. (#194)
+
 ## 1.2.0 — 2026-12-09
 
 Answer every agent request by kind from the new Permissions page, search the

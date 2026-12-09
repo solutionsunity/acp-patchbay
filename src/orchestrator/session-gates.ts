@@ -5,21 +5,21 @@
 // session's connection — the orchestrator's tool, over two lines per session
 // the queue keeps. The attachment line orders what binds the session to its
 // connection or rides it between turns: an open's attach (the ladder, the
-// zero-turn re-mint with it), a reload, a roots re-apply, a knob set, an
-// idle release, a fork, a delete, a close. The turn line holds the session's turn — one at a
-// time, ACP's own rule; held words wait on the session's row and enter the
-// line one by one. A turn starts only once the attachment line is idle, so
-// nothing re-binds the session under a turn and no prompt fires into a
-// replay; a knob set waits for the attachment line only — ACP lets a mode or
-// an option change land mid-turn. Every line's work but a delete or a close
-// also enters behind what the session's agent's row holds right then — a
-// restart, an upgrade, a login — so nothing binds a session to a connection
-// being replaced; a delete ends the session's own work first and waits for
-// the agent after, since it needs the agent; a close, the escape hatch,
-// waits on nothing. What a session's own
-// facts allow stays the store's to enforce: one turn at a time, never under a
-// standing auth lock. What the two lines hold is the session's busy state for
-// the views.
+// zero-turn re-mint with it), a reload, a roots re-apply, a knob set, a
+// rename, an idle release, a fork, a delete, a close. The turn line holds
+// the session's turn — one at a time, ACP's own rule; held words wait on the
+// session's row and enter the line one by one. A turn starts only once the
+// attachment line is idle, so nothing re-binds the session under a turn and
+// no prompt fires into a replay; a knob set and a rename wait for the
+// attachment line only — ACP lets a mode, an option or a title change land
+// mid-turn. Every line's work but a delete or a close also enters behind
+// what the session's agent's row holds right then — a restart, an upgrade, a
+// login — so nothing binds a session to a connection being replaced; a delete
+// ends the session's own work first and waits for the agent after, since it
+// needs the agent; a close, the escape hatch, waits on nothing. What a
+// session's own facts allow stays the store's to enforce: one turn at a time,
+// never under a standing auth lock. What the two lines hold is the session's
+// busy state for the views.
 import { randomUUID } from "node:crypto";
 import type { QueuedPrompt, SessionWork } from "../shared/protocol";
 import { unlessAborted } from "./abort";
@@ -260,6 +260,20 @@ export class SessionGates {
       await this.endTurnHere(patchbaySessionId, "close");
       await this.sessions.close(patchbaySessionId);
     });
+  }
+
+  /** A rename rides the attachment, never the turn — ACP lets it land
+   * mid-turn — so an attach's replay, which may carry the agent's earlier
+   * title, never lands after it. A repeat of the same title joins. */
+  async setTitle(patchbaySessionId: PatchbaySessionId, title: string): Promise<void> {
+    this.sessions.requireOffer(patchbaySessionId, "setTitle");
+    await this.attachLine.run(
+      patchbaySessionId,
+      "title",
+      () => this.sessions.setTitle(patchbaySessionId, title),
+      `title:${title}`,
+      this.agentWork(patchbaySessionId),
+    );
   }
 
   /** A knob set rides the attachment, not the turn: it waits for an

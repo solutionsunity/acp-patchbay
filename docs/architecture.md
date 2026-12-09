@@ -855,9 +855,9 @@ Verification cost splits the triggers:
 Connect therefore always implies one throwaway probe session — an accepted
 behavioral contract, not an accident: `session/new` is free, and the close
 proof falls out of the same round-trip; a close that fails fails nothing
-else. Fork and delete are not tried: a never-prompted session is no fair
-subject for either (Claude's adapter knows a session only after its first
-message), so real use proves them, like every other row. (The Settings defaults editor opens its own throwaway
+else. Fork, rename and delete are not tried: a never-prompted session is no
+fair subject for any of them (Claude's adapter knows a session only after its
+first message), so real use proves them, like every other row. (The Settings defaults editor opens its own throwaway
 session on the same standing probe directory — see § Session model — but
 only while a card's knob editor is expanded, never at connect.) (Auth proof deliberately does
 NOT — see § Auth evidence below: `session/new` succeeding is non-bearing on
@@ -1062,6 +1062,21 @@ presented as a conversation. `session/fork` takes no point to fork at, so
 forking at an earlier turn, and editing a sent prompt to fork from there,
 wait for ACP to name points in a session (the session-cursor and rewind
 proposals).
+
+## Rename
+
+**The agent's title, set by the user** (#194). The session menu offers
+Rename where the agent declares `sessionCapabilities.title`
+(`src/shared/session-offers.ts`); the title is typed where it shows, a
+webview field whose text lives only until Enter, Escape or leaving it. The
+request (`session/set_title`) rides the session's attachment line, behind
+its agent's work and never behind its turn — ACP lets it land mid-turn — so
+a load's replay, which may carry the agent's earlier title, never lands
+after it. The agent stores the title; the title shown is the one its answer
+carries (it may trim or cut it), and the session is marked titled, so the
+first prompt's derived title never replaces it. Patchbay keeps no title of
+its own: an agent that declares none offers no Rename, and its titles stay
+its own, through its list and its info updates.
 
 ## Sub-agents
 

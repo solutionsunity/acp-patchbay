@@ -941,6 +941,9 @@ export class OrchestratorHost {
       case "forkSession":
         await this.orchestrator.forkSession(action.patchbaySessionId);
         break;
+      case "renameSession":
+        await this.orchestrator.renameSession(action.patchbaySessionId, action.title);
+        break;
       case "deleteSession":
         await this.orchestrator.deleteSession(action.patchbaySessionId);
         break;

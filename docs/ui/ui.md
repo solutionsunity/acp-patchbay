@@ -49,10 +49,10 @@ never split panels.
 
 | Control | Behavior |
 |---|---|
-| Title | click → Sessions drawer |
+| Title | click → Sessions drawer; the menu's **Rename** turns it into its field — focused, the title selected; Enter or leaving the field renames, Escape keeps the title, and a blank or unchanged title renames nothing. The same on a Sessions drawer row, where Escape leaves the drawer open and typing never picks the row |
 | Forked from | a fork's line under the title row: `Forked from ‹original›` opens the original; `Forked from a session no longer listed` once the list no longer names it |
 | Open apart | ▭ ⧉ | **Open in tab** and **Open in new window** (the window when detached windows are on) as icons beside ⋯ while the row is wide enough to keep its title; a narrow row leaves them to the menu |
-| Kebab ⋯ | open in tab · open in new window (when detached windows are on) · reload from agent (rejoin truth) · copy session ID · **Fork** where the agent declares `session/fork` — a new session carrying this one's history opens, and this one stays as it is · **Delete…** where the agent declares `session/delete` — asks first, then the agent removes the session from its history and patchbay forgets what it kept for it; a refusal says why and keeps it · **Close** where the agent declares `session/close` — its work stops and it leaves the list, keeping everything patchbay saved for it; an agent that lists its sessions lists it again the next time the history is read. The same menu sits on every row of the Sessions drawer |
+| Kebab ⋯ | open in tab · open in new window (when detached windows are on) · reload from agent (rejoin truth) · copy session ID · **Fork** where the agent declares `session/fork` — a new session carrying this one's history opens, and this one stays as it is · **Rename** where the agent declares `sessionCapabilities.title` — the title is typed in place (above); the title shown after is the one the agent stored, and a refusal says why and keeps the title · **Delete…** where the agent declares `session/delete` — asks first, then the agent removes the session from its history and patchbay forgets what it kept for it; a refusal says why and keeps it · **Close** where the agent declares `session/close` — its work stops and it leaves the list, keeping everything patchbay saved for it; an agent that lists its sessions lists it again the next time the history is read. The same menu sits on every row of the Sessions drawer |
 
 ### 3 · Read-out strip
 

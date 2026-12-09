@@ -106,9 +106,18 @@ deliverable.
   held, and only where the agent can bring it back with full replay — patchbay
   persists no transcript to fall back on. The idle time is a user setting;
   zero disables it.
-- Renaming lives in the agent, not patchbay: ACP has no rename request, so
-  agents with an in-chat `/rename` round-trip the title through their own
-  `session/list` / `session_info_update` — which patchbay always honors.
+- A session is renamed where its title shows, from its menu, where the agent
+  stores titles (`session/set_title`): the agent keeps the title and stops
+  replacing it with ones it generates, and the list shows the title it
+  stored — trimmed or cut, as it has it. Any session the agent lists can be
+  renamed, open or not, mid-turn or not; a rename it refuses says why and
+  keeps the title. An agent that stores none offers no Rename — patchbay
+  keeps no title of its own — and an in-chat `/rename` still round-trips
+  through the agent's own `session/list` / `session_info_update`, which
+  patchbay always honors. *(Decided 2026-12-09, #194, superseding
+  2026-07-11's "renaming lives in the agent, not patchbay": ACP had no
+  rename request then, and a title kept only on patchbay's side would
+  disagree with the agent's list.)*
 - A session opens apart from the sidebar, in an editor tab or in a window of
   its own, from its row or its menu — several at once as tabs, side by
   side, or across screens. The sidebar stays one view with one switcher:

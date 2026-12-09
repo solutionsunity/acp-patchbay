@@ -11,7 +11,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { webviewCsp } from "../../src/orchestrator/webview-csp.ts";
-import { agentViewState, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState } from "./fixtures.mjs";
+import { agentViewState, CAPABILITY_ROWS, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState } from "./fixtures.mjs";
 import { bodyClass, THEMES } from "./themes.mjs";
 
 const OUT = "out/ui-gate";
@@ -2503,6 +2503,88 @@ if (runs("sessions-drawer")) {
   const narrowEntries = await narrow.$$eval('[data-slot="dropdown-menu-content"] [role="menuitem"]', (els) => els.map((el) => el.textContent.trim()));
   check(`[sessions] a narrow row leaves the icons out and keeps the menu, which holds both (${iconsShown}, ${narrowEntries.slice(0, 2)})`, !iconsShown && narrowEntries[0] === "Open in tab" && narrowEntries[1] === "Open in new window");
   await narrow.close();
+}
+
+// ── a session renamed where its title shows (#194): Rename in the menu only
+// where the agent declares a title it stores; the title becomes its field,
+// focused and selected; Enter sends what was typed, Escape keeps the title,
+// a blank or unchanged one sends nothing — in the drawer too, where an
+// Escape ends the edit and leaves the drawer open, and typing never picks
+// the row. Theme-independent. ──
+if (runs("rename")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
+  const state = agentViewState({ live: false });
+  await renderView(p, "agent-view", state);
+  await p.waitForSelector(".sess-row");
+  const menuOf = async (scope) => {
+    await scope.locator('button[aria-label="Session actions"]').first().click();
+    const items = await p.$$eval('[data-slot="dropdown-menu-content"] [role="menuitem"]', (els) => els.map((el) => el.textContent.trim()));
+    return items;
+  };
+  const activeRow = p.locator(".sess-row");
+  check("[rename] an agent that declares no title it stores offers no Rename", !(await menuOf(activeRow)).includes("Rename"));
+  await p.keyboard.press("Escape");
+  const matrix = Object.fromEntries(CAPABILITY_ROWS.map((row) => [row, { declared: row === "session.title", used: false }]));
+  await p.evaluate((agent) => window.__patch([{ kind: "agentUpserted", agent }]), { ...state.agents[0], capabilities: matrix });
+  const renames = () => p.evaluate(() => window.__actions.filter((a) => a.kind === "renameSession"));
+  const rename = async (scope) => {
+    await menuOf(scope);
+    await p.locator('[role="menuitem"]:has-text("Rename")').click();
+  };
+  const field = activeRow.locator('input[aria-label="Session title"]');
+  await rename(activeRow);
+  const focus = await field.evaluate((el) => ({ focused: document.activeElement === el, from: el.selectionStart, to: el.selectionEnd, value: el.value }));
+  check(`[rename] Rename turns the title into its field — focused, the title selected (${JSON.stringify(focus)})`, focus.focused && focus.from === 0 && focus.to === focus.value.length && focus.value === "find foo");
+  await field.fill("Investigate OAuth timeout");
+  await p.screenshot({ path: `${OUT}/rename-row.png` });
+  await field.press("Enter");
+  check(
+    `[rename] Enter sends the title typed, and the field ends (${JSON.stringify(await renames())})`,
+    JSON.stringify(await renames()) === JSON.stringify([{ kind: "renameSession", patchbaySessionId: "s1", title: "Investigate OAuth timeout" }]) &&
+      (await field.count()) === 0,
+  );
+  await rename(activeRow);
+  await field.fill("not this");
+  await field.press("Escape");
+  check("[rename] Escape keeps the title — nothing sent", (await renames()).length === 1 && (await field.count()) === 0);
+  await rename(activeRow);
+  await field.fill("   ");
+  await field.press("Enter");
+  await rename(activeRow);
+  await field.press("Enter");
+  check("[rename] a blank or unchanged title sends nothing", (await renames()).length === 1);
+  // the host moves the active session while a title is typed: the edit
+  // belongs to the session it began on, never to the next one shown
+  await rename(activeRow);
+  await field.fill("meant for find foo");
+  await p.evaluate(() => window.__patch([{ kind: "sessionActivated", patchbaySessionId: "s3" }]));
+  await p.waitForFunction(() => document.querySelector(".sess-row .sess-title")?.textContent === "migrate the schema", null, { timeout: 3000 }).catch(() => {});
+  const carried = (await renames()).filter((a) => a.patchbaySessionId === "s3");
+  check(
+    `[rename] an edit begun on one session never carries to the next one shown (${await field.count()} field, ${JSON.stringify(carried)})`,
+    (await field.count()) === 0 && carried.length === 0,
+  );
+  await p.evaluate(() => window.__patch([{ kind: "sessionActivated", patchbaySessionId: "s1" }]));
+  await p.click('button[aria-label="Sessions"]');
+  await p.waitForSelector(".drawer .s-row");
+  const row = p.locator(".drawer .s-row", { hasText: "refactor bar" });
+  // the row's title is the field's value now — no longer its text
+  const rowField = p.locator('.drawer .s-row input[aria-label="Session title"]');
+  await rename(row);
+  await rowField.fill("not this");
+  await rowField.press("Escape");
+  check("[rename] in the drawer, Escape ends the edit and the drawer stays", (await p.locator(".drawer").count()) === 1 && (await rowField.count()) === 0 && (await renames()).length === 1);
+  const picks = () => p.evaluate(() => window.__actions.filter((a) => a.kind === "switchSession").length);
+  const picked = await picks();
+  await rename(row);
+  await rowField.fill("Refactor the bar");
+  await p.screenshot({ path: `${OUT}/rename-drawer.png` });
+  await rowField.press("Enter");
+  check(
+    `[rename] a drawer row's Enter renames that session and never picks it (${JSON.stringify((await renames()).at(-1))})`,
+    JSON.stringify((await renames()).at(-1)) === JSON.stringify({ kind: "renameSession", patchbaySessionId: "s2", title: "Refactor the bar" }) && (await picks()) === picked,
+  );
+  await p.close();
 }
 
 // ── the Agent View's two layouts: the chat, or the sessions list in place

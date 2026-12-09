@@ -38,11 +38,13 @@ import {
   readSessionAttached,
   readSessionList,
   readSessionOpened,
+  readTitleSet,
   readTurnEnd,
   type ConfigSetFact,
   type SessionAttachedFact,
   type SessionListFact,
   type SessionOpenedFact,
+  type TitleSetFact,
   type TurnEndFact,
 } from "./readers/responses";
 import { readSessionUpdate, type SessionUpdateFact } from "./readers/session-update";
@@ -916,6 +918,16 @@ export class AgentPool {
     await this.request(entry, acp.methods.agent.session.delete, { sessionId }, readNothing);
     entry.sessions.delete(sessionId);
     this.log.debug(`${patchbayAgentId}: session/delete ${sessionId}`);
+  }
+
+  /** Has the agent store a session's title (`session/set_title`) — any
+   * session it lists, attached or not. Only meaningful when
+   * declared.sessionTitle is true. */
+  async setSessionTitle(patchbayAgentId: PatchbayAgentId, sessionId: string, title: string): Promise<TitleSetFact> {
+    const entry = this.running(patchbayAgentId);
+    const fact = await this.request(entry, acp.methods.agent.session.setTitle, { sessionId, title }, readTitleSet);
+    this.log.debug(`${patchbayAgentId}: session/set_title ${sessionId}`);
+    return fact;
   }
 
   /** Frees a session's agent-side resources (`session/close`): cancels any

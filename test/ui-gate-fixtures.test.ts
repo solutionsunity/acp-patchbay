@@ -18,6 +18,7 @@ const nothing: DeclaredCapabilities = {
   sessionList: false,
   sessionDelete: false,
   sessionClose: false,
+  sessionTitle: false,
   promptImage: false,
   promptAudio: false,
   promptEmbeddedContext: false,

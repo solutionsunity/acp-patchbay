@@ -28,6 +28,7 @@ const noDeclared: DeclaredCapabilities = {
   sessionList: false,
   sessionDelete: false,
   sessionClose: false,
+  sessionTitle: false,
   promptImage: false,
   promptAudio: false,
   promptEmbeddedContext: false,
@@ -141,7 +142,7 @@ describe("rowsProvenBy — the one used-proof table", () => {
   it("authenticate proves auth only on an agent that declares methods", () => {
     const declared = {
       loadSession: false, sessionFork: false, sessionResume: false, sessionList: false,
-      sessionDelete: false, sessionClose: false, sessionAdditionalDirectories: false,
+      sessionDelete: false, sessionClose: false, sessionTitle: false, sessionAdditionalDirectories: false,
       promptImage: false, promptAudio: false, promptEmbeddedContext: false,
       mcpHttp: false, mcpSse: false, authLogout: false,
       authMethods: [{ id: "m", name: "M", description: null, kind: "agent" as const }],

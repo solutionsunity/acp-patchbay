@@ -12,6 +12,9 @@ export interface SessionOffers {
   /** ACP's `session/fork`: a new session the agent seeds with this one's
    * context; this one stays as it is. */
   fork: boolean;
+  /** ACP's `session/set_title`: the agent stores the title the user typed
+   * and stops replacing it with ones it generates. */
+  setTitle: boolean;
   /** ACP's `session/delete`: the agent removes the session from its
    * history, and patchbay forgets what it kept for it. */
   delete: boolean;
@@ -24,9 +27,10 @@ export interface SessionOffers {
 
 /** An agent not yet heard from offers nothing. */
 export function sessionOffers(matrix: CapabilityMatrix | undefined): SessionOffers {
-  if (matrix === undefined) return { fork: false, delete: false, close: false };
+  if (matrix === undefined) return { fork: false, setTitle: false, delete: false, close: false };
   return {
     fork: matrix["session.fork"].declared,
+    setTitle: matrix["session.title"].declared,
     delete: matrix["session.delete"].declared,
     close: matrix["session.close"].declared,
   };

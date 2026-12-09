@@ -180,7 +180,7 @@ export const chatPlan = [
 export const CAPABILITY_ROWS = [
   "fs.readTextFile", "fs.writeTextFile", "terminal", "elicitation", "resources.subscribe",
   "prompt.image", "prompt.audio", "prompt.embeddedContext", "session.fork", "session.load",
-  "session.resume", "session.list", "session.delete", "session.close",
+  "session.resume", "session.list", "session.delete", "session.close", "session.title",
   "session.additionalDirectories", "mcp.http", "mcp.sse", "usage", "concurrentSessions",
   "auth", "auth.logout",
 ];

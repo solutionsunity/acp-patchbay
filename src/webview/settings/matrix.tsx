@@ -23,11 +23,12 @@ const MATRIX_ROWS = {
   "prompt.audio": "prompt.audio",
   "prompt.embeddedContext": "prompt.embeddedContext",
   // session.* in lifecycle order: enumerate → reopen (load, else resume) →
-  // branch → release → remove.
+  // branch → retitle → release → remove.
   "session.list": "session.list",
   "session.load": "session.load",
   "session.resume": "session.resume",
   "session.fork": "session.fork",
+  "session.title": "session.title",
   "session.close": "session.close",
   "session.delete": "session.delete",
   // …plus the one session-scope field that rides those lifecycle requests
@@ -71,6 +72,7 @@ const ROW_CONSEQUENCE: Partial<Record<CapabilityRowId, string>> = {
   "session.resume": "continues a dead session without replay — real memory, but no visible history; load is preferred",
   "session.list": "the agent's own session history is the only list — without it, only currently-open sessions show, and nothing survives a reload",
   "session.delete": "without it, removing a session only forgets it in patchbay — the agent's own history keeps it",
+  "session.title": "without it, a session has no Rename — its title is the one the agent chose",
   "session.close": "lets patchbay free an idle session's agent-side resources — reopened on demand via load/resume",
   "session.additionalDirectories":
     "extra workspace roots on session requests — the composer's roots chip only provably widens a session's filesystem scope where this fired",

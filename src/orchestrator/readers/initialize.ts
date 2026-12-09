@@ -66,6 +66,7 @@ export function readInitialize(raw: unknown, note: Note): InitializeFact {
       sessionList: object(session.list, "sessionCapabilities.list"),
       sessionDelete: object(session.delete, "sessionCapabilities.delete"),
       sessionClose: object(session.close, "sessionCapabilities.close"),
+      sessionTitle: object(session.title, "sessionCapabilities.title"),
       sessionAdditionalDirectories: object(session.additionalDirectories, "sessionCapabilities.additionalDirectories"),
       promptImage: flag(prompt.image, "promptCapabilities.image"),
       promptAudio: flag(prompt.audio, "promptCapabilities.audio"),

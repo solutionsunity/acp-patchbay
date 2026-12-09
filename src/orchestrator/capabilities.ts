@@ -140,6 +140,7 @@ export function matrixFromDeclared(declared: DeclaredCapabilities): CapabilityMa
     "session.list": cell(declared.sessionList),
     "session.delete": cell(declared.sessionDelete),
     "session.close": cell(declared.sessionClose),
+    "session.title": cell(declared.sessionTitle),
     "session.additionalDirectories": cell(declared.sessionAdditionalDirectories),
     "mcp.http": cell(declared.mcpHttp),
     "mcp.sse": cell(declared.mcpSse),
@@ -240,6 +241,7 @@ const CAPABILITY_PROOFS: Readonly<Record<CapabilityRowId, readonly CapabilityPro
   "session.list": [{ via: "agentRequest", method: methods.agent.session.list }],
   "session.delete": [{ via: "agentRequest", method: methods.agent.session.delete }],
   "session.close": [{ via: "agentRequest", method: methods.agent.session.close }],
+  "session.title": [{ via: "agentRequest", method: methods.agent.session.setTitle }],
   // The pool puts the field on a lifecycle request only when the agent
   // advertises it (the spec's MUST), so a request that carried directories
   // and resolved is by construction a declaring agent honoring the field.
