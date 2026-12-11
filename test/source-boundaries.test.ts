@@ -46,6 +46,24 @@ describe("source boundaries", () => {
     expect(hits(files, new RegExp(`(^|[^:/])\\/\\/.*${pointer}|^\\s*\\*.*${pointer}`))).toEqual([]);
   });
 
+  // A release number is a plan's label, renamed with its milestone; a
+  // comment says the fact it stands for — when something was adopted, what
+  // a window from before kept. Patchbay's releases are its changelog's
+  // headings: none is named in a comment, whole, by its minor (`1.4`) or as
+  // a family (`1.4.x`), nor is any version beside the word "release". A
+  // dependency's or an agent's version, the one it was observed on, stays.
+  // Blind to an unreleased number written bare.
+  it("no comment names a Patchbay release", () => {
+    const root = join(SRC, "..");
+    const configs = readdirSync(root).filter((name) => /\.(m|c)?js$/.test(name)).map((name) => join(root, name));
+    const files = [...filesUnder(SRC, /\.tsx?$/), ...filesUnder(join(root, "scripts"), /\.(m|c)?js$/), ...configs];
+    const released = [...readFileSync(join(root, "CHANGELOG.md"), "utf8").matchAll(/^## (\d+)\.(\d+)\.(\d+)\b/gm)];
+    expect(released.length).toBeGreaterThan(0);
+    const named = released.flatMap(([, major, minor, patch]) => [`${major}\\.${minor}\\.${patch}`, `${major}\\.${minor}(?![.\\d])`]);
+    const version = String.raw`((?<![\d.])(${named.join("|")})|(?<![\d.])\d+\.\d+\.x\b|\brelease\b.*\b\d+\.\d+\b|\b\d+\.\d+\b.*\brelease\b)`;
+    expect(hits(files, new RegExp(`(^|[^:/])\\/\\/.*${version}|^\\s*\\*.*${version}`))).toEqual([]);
+  });
+
   // A vendor's behavior is kept where it is curated — an extension module,
   // the _meta table, the PATH-sibling table — and gating elsewhere reads a
   // shape, never a vendor. The ids those tables name are the vendors known

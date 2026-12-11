@@ -11,8 +11,8 @@
 // per-entry flag invites the two-entries-true drift bug.
 // It names the session the way the next window can find it again: by its
 // agent and the agent's own id for it — patchbay's ids live with a window.
-// The bare id 0.84.1 stored is folded into that pair by `resolve`; a value
-// of any other shape is no pointer.
+// A bare patchbay id, as the pointer once stored, is folded into that pair
+// by `resolve`; a value of any other shape is no pointer.
 // workspaceState: sessions are cwd-bound, machine-local, non-sensitive.
 import { type KV, rewriteAtOpen } from "./kv";
 import type { PatchbayAgentId } from "../../shared/ids";

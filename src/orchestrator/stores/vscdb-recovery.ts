@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// One-shot recovery of machine-store data orphaned by the 0.82.6 publisher
-// casing flip (solutionsunity → SolutionsUnity): VS Code namespaces an
+// One-shot recovery of machine-store data orphaned by the publisher casing
+// flip (solutionsunity → SolutionsUnity, 2026-07-19): VS Code namespaces an
 // extension's globalState Memento by the *cased* extension id, so the flip
-// left every pre-0.82.6 record unreachable through the API — intact in
+// left every record written before it unreachable through the API — intact in
 // state.vscdb under the old-cased row, invisible to the new identity. The
 // editor-owned db is read directly (SQLite, `ItemTable` key/value), from a
 // byte-copy so the editor's own open handle is never contended, and never
@@ -19,7 +19,7 @@
 // read, so a later editor upgrade still gets its chance.
 //
 // Retire condition: delete this module (plus its orchestrator call and the
-// marker constant) once the 0.82.6-upgrader population is gone — the old
+// marker constant) once no one upgrades across the flip any more — the old
 // row only decays, it never grows.
 import { copyFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";

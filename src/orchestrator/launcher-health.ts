@@ -429,8 +429,8 @@ export const PATH_SIBLINGS: Readonly<Record<string, { bundledPkg: string; bin: s
 };
 
 /** Major-version divergence — with the semver 0.x convention honored: below
- * 1.0 the minor is the breaking slot, so 0.98 vs 0.144 diverges while 1.2
- * vs 1.9 does not. Unparseable versions never diverge (no false alarms). */
+ * major 1 the minor is the breaking slot, so 0.98 vs 0.144 diverges while 10.2
+ * vs 10.9 does not. Unparseable versions never diverge (no false alarms). */
 export function versionsDiverge(a: string, b: string): boolean {
   const pa = /(\d+)\.(\d+)/.exec(a);
   const pb = /(\d+)\.(\d+)/.exec(b);

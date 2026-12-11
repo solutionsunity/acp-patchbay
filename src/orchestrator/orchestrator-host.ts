@@ -153,7 +153,7 @@ export class OrchestratorHost {
       context.globalState,
       (message) => log.info(`state file: ${message}`),
     );
-    // One-shot fill of anything the 0.82.6 publisher-casing flip orphaned
+    // One-shot fill of anything the publisher-casing flip orphaned
     // in the old-cased globalState row. FileKV updates take effect as they
     // are issued (microtask-paced at worst), and this constructor only
     // wires stores — their first real read comes later on the event loop,
