@@ -288,11 +288,11 @@ type, not what it claims: everything `clientCapabilitiesWire` declares is stable
 every client handler the pool registers is a stable method (re-audited 2026-12-08
 against 2.13.2).
 
-| Surface | 2.13.2 marker | Stance |
+| Surface | 2.14.0 marker | Stance |
 |---|---|---|
 | `session/resume` | stable | **Adopted** — real agents declare it; capability-gated and used-tracked. |
 | `session/fork` | UNSTABLE (`methods.agent.session.fork`, the unstable entrypoint's) | **Adopted** — the session menu's Fork, offered where declared. |
-| `session/set_title`, `sessionCapabilities.title` | UNSTABLE (new since 1.8.0) | **Adopted** (§5, #194) — the session menu's Rename, offered where declared. |
+| `session/set_title`, `sessionCapabilities.title` | stable (UNSTABLE through 2.13.2; new since 1.8.0; the RFD Completed 2026-12-09) | **Adopted** (§5, #194) — the session menu's Rename, offered where declared. |
 | Turn `usage` on the prompt response | UNSTABLE | **Adopted** (§6) — read where an agent sends it; nothing to declare. |
 | `session/close` | stable | **Adopted** (§5). |
 | `session.configOptions` client capability | stable | **Declared** (§2, §16). |

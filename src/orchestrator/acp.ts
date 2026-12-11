@@ -18,7 +18,6 @@ export * from "@agentclientprotocol/sdk/unstable";
  * with it. */
 export const UNSTABLE_SURFACES = {
   "session/fork": { rfd: "session-fork", use: "Fork: a session copied, to continue apart" },
-  "session/set_title": { rfd: "session-set-title", use: "Rename: the agent stores the title the user typed" },
   Usage: { rfd: null, use: "the token counts a turn's answer carries" },
   cursor_update: { rfd: "session-cursors", use: "Edit: a sent prompt forked at the agent's cursor before it" },
   prompt_suggestions_update: { rfd: "prompt-suggestions", use: "the prompts the composer offers while its box is empty" },
