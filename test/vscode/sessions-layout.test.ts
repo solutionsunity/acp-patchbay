@@ -101,7 +101,7 @@ suite("sessions layout: the list, each chat in a tab", () => {
     }
   });
 
-  test("a tab a 1.4 window kept opens as the tab it was, in its place, and the old one closes", async function () {
+  test("a tab kept as an old webview panel opens as the tab it was, in its place, and the old one closes", async function () {
     this.timeout(60000);
     const pb = await Patchbay.open();
     const { orchestrator, agentPanelHost } = await internals<{ orchestrator: Orchestrator; agentPanelHost: AgentPanelHost }>();

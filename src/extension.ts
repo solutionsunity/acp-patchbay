@@ -75,7 +75,7 @@ export function activate(context: vscode.ExtensionContext): {
     }),
     vscode.window.registerWebviewPanelSerializer(
       LegacyAgentPanels.VIEW_TYPE,
-      new LegacyAgentPanels(agentPanelHost, orchestrator.logCatch("tab kept from 1.4")),
+      new LegacyAgentPanels(agentPanelHost, orchestrator.logCatch("old agent tab")),
     ),
     // Kept alive while hidden, as every agent surface is (webview-host.ts).
     vscode.window.registerWebviewViewProvider("acpPatchbay.agentView", agentViewProvider, {
