@@ -538,12 +538,12 @@ describe("SessionsStore", () => {
     await h.pool.stop("smq4" as PatchbayAgentId);
   });
 
-  // The turn-start door: a standing auth lock is a running turn's peer — words
-  // sent into a locked agent hold as visible queue rows (no fabricated
-  // user message, nothing on the wire) and fire when the lock's clearing
-  // releases them. The live-caught shape: prompting a reconnected-but-
-  // logged-out agent fabricated a phantom "Hi" plus an error turn.
-  it("a prompt into a locked agent holds at the door and fires on release", async () => {
+  // The turn-start door: a sign-out is a running turn's peer — words sent
+  // into a signed-out agent hold as visible queue rows (no fabricated user
+  // message, nothing on the wire) and fire when a sign-in releases them.
+  // The live-caught shape: prompting a reconnected-but-logged-out agent
+  // fabricated a phantom "Hi" plus an error turn.
+  it("a prompt into a signed-out agent holds at the door and fires on release", async () => {
     const h = harness();
     await h.saveAgent(fakeConfig("smq3" as PatchbayAgentId, {}));
     logOut(h, "smq3");
@@ -562,7 +562,77 @@ describe("SessionsStore", () => {
     await h.pool.stop("smq3" as PatchbayAgentId);
   });
 
-  it("the turn-end drain holds queued words under a lock that landed mid-turn", async () => {
+  // Issue #202: only a sign-out holds prompts. Any other lock is a word
+  // about credentials patchbay can't read — kept in the agent's own config,
+  // fixed outside patchbay — and a prompt is the one thing that reads them.
+  // The lock below is the reporter's record: a sign-in terminal closed
+  // midway (exit 143), restored from the machine store at the next window.
+  const FAILED_SIGN_IN = {
+    kind: "authRequired" as const,
+    method: "terminal-login",
+    reason: "login command failed (exit 143) — check the terminal output and try again",
+    at: new Date(Date.now() - 1000).toISOString(),
+  };
+  const restoreLock = async (h: Harness, patchbayAgentId: string) => {
+    await h.stores.authLocks.upsert({ id: patchbayAgentId as PatchbayAgentId, lock: { ...FAILED_SIGN_IN } });
+    h.orchestrator.agents.publish(patchbayAgentId as PatchbayAgentId);
+  };
+
+  it("a prompt under a lock a failed sign-in left goes, completes, and clears it (#202)", async () => {
+    const h = harness();
+    await h.saveAgent(fakeConfig("auth202a" as PatchbayAgentId, {}));
+    await restoreLock(h, "auth202a");
+    await h.connect(spec({ turn: [{ type: "chunk", text: "served" }] }, "auth202a"));
+    const patchbaySessionId = await h.gates.create("auth202a" as PatchbayAgentId, "Fake Agent", cwd);
+    const row = () => h.state().agents.find((a) => a.id === "auth202a");
+    expect(row()).toMatchObject({ needsAuth: true, promptsHeld: false });
+
+    await h.gates.prompt(patchbaySessionId, { text: "works now" });
+    const users = h.state().transcripts[patchbaySessionId]!.filter((b) => b.kind === "user");
+    expect(users.map((b) => b.kind === "user" && userPartsText(b.parts))).toEqual(["works now"]);
+    expect(h.state().promptQueue[patchbaySessionId] ?? []).toEqual([]);
+    expect(h.stores.authLocks.lockFor("auth202a" as PatchbayAgentId)).toBeNull();
+    expect(row()).toMatchObject({ needsAuth: false, promptsHeld: false });
+    await h.pool.stop("auth202a" as PatchbayAgentId);
+  });
+
+  it("a prompt the agent refuses for its sign-in leaves the lock standing and holds nothing (#202)", async () => {
+    const h = harness();
+    await h.saveAgent(fakeConfig("auth202b" as PatchbayAgentId, {}));
+    await restoreLock(h, "auth202b");
+    await h.connect(spec({ promptError: { code: -32000, message: "Authentication required" } }, "auth202b"));
+    const patchbaySessionId = await h.gates.create("auth202b" as PatchbayAgentId, "Fake Agent", cwd);
+
+    await h.gates.prompt(patchbaySessionId, { text: "still broken" }).catch(() => {});
+    // the prompt went: it reached the agent, and the agent's refusal is the lock now
+    expect(h.state().transcripts[patchbaySessionId]!.filter((b) => b.kind === "user")).toHaveLength(1);
+    expect(h.stores.authLocks.lockFor("auth202b" as PatchbayAgentId)).toMatchObject({
+      kind: "authRequired",
+      method: methods.agent.session.prompt,
+    });
+    expect(h.state().agents.find((a) => a.id === "auth202b")).toMatchObject({ needsAuth: true, promptsHeld: false });
+    expect(h.state().promptQueue[patchbaySessionId] ?? []).toEqual([]);
+    await h.pool.stop("auth202b" as PatchbayAgentId);
+  });
+
+  it("words held by a sign-out go when a lock that holds nothing takes its place", async () => {
+    const h = harness();
+    await h.saveAgent(fakeConfig("auth202c" as PatchbayAgentId, {}));
+    logOut(h, "auth202c");
+    await h.connect(spec({ turn: [{ type: "chunk", text: "served" }] }, "auth202c"));
+    const patchbaySessionId = await h.gates.create("auth202c" as PatchbayAgentId, "Fake Agent", cwd);
+    await h.gates.prompt(patchbaySessionId, { text: "held words" });
+    expect(h.state().promptQueue[patchbaySessionId]).toMatchObject([{ text: "held words" }]);
+
+    // The agent's own refusal replaces the sign-out: a lock, but one a
+    // prompt reads — the held words go to read it.
+    h.orchestrator.agents.noteAuthWireFact("auth202c" as PatchbayAgentId, methods.agent.session.new, "auth_required", new Date().toISOString(), "log in");
+    const users = () => h.state().transcripts[patchbaySessionId]!.filter((b) => b.kind === "user");
+    await vi.waitFor(() => expect(users().map((b) => b.kind === "user" && userPartsText(b.parts))).toEqual(["held words"]), SETTLE);
+    await h.pool.stop("auth202c" as PatchbayAgentId);
+  });
+
+  it("the turn-end drain holds queued words under a sign-out that landed mid-turn", async () => {
     const h = harness();
     await h.saveAgent(fakeConfig("smq4" as PatchbayAgentId, {}));
     await h.connect(
@@ -585,7 +655,7 @@ describe("SessionsStore", () => {
     expect(h.state().promptQueue[patchbaySessionId]).toMatchObject([{ text: "second" }]);
     expect(h.state().transcripts[patchbaySessionId]!.filter((b) => b.kind === "user")).toHaveLength(1);
 
-    // login clears the lock: the release valve fires the held words
+    // login ends the sign-out: the release valve fires the held words
     logIn(h, "smq4");
     await vi.waitFor(() => expect(h.state().transcripts[patchbaySessionId]!.filter((b) => b.kind === "user")).toHaveLength(2), SETTLE);
     expect(h.state().promptQueue[patchbaySessionId] ?? []).toEqual([]);
@@ -2229,7 +2299,7 @@ describe("SessionsStore", () => {
 
   // The rest of the continuity row: held words, user-added roots, prepared
   // chips, and the composer draft all re-enter with the listed session —
-  // and the held words release when the lock clears, exactly as they would
+  // and the held words release when the sign-out ends, exactly as they would
   // have in the window that queued them.
   it("held words, roots, chips, and draft survive a window reload", async () => {
     const kv = new MemoryKV();

@@ -34,7 +34,7 @@ const undrivable: AuthMethodView = { id: "key", name: "API key", description: nu
 const typedTerminal: AuthMethodView = { id: "cli", name: "CLI login", description: null, kind: "terminal" };
 
 function summary(over: Partial<AgentSummary> = {}): AgentSummary {
-  return { id: "a1" as PatchbayAgentId, name: "Agent", status: "running", needsAuth: false, authMethods: [], version: {}, busy: [], ...over };
+  return { id: "a1" as PatchbayAgentId, name: "Agent", status: "running", needsAuth: false, promptsHeld: false, authMethods: [], version: {}, busy: [], ...over };
 }
 
 const config = { id: "a1", origin: null, link: null, previousVersion: null } as unknown as AgentConfigView;

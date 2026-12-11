@@ -38,6 +38,10 @@
 // present again since). A lock a real request's `auth_required` raised
 // stays until a request or a login proves otherwise. `unknown` bears
 // nothing.
+//
+// What a lock does to prompts is decided here too (`holdsPrompts`), so
+// the turn-start door, the store's turn and the composer all read one
+// answer.
 import { methods } from "./acp";
 import type { AuthState } from "./readers/auth-status";
 
@@ -91,6 +95,18 @@ const AGENT_REPORT = "agent-report";
 
 /** What the agent's `unauthenticated` lock says on the card. */
 export const AGENT_REPORT_REASON = "the agent reports that it needs a sign-in";
+
+/** Whether a lock holds the agent's prompts instead of sending them. Only
+ * a witnessed logout does: the user signed out here, and only a sign-in
+ * undoes that. Every other lock is a request's or the agent's word about
+ * credentials patchbay cannot read — they may live in the agent's own
+ * config, or be fixed outside patchbay — and a prompt is the one thing
+ * that reads them: it completes and clears the lock, or fails and raises
+ * it again. Holding prompts under such a lock would leave an agent whose
+ * credentials work no way to show it. */
+export function holdsPrompts(lock: AuthLock | null): boolean {
+  return lock?.kind === "loggedOut";
+}
 
 export type AuthTransition =
   | { changed: false }

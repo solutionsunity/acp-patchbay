@@ -481,10 +481,10 @@ export type Action =
    * `workspace.findFiles` and answers with workspaceFilesListed. */
   | { kind: "queryWorkspaceFiles"; query: string };
 
-/** Words held at the turn-start door — a prompt sent mid-turn, under a
- * standing auth lock, or behind other held words. Held orchestrator-side
- * with a durable copy (the session-continuity row), released one per turn
- * end, on login, or on opening the session; the view carries it only to
+/** Words held at the turn-start door — a prompt sent mid-turn, after a
+ * sign-out, or behind other held words. Held orchestrator-side with a
+ * durable copy (the session-continuity row), released one per turn end,
+ * on sign-in, or on opening the session; the view carries it only to
  * render the pending rows. Only the user discards: Stop or close clears the
  * queue, the row's × removes one, and the tail's take-back returns one to
  * the composer. */
@@ -863,6 +863,12 @@ export interface AgentSummary {
    * Distinct from the `auth` capability row: this is "blocked right now,"
    * that row is "has this ever been used successfully." */
   needsAuth: boolean;
+  /** True while the standing lock holds the agent's prompts instead of
+   * sending them — a logout witnessed in patchbay, until a sign-in. Any
+   * other lock leaves prompts going: a prompt is what tells whether the
+   * credentials work, completing clears the lock and failing raises it
+   * again. Decided by the orchestrator, read as given. */
+  promptsHeld: boolean;
   /** The env profile this window runs the agent with — absent: its
    * default. `gone`: the profile this window chose was removed, so the
    * agent runs with its default. */
@@ -2499,7 +2505,7 @@ export type AgentViewEvent =
   | { kind: "contextChipAdded"; patchbaySessionId: PatchbaySessionId; chip: ContextChip }
   | { kind: "contextChipRemoved"; patchbaySessionId: PatchbaySessionId; chipId: string }
   | { kind: "contextChipsPlaced"; patchbaySessionId: PatchbaySessionId; chipIds: readonly string[] }
-  /** Words held at the turn-start door (mid-turn, auth lock, or behind
+  /** Words held at the turn-start door (mid-turn, signed out, or behind
    * other held words) — or rehydrated from the continuity row after a
    * reload, or re-emitted in a drain-failure resync. Queued, not refused. */
   | { kind: "promptQueued"; patchbaySessionId: PatchbaySessionId; prompt: QueuedPrompt }

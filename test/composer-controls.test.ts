@@ -1,5 +1,5 @@
 // The composer gate (composer-controls.ts): every reachable state of the
-// facts it consumes, named — the running-but-logged-out case is the one a
+// facts it consumes, named — the running-but-signed-out case is the one a
 // live test caught after the auth authority made that state durable; the
 // new-chat-in-flight case is the one that let words typed during
 // "Connecting…" land in the previous session's draft.
@@ -19,7 +19,7 @@ const agent = (over: Partial<AgentSummary>): AgentSummary => ({
   id: "a1" as PatchbayAgentId,
   name: "Claude",
   status: "running",
-  needsAuth: false,
+  needsAuth: false, promptsHeld: false,
   authMethods: [],
   version: {},
   busy: [],
@@ -27,10 +27,21 @@ const agent = (over: Partial<AgentSummary>): AgentSummary => ({
 });
 
 describe("composerControls", () => {
-  it("running + needsAuth locks the box with the login pointer — the reconnected-but-logged-out state (caught live)", () => {
-    const c = composerControls(session, agent({ needsAuth: true }), false);
+  it("running + signed out locks the box with the login pointer — the reconnected-but-logged-out state (caught live)", () => {
+    const c = composerControls(session, agent({ needsAuth: true, promptsHeld: true }), false);
     expect(c.enabled).toBe(false);
     expect(c.placeholder).toContain("needs login");
+    expect(c.placeholder).toContain("Claude");
+  });
+
+  // Issue #202: a lock that holds no prompts — a failed request's, a
+  // cancelled sign-in's, the agent's own word — leaves the box open, the
+  // login pointer beside the words: the prompt is what tells.
+  it("running + a lock that holds no prompts: enabled, the login pointer in the placeholder", () => {
+    const c = composerControls(session, agent({ needsAuth: true, promptsHeld: false }), false);
+    expect(c.enabled).toBe(true);
+    expect(c.button).toEqual({ role: "send", disabled: false });
+    expect(c.placeholder).toContain("may need login");
     expect(c.placeholder).toContain("Claude");
   });
 
@@ -56,13 +67,13 @@ describe("composerControls", () => {
     });
     // Stopped + logged out (the card right after Logout): the login hint
     // still wins over the generic connect hint — it names the real next step.
-    const stoppedLocked = composerControls(session, agent({ status: "stopped", needsAuth: true }), false);
+    const stoppedLocked = composerControls(session, agent({ status: "stopped", needsAuth: true, promptsHeld: true }), false);
     expect(stoppedLocked.enabled).toBe(false);
     expect(stoppedLocked.placeholder).toContain("needs login");
   });
 
   it("auth resolving re-enables — the login-then-prompt recovery", () => {
-    const locked = composerControls(session, agent({ needsAuth: true }), false);
+    const locked = composerControls(session, agent({ needsAuth: true, promptsHeld: true }), false);
     const cleared = composerControls(session, agent({ needsAuth: false }), false);
     expect(locked.enabled).toBe(false);
     expect(cleared.enabled).toBe(true);
@@ -70,11 +81,11 @@ describe("composerControls", () => {
 
   // Send and Stop have opposite preconditions: Send needs a healthy agent
   // ready for a prompt, Stop needs only a turn underway on a live process.
-  // The lock is per agent, a turn is per session — a second session's RPC
-  // settling auth_required raises the lock while this session's prompt is
-  // still streaming, and that turn's only exit is Stop (issue #24).
-  it("a turn underway on a running-but-locked agent keeps Stop open while Send stays shut", () => {
-    const c = composerControls({ ...session, busy: ["prompt"] }, agent({ needsAuth: true }), false);
+  // The lock is per agent, a turn is per session — a sign-out witnessed
+  // while this session's prompt is still streaming holds the next prompt,
+  // and that turn's only exit is Stop (issue #24).
+  it("a turn underway on a running-but-signed-out agent keeps Stop open while Send stays shut", () => {
+    const c = composerControls({ ...session, busy: ["prompt"] }, agent({ needsAuth: true, promptsHeld: true }), false);
     expect(c.enabled).toBe(false);
     expect(c.stop).toBe(true);
   });
@@ -100,8 +111,8 @@ describe("composerControls", () => {
   // agent still owes the turn's end.
   it("the button is Send with no turn, Stop while one is underway, stopping once told — each behind its own gate", () => {
     expect(composerControls(session, agent({}), false).button).toEqual({ role: "send", disabled: false });
-    expect(composerControls(session, agent({ needsAuth: true }), false).button).toEqual({ role: "send", disabled: true });
-    expect(composerControls({ ...session, busy: ["prompt"] }, agent({ needsAuth: true }), false).button).toEqual({ role: "stop", disabled: false });
+    expect(composerControls(session, agent({ needsAuth: true, promptsHeld: true }), false).button).toEqual({ role: "send", disabled: true });
+    expect(composerControls({ ...session, busy: ["prompt"] }, agent({ needsAuth: true, promptsHeld: true }), false).button).toEqual({ role: "stop", disabled: false });
     expect(composerControls({ ...session, busy: ["stopping"] }, agent({}), false).button).toEqual({ role: "stopping", disabled: false });
     expect(composerControls({ ...session, busy: ["prompt"] }, agent({ status: "crashed" }), false).button).toEqual({ role: "stop", disabled: true });
     expect(composerControls(null, agent({}), false).button).toEqual({ role: "send", disabled: true });

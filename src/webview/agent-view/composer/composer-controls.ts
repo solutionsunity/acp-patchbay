@@ -8,14 +8,16 @@
 // running-but-logged-out became a designed, durable state, the inline gate
 // still encoded running≈usable and let a prompt fire into a locked agent.
 // A UX courtesy, not the invariant — the session gates' turn-start door
-// holds the words (a locked agent's prompts queue instead of firing), and
-// the sessions store refuses a turn under a lock whatever reaches it.
+// holds the words (a signed-out agent's prompts queue instead of firing),
+// and the sessions store refuses a turn after a sign-out whatever reaches
+// it. Any other lock leaves the box open with the login pointer beside the
+// words: a prompt is what tells whether the credentials work.
 import { turnUnderway, type AgentSummary, type ChatConnectView, type SessionSummary } from "../../../shared/protocol";
 
 export interface ComposerControls {
-  /** Input + send accept text: a session is open, its agent runs, and no
-   * standing auth lock holds — a locked agent's prompts would queue at
-   * the turn-start door instead of sending, so the box says why up front. */
+  /** Input + send accept text: a session is open, its agent runs, and its
+   * prompts aren't held — a signed-out agent's prompts would queue at the
+   * turn-start door instead of sending, so the box says why up front. */
   enabled: boolean;
   /** The Stop role of the send button: a turn is underway on a running
    * process — on the wire, or still waiting for its session to attach — so
@@ -49,13 +51,15 @@ export function composerControls(
 ): ComposerControls {
   const needsAuth = agent?.needsAuth === true;
   const running = session !== null && agent?.status === "running";
-  const enabled = running && !needsAuth;
+  const enabled = running && !agent.promptsHeld;
   const stop = running && turnUnderway(session);
   const underway = session !== null && turnUnderway(session);
   const role = !underway ? "send" : session.busy.includes("stopping") ? "stopping" : "stop";
   const button = { role, disabled: role === "send" ? !enabled : !stop } as const;
   const placeholder = enabled
-    ? `Message ${agent!.name} — / commands · @ context`
+    ? needsAuth
+      ? `${agent!.name} may need login — send to check, or Log in on its card in Settings › Agents`
+      : `Message ${agent!.name} — / commands · @ context`
     : incoming
       ? `Starting ${agent?.name ?? "a chat"}…`
       : needsAuth && agent !== null

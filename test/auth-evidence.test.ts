@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   AGENT_REPORT_REASON,
   applyAuthEvidence,
+  holdsPrompts,
   LOGGED_OUT_REASON,
   type AuthLock,
 } from "../src/orchestrator/auth-evidence";
@@ -168,5 +169,21 @@ describe("non-bearing evidence — the bugs this table exists to prevent", () =>
   it("a wire auth_required locks whenever it settles — the wire said locked, order is irrelevant", () => {
     const r = applyAuthEvidence(null, { kind: "authRequired", method: "session/prompt", reason: null }, AT);
     expect(r.changed).toBe(true);
+  });
+});
+
+// Issue #202: a lock that held prompts left an agent whose credentials
+// live in its own config no way to show they work — only a prompt reads
+// them. A sign-out witnessed here is the one lock that holds.
+describe("what a lock does to prompts", () => {
+  it("only a witnessed logout holds them; every other lock, and none, lets them go", () => {
+    expect(holdsPrompts(loggedOut)).toBe(true);
+    expect(holdsPrompts(promptLock)).toBe(false);
+    expect(holdsPrompts(newLock)).toBe(false);
+    const failedSignIn = applyAuthEvidence(null, { kind: "loginFailed", reason: "login command failed (exit 143)" }, AT);
+    expect(failedSignIn.changed && holdsPrompts(failedSignIn.lock)).toBe(false);
+    const agentsWord = applyAuthEvidence(null, { kind: "statusReport", state: "unauthenticated", previous: null, at: AT }, AT);
+    expect(agentsWord.changed && holdsPrompts(agentsWord.lock)).toBe(false);
+    expect(holdsPrompts(null)).toBe(false);
   });
 });

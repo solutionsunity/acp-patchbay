@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **A failed sign-in no longer locks the prompt box.** A sign-in that
+  failed or was cancelled, or a request the agent refused for its sign-in,
+  left the prompt box shut until a sign-in succeeded — a dead end for an
+  agent that takes its key from its own config, and for credentials fixed
+  outside Patchbay. Now only a sign-out done in Patchbay holds prompts. Any
+  other lock keeps its note and its sign-in, but you can send: a prompt
+  that completes clears the lock, and one the agent refuses raises it
+  again. (#202)
+
 ## 1.4.0 — 2026-12-09
 
 Rename sessions, edit a sent prompt in a fork, take the prompts and plans an

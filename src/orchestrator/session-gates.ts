@@ -18,7 +18,7 @@
 // ends the session's own work first and waits for the agent after, since it
 // needs the agent; a close, the escape hatch, waits on nothing. What a
 // session's own facts allow stays the store's to enforce: one turn at a time,
-// never under a standing auth lock. What the two lines hold is the session's
+// never after a sign-out. What the two lines hold is the session's
 // busy state for the views.
 import { randomUUID } from "node:crypto";
 import type { QueuedPrompt, SessionWork } from "../shared/protocol";
@@ -139,28 +139,28 @@ export class SessionGates {
    * one adjudication every prompt passes, ahead of any transcript write or
    * wire call. Three reasons a turn can't start now, one outcome: the words
    * queue as visible held rows, never silently dropped. A turn on the line
-   * (ACP is one prompt per turn) releases them when it ends; a standing
-   * auth lock releases them when login evidence clears it (firing under a
-   * lock would fabricate a user message the wire is already witnessed to
-   * refuse); words already held ahead keep their order — this prompt joins
-   * the back. */
+   * (ACP is one prompt per turn) releases them when it ends; a sign-out
+   * witnessed here releases them when a sign-in ends it (firing after it
+   * would fabricate a user message into a wire the user signed out of —
+   * any other lock holds nothing, the prompt is what reads it); words
+   * already held ahead keep their order — this prompt joins the back. */
   prompt(patchbaySessionId: PatchbaySessionId, words: Omit<QueuedPrompt, "id">): Promise<void> {
     this.sessions.spendSuggestions(patchbaySessionId);
     const running = this.turnLine.held(patchbaySessionId).length > 0;
-    const locked = this.sessions.locked(patchbaySessionId);
+    const signedOut = this.sessions.signedOut(patchbaySessionId);
     // Sent while a Stop's pause holds the queue: these words go first, and
     // the held ones after them, as they would have.
     if (this.sessions.pausedByStop(patchbaySessionId)) {
       this.sessions.sendAheadOfPaused(patchbaySessionId, words);
-      if (!running && !locked) this.drain(patchbaySessionId);
+      if (!running && !signedOut) this.drain(patchbaySessionId);
       return Promise.resolve();
     }
-    if (running || locked || this.sessions.hasHeld(patchbaySessionId)) {
+    if (running || signedOut || this.sessions.hasHeld(patchbaySessionId)) {
       this.sessions.hold(patchbaySessionId, words);
       // Held only by order — words whose release died with an earlier
       // window: the front goes now; this prompt fires after them, one per
       // turn end.
-      if (!running && !locked) this.drain(patchbaySessionId);
+      if (!running && !signedOut) this.drain(patchbaySessionId);
       return Promise.resolve();
     }
     return this.turn(patchbaySessionId, words);
@@ -307,10 +307,12 @@ export class SessionGates {
     }
   }
 
-  /** A login cleared the agent's lock: each of its sessions' held words
-   * go. An idle session has no coming turn end to release them — without
-   * this, they would wait forever behind a login that already happened. */
-  lockCleared(patchbayAgentId: PatchbayAgentId): void {
+  /** What held the agent's prompts gave way — its lock cleared, or its
+   * sign-out was replaced by a lock that holds nothing: each of its
+   * sessions' held words go. An idle session has no coming turn end to
+   * release them — without this, they would wait forever behind a sign-in
+   * that already happened. */
+  promptsReleased(patchbayAgentId: PatchbayAgentId): void {
     for (const patchbaySessionId of this.sessions.ofAgent(patchbayAgentId)) this.drain(patchbaySessionId);
   }
 
@@ -404,7 +406,7 @@ export class SessionGates {
 
   /** The next held words start their turn, if the session can start one —
    * one per call; that turn's own end releases its successor. A turn on
-   * the line, a standing lock or an agent not running holds them where they
+   * the line, a sign-out or an agent not running holds them where they
    * are: words never spend into a connection that cannot take them, and a
    * turn that ended in an error holds them too (nothing calls this after
    * one) — auto-firing into whatever just failed would retry a

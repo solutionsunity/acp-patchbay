@@ -39,7 +39,7 @@ import { formatCommandLine, parseCommandLine, sameCommandLine } from "../shared/
 import { unlessAborted } from "./abort";
 import { agentOffers, type AgentOffers } from "../shared/agent-offers";
 import { agentUpdates } from "./agent-updates";
-import { applyAuthEvidence, type AuthEvidence } from "./auth-evidence";
+import { applyAuthEvidence, holdsPrompts, type AuthEvidence } from "./auth-evidence";
 import type { AuthStatusFact } from "./readers/auth-status";
 import { agentErrorText } from "./readers/agent-error";
 import type { TerminalAuth } from "./readers/initialize";
@@ -107,8 +107,9 @@ export interface AgentsStoreHooks {
   /** The agent is being removed — its sessions leave with it. Called once
    * its process is down, before its own facts are purged. */
   removed(patchbayAgentId: PatchbayAgentId): void;
-  /** The agent's auth lock just cleared. */
-  authCleared(patchbayAgentId: PatchbayAgentId): void;
+  /** What held the agent's prompts gave way: its lock cleared, or a
+   * witnessed logout was replaced by a lock that holds nothing. */
+  promptsReleased(patchbayAgentId: PatchbayAgentId): void;
   /** A save moved the agent's stored defaults. */
   defaultsChanged(patchbayAgentId: PatchbayAgentId): void;
 }
@@ -209,8 +210,10 @@ export class AgentsStore implements ConnectionOperations {
     return agentUpdates(this.deps.registry.current().agents, [config]).get(config.id);
   }
 
-  authLocked(patchbayAgentId: PatchbayAgentId): boolean {
-    return this.deps.authLocks.lockFor(this.lockKey(patchbayAgentId)) !== null;
+  /** Whether the agent's standing lock holds its prompts (auth-evidence.ts
+   * decides which lock does). */
+  promptsHeld(patchbayAgentId: PatchbayAgentId): boolean {
+    return holdsPrompts(this.deps.authLocks.lockFor(this.lockKey(patchbayAgentId)));
   }
 
   /** The env profile this window runs the agent with — null for its
@@ -436,7 +439,8 @@ export class AgentsStore implements ConnectionOperations {
       return;
     }
     const key = this.lockKey(patchbayAgentId);
-    const result = applyAuthEvidence(this.deps.authLocks.lockFor(key), evidence, new Date().toISOString());
+    const current = this.deps.authLocks.lockFor(key);
+    const result = applyAuthEvidence(current, evidence, new Date().toISOString());
     if (!result.changed) return;
     if (result.lock === null) {
       this.deps.authLocks.remove(key).catch((err: Error) => {
@@ -444,16 +448,19 @@ export class AgentsStore implements ConnectionOperations {
       });
       this.publish(patchbayAgentId);
       for (const row of rowsProvenBy({ via: "lockCleared", evidence })) this.noteEvidence(patchbayAgentId, row, "used");
-      // Words held at the turn-start door were waiting for exactly this:
-      // an idle session has no coming turn end to drain them. The lock is
-      // already cleared in memory (FileKV swaps synchronously), so the
-      // drain reads the new truth.
-      this.hooks.authCleared(patchbayAgentId);
     } else {
       this.deps.authLocks.upsert({ id: key, lock: result.lock }).catch((err: Error) => {
         this.log.error(`${patchbayAgentId}: auth-lock write failed — ${agentErrorText(err)}`);
       });
       this.publish(patchbayAgentId);
+    }
+    // Words held at the turn-start door were waiting for exactly this — a
+    // sign-out giving way, or a lock clearing that held words behind a turn
+    // it refused: an idle session has no coming turn end to drain them.
+    // The new lock is already in memory (FileKV swaps synchronously), so
+    // the drain reads the new truth.
+    if (result.lock === null || (holdsPrompts(current) && !holdsPrompts(result.lock))) {
+      this.hooks.promptsReleased(patchbayAgentId);
     }
   }
 
@@ -1034,6 +1041,7 @@ export class AgentsStore implements ConnectionOperations {
       stderr: live?.status === "crashed" && live.stderrTail.length > 0 ? live.stderrTail : undefined,
       command: formatCommandLine(launch.command, launch.args),
       needsAuth: lock !== null,
+      promptsHeld: holdsPrompts(lock),
       ...(profile !== null ? { profile: { id: profile.id, name: profile.name } } : gone ? { profile: { gone: true as const } } : {}),
       ...(this.authStatus.has(config.id) ? { accounts: this.authStatus.get(config.id)!.accounts } : {}),
       authReason: lock?.reason ?? undefined,

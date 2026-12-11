@@ -112,8 +112,8 @@ queue: whether it waits or cuts in, what makes a repeat the same operation,
 what it waits for elsewhere. The orchestrator's reference to each store leaves
 those operations out, so a door that goes around the gates does not
 typecheck. Saves never meet the gates. **Gates decide policy; a store's
-invariants stay at its one writer** — one turn at a time, never under a
-standing auth lock, one process per agent, a connect on a running agent
+invariants stay at its one writer** — one turn at a time, never after a
+sign-out, one process per agent, a connect on a running agent
 already done — so a gate that admits the wrong thing degrades to a refused or
 no-op operation, never to corrupted state. One control plane holds every
 store's gates because ordering crosses stores: a session's work waits for its
@@ -257,8 +257,8 @@ the held words.
 - **The turn line** holds the session's turn, one at a time, as ACP has it.
   Held words wait on the continuity row, each with the chips staged when it
   was held, and enter the line one by one — after
-  a turn that ended by itself, an open or a reload, a login that clears the
-  auth lock, or a prompt sent while nothing runs. A turn that ended in an
+  a turn that ended by itself, an open or a reload, a sign-in that ends a
+  sign-out, or a prompt sent while nothing runs. A turn that ended in an
   error holds them: firing into what just failed would retry a deterministic
   rejection forever.
 

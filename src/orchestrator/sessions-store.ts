@@ -156,12 +156,12 @@ export interface SessionsStoreHooks {
    * reports it: the permissions it still asks are answered cancelled, as
    * the spec owes them. Its other asks, and its descendants', stand. */
   cancelSubagentAsks?(patchbaySessionId: PatchbaySessionId, subagent: PatchbaySessionId): void;
-  /** Standing auth lock on this agent (the orchestrator's persisted,
-   * evidence-gated auth state). While it holds, no turn may start: the
-   * turn-start door queues the words instead of firing them into a wire
-   * already witnessed to refuse — and the drain holds until the lock's
-   * clearing releases it. */
-  authLocked?(patchbayAgentId: PatchbayAgentId): boolean;
+  /** Whether the agent's standing auth lock holds its prompts — a logout
+   * witnessed here. While it does, no turn may start: the turn-start door
+   * queues the words instead of firing them into a wire the user signed
+   * out of — and the drain holds until a sign-in releases them. Any other
+   * lock holds nothing: a prompt is what reads it. */
+  promptsHeld?(patchbayAgentId: PatchbayAgentId): boolean;
   /** A zero-turn re-mint gave the session a new id on the agent's side —
    * what keys on that id outside this store (the last-open pointer)
    * follows it. */
@@ -2289,10 +2289,10 @@ export class SessionsStore {
   }
 
   /** Whether the session's agent stands signed out — its turns hold, never
-   * fire into a wire already witnessed to refuse. */
-  locked(patchbaySessionId: PatchbaySessionId): boolean {
+   * fire into a wire the user signed out of. */
+  signedOut(patchbaySessionId: PatchbaySessionId): boolean {
     const patchbayAgentId = this.agentFor(patchbaySessionId);
-    return patchbayAgentId !== undefined && this.hooks.authLocked?.(patchbayAgentId) === true;
+    return patchbayAgentId !== undefined && this.hooks.promptsHeld?.(patchbayAgentId) === true;
   }
 
   /** Whether a turn may start on the session now, as far as its own facts
@@ -2300,7 +2300,7 @@ export class SessionsStore {
    * session is the gates' to know. */
   turnAllowed(patchbaySessionId: PatchbaySessionId): boolean {
     const patchbayAgentId = this.agentFor(patchbaySessionId);
-    return patchbayAgentId !== undefined && this.pool.get(patchbayAgentId)?.status === "running" && !this.locked(patchbaySessionId);
+    return patchbayAgentId !== undefined && this.pool.get(patchbayAgentId)?.status === "running" && !this.signedOut(patchbaySessionId);
   }
 
   /** Ends here the session's turn that was told to stop and is still owed
@@ -2347,7 +2347,7 @@ export class SessionsStore {
     const attached = this.sessions.get(patchbaySessionId);
     const known = this.known.get(patchbaySessionId);
     if (attached === undefined || known === undefined) throw new Error(this.notAttached(patchbaySessionId));
-    if (this.locked(patchbaySessionId)) throw new Error(`${known.patchbayAgentId} is signed out`);
+    if (this.signedOut(patchbaySessionId)) throw new Error(`${known.patchbayAgentId} is signed out`);
     if (attached.turn !== null) throw new Error(`session ${patchbaySessionId} has a turn running`);
     const session = attached;
     const { text, parts } = words;

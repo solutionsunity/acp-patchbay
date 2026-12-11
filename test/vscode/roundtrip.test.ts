@@ -39,7 +39,7 @@ type Internal = {
  * field the views come to rely on can't be missing here. */
 const upsert = (id: string, over: Partial<AgentSummary> = {}): Extract<SettingsEvent, { kind: "agentUpserted" }> => ({
   kind: "agentUpserted",
-  agent: { id: id as PatchbayAgentId, name: id, status: "running", needsAuth: false, authMethods: [], version: {}, busy: [], ...over },
+  agent: { id: id as PatchbayAgentId, name: id, status: "running", needsAuth: false, promptsHeld: false, authMethods: [], version: {}, busy: [], ...over },
 });
 
 suite("snapshot/patch round-trip through real webviews", () => {

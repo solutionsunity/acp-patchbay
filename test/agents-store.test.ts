@@ -318,7 +318,7 @@ describe("agents store", () => {
     expect(h.state().sessions.some((s) => s.patchbayAgentId === "gone")).toBe(false);
     expect(h.agents.config("gone" as PatchbayAgentId)).toBeUndefined();
     expect(await h.deps.env.get("gone")).toEqual({});
-    expect(h.agents.authLocked("gone" as PatchbayAgentId)).toBe(false);
+    expect(h.deps.authLocks.lockFor("gone" as PatchbayAgentId)).toBeNull();
     expect(h.deps.composerKnobs.get("gone" as PatchbayAgentId)).toBeUndefined();
     expect(h.deps.usedCapabilities.list().some((r) => r.id === "gone")).toBe(false);
     expect(existsSync(probe)).toBe(false);
@@ -346,7 +346,7 @@ describe("agents store", () => {
   it("auth evidence for an agent with no saved config writes nothing", () => {
     const h = harness();
     h.agents.noteAuthWireFact("ghost" as PatchbayAgentId, "session/new", "auth_required", new Date().toISOString(), "log in");
-    expect(h.agents.authLocked("ghost" as PatchbayAgentId)).toBe(false);
+    expect(h.deps.authLocks.lockFor("ghost" as PatchbayAgentId)).toBeNull();
     expect(h.events().some((e) => e.kind === "agentUpserted" && e.agent.id === "ghost")).toBe(false);
   });
 
@@ -1108,7 +1108,7 @@ describe("the gates", () => {
 
     close?.(1);
     await login;
-    expect(h.agents.authLocked("tl" as PatchbayAgentId)).toBe(true);
+    expect(h.deps.authLocks.lockFor("tl" as PatchbayAgentId)).not.toBeNull();
     await h.gates.stopAll();
   });
 
@@ -1188,7 +1188,7 @@ describe("the gates", () => {
     // The probe and the restart that follow a login need the process the
     // stop ended: neither runs.
     close?.(1);
-    await vi.waitFor(() => expect(h.agents.authLocked("tl" as PatchbayAgentId)).toBe(true), SETTLE);
+    await vi.waitFor(() => expect(h.deps.authLocks.lockFor("tl" as PatchbayAgentId)).not.toBeNull(), SETTLE);
     expect(probes).not.toHaveBeenCalled();
     expect(restarts).not.toHaveBeenCalled();
     expect(h.row("tl" as PatchbayAgentId)?.status).toBe("stopped");

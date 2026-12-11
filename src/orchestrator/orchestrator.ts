@@ -672,7 +672,7 @@ export class Orchestrator {
         cancelAsks: (patchbaySessionId) => this.asks.stopSession(patchbaySessionId),
         endTurnAsks: (patchbaySessionId, turn, stopped) => this.asks.endTurn(patchbaySessionId, turn, stopped),
         cancelSubagentAsks: (patchbaySessionId, subagent) => this.asks.cancelSubagent(patchbaySessionId, subagent),
-        authLocked: (patchbayAgentId) => this.agents.authLocked(patchbayAgentId),
+        promptsHeld: (patchbayAgentId) => this.agents.promptsHeld(patchbayAgentId),
         // the pointer names the session the agent's way, which a re-mint moves
         sessionIdChanged: (patchbaySessionId) => {
           if (this.pointerRow === patchbaySessionId) this.recordPointer(patchbaySessionId);
@@ -819,7 +819,7 @@ export class Orchestrator {
             this.agentView.emit({ kind: "chatConnectResolved" });
           }
         },
-        authCleared: (patchbayAgentId) => this.sessionGates.lockCleared(patchbayAgentId),
+        promptsReleased: (patchbayAgentId) => this.sessionGates.promptsReleased(patchbayAgentId),
         defaultsChanged: (patchbayAgentId) => {
           void this.defaultsEditor.defaultsChanged(patchbayAgentId).catch(this.logCatch(`defaults ${patchbayAgentId}`));
         },

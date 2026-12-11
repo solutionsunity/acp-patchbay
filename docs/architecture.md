@@ -932,18 +932,32 @@ wire fact means for auth.
   `session/new` succeeding.
 - One thing the writer refuses on its own: evidence for an agent whose
   config no longer exists (a terminal login left open across a Remove).
-- **A standing lock is a turn-start precondition** — the consumer side of
-  the authority. The one adjudication every prompt passes (the session
-  gates' `prompt`, ahead of any transcript write or wire call; the drain
-  re-checks the same conditions before taking the next words) treats a
-  lock as a running turn's peer: the words queue as visible held rows —
-  never a fabricated user message fired into a wire already witnessed to
-  refuse, never a silent drop. A turn releases them when it ends; the lock
-  when its clearing drains the held words (`lockCleared`, poked by the one
-  writer). The idle reaper spares sessions holding words. The composer's
-  disabled state is the courtesy telling the user why; the door holds the
-  words, and the store's turn refuses to start under a lock whatever
-  reaches it — the invariant at the writer.
+- **A sign-out is a turn-start precondition; no other lock is** — the
+  consumer side of the authority, decided by the same table
+  (`holdsPrompts`). A witnessed logout holds prompts: the one adjudication
+  every prompt passes (the session gates' `prompt`, ahead of any
+  transcript write or wire call; the drain re-checks the same conditions
+  before taking the next words) treats it as a running turn's peer — the
+  words queue as visible held rows, never a fabricated user message fired
+  into a wire the user signed out of, never a silent drop. A turn releases
+  them when it ends; the sign-out giving way — cleared, or replaced by a
+  lock that holds nothing — drains the held words, as any lock clearing
+  does for words held behind a turn it refused (`promptsReleased`, poked
+  by the one writer). The idle reaper spares sessions holding words.
+  The composer's disabled state is the courtesy telling the user why; the
+  door holds the words, and the store's turn refuses to start after a
+  sign-out whatever reaches it — the invariant at the writer.
+  Every other lock — a request's `auth_required`, a failed or cancelled
+  terminal login, the agent's own `unauthenticated` — holds nothing
+  *(decided 2026-12-10, #202, superseding "a standing lock is a turn-start
+  precondition")*. Each is a word about credentials patchbay cannot read:
+  they may live in the agent's own config, or be fixed outside patchbay,
+  and a prompt is the one thing that reads them — it completes and clears
+  the lock, or fails and raises it again. Holding prompts under such a
+  lock left an agent whose credentials work no way to show it; a clear
+  button would be a conclusion, not evidence, and would hide a true lock
+  until the next prompt failed anyway. The composer stays open with the
+  login pointer beside the words; the card keeps the note and its sign-in.
 
 The generalized rule (state-authority, `.dotagent/rules/`): centralized
 transport is not centralized authority — every fact with more than one
@@ -1361,8 +1375,8 @@ A row without a cwd on record was written before the field existed — the
 first walk that names it stamps it, one that does not drops it. Rows leave
 with their session: delete or close, reconcile, agent removal (every workspace),
 erase-all; a zero-turn re-mint moves the row to the session's new agent
-id. Held words rehydrated behind a standing auth lock stay held;
-opening the session (or the lock clearing) is their release, and a new
+id. Held words rehydrated behind a sign-out stay held;
+opening the session (or the sign-out giving way) is their release, and a new
 prompt sent while held words wait joins the queue *behind* them — order is
 part of the contract. Held words also survive an involuntary drop (crash,
 connection death): only the user discards words — Stop, the row's ×, a delete or close
