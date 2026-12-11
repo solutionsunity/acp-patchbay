@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.4.1 — 2026-12-11
+
+Bug fixes: a failed sign-in no longer shuts the prompt box, and a session
+keeps one tab, also across restarts.
 
 - **A failed sign-in no longer locks the prompt box.** A sign-in that
   failed or was cancelled, or a request the agent refused for its sign-in,
