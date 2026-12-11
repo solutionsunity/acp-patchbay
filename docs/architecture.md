@@ -707,67 +707,10 @@ flowchart TD
 
 ## Message readers
 
-The pool is the one place an agent's messages enter. What a message *means*
-is owned by one reader per ACP message type (`src/orchestrator/readers/`),
-run at the pool's chokepoint where the message arrives; what leaves the pool
-is the reader's fact, never the raw wire object. The SDK validates the
-agent's notifications and requests; a response arrives exactly as the agent
-shaped it, so its reader checks what it takes — identity is structural (a
-`session/new` without a sessionId fails its call), everything else degrades
-to absent, noted. A capability is declared only in its own shape (an object,
-or true), and an agent's malformed name never costs its version.
-
-- **One rule.** An absent field is unchanged — never a default — except where
-  the spec names one (an announced tool call is pending, of kind other, until
-  it says otherwise). A field patchbay renders is rendered; one nothing
-  renders yet rides the fact, so a surface can take it up without going back
-  to the wire; a vendor's field stays in `_meta`, read by its extension
-  module.
-- **One message type, one reader.** Every consumer of a type reads the same
-  fact: a tool call is read once, for the session's stream and for a
-  permission request alike.
-- **Nothing dropped without a word.** Every `session/update` kind has one
-  fate, decided at compile time: read into a fact, or *carried* — shown in
-  the transcript as the agent sent it, its kind on a dim line and its payload
-  a click away, until a surface of its own is decided. What a reader can't
-  take — a kind with no surface, a value it ignores, an update for a session
-  not open here — is a note in the Output channel, said once per agent,
-  place and note: the one way a user sees it without the wire log.
-
-Every message is read this way: `session/update` (content, tool calls,
-plans, commands, usage, title, knobs, sub-agents and the messages between
-sessions); the agent's own requests
-(`session/request_permission`, files, terminals, elicitation); and the
-answers to every request patchbay sends (`initialize`, the session
-lifecycle, `session/list`, `session/prompt`, `session/set_config_option`) —
-a session response's knobs through the one normalizer with the extension
-doors, where the raw response is read. An agent's error is thrown, not
-handed over, so it is read where it is caught, by the one error reader: its
-message and what its `data` adds (where agents put the reason), and whether
-it bears on auth. A failure the user caused — a turn, a log-in, a knob
-change, a fork — says it where they are, in those words; a background one
-says it in the Output channel.
-
-- **The boundary is held by the compiler.** A hook's parameter carries its
-  type with no import, so an import ban can't hold the line. A test does
-  (`test/wire-boundary.test.ts`): every property read in `src/` whose
-  property the protocol's schema declares must sit in the reader layer — the
-  pool, the readers, the extension modules, the `_meta` table. Building a
-  message to send is not reading one; the two files that read back only
-  what patchbay itself built are named in the test, each with why.
-- **Every caught error is read whole.** In the extension host an error is
-  said through `agentErrorText` — never by its bare message, which drops the
-  reason an agent puts in `data`. A source scan holds it
-  (`test/source-boundaries.test.ts`), with the rule that no code comment
-  names a document.
-- **Code reaches one way.** Shared code reaches neither side; a webview
-  reaches no extension-host code, Node or VS Code; what an agent spawns
-  (`src/mcp`) reaches the extension host only over IPC. A lint rule per
-  directory holds it.
-- **Rendering is pinned.** A wire corpus (`test/wire-corpus.test.ts`) runs
-  the whole `session/update` surface through the real wire, live and as a
-  reload's replay, against golden files: a change to what any agent message
-  renders as is a reviewed diff of the goldens.
+An agent's messages are read once, by one reader per message type, at the
+pool's chokepoint where they arrive, and what leaves the pool is the
+reader's fact. The rules, the tests that hold them, and how readers split by
+protocol version: [the ACP architecture](acp-architecture.md#message-readers).
 
 ## Agent capability matrix
 

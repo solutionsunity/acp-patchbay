@@ -43,6 +43,9 @@ Grouped areas:
 
 Deep dives:
 
+- **[acp-architecture.md](acp-architecture.md)** — how patchbay speaks ACP:
+  version negotiation, the features and readers per version, and the code
+  shared between versions. v1 ships; v2 is the landed design.
 - **[acp-compliance.md](acp-compliance.md)** — patchbay's own conformance to the
   ACP protocol, as facts checked against a pinned SDK version.
 - **[mcp-architecture.md](mcp-architecture.md)** — the remote-MCP-server
