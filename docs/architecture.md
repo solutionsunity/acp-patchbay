@@ -110,16 +110,26 @@ Two webviews, a diagram page, and one near-empty native settings page:
    design deliverable; what architecture fixes now is its information boundary: it knows
    only its current snapshot + patch stream, and can only emit actions. Anything the
    layout wants to show must arrive through that pipe — which is the whole
-   rehydration guarantee. One thing is kept outside the pipe, and it is not
-   the view's: an agent view opened as an editor panel is told by its host
-   what it is — the one session it shows, by its agent and the agent's own
-   id for it, or the whole view — and hands that to the editor, which keeps
-   it with the tab and gives both back after a restart. The editor already
-   records which tabs are open and where; this is the one line it needs to
-   say which is which. The page never reads it, and the host looks the
-   session up afresh in what the agents list *(decided 2026-11-19, #133 —
-   a list of open tabs kept by patchbay would be a second record of what
-   the editor holds)*.
+   rehydration guarantee. A page keeps nothing outside it, the editor's
+   webview state included. An agent view opened in the editor area is an
+   editor over a resource that says what it is —
+   `patchbay:/session/<agent>/<the agent's id for it>/<title>`, or
+   `patchbay:/view/<title>` for the whole view — written by its host. The
+   editor keeps the resource with the tab across a restart and lists it
+   before the tab's page has loaded: the editor restores a background tab
+   unloaded, so the resource is the only way to know which session it is,
+   and a tab already open is brought forward in its own group, never opened
+   a second time. The title is a label only, shown until the page loads;
+   identity is what comes before it, and the host looks the session up
+   afresh in what the agents list. A session the agent gives a new id
+   opens again under it, in its place. *(Decided 2026-12-11, #203,
+   superseding 2026-11-19's tab memo, #133: the memo rode the page's
+   webview state, which the editor hands back only when the tab loads, so
+   a click on a session whose tab came back unloaded opened a second tab.
+   The editor already records which tabs are open and where; the resource
+   is that record's own key, not a second record.)* Tabs a 1.4 window kept
+   as webview panels are opened again as the tab each was, once, when the
+   editor returns them.
 2. **Settings** — agents and launch config, capability matrix, MCP servers,
    routing, permission rules. Structured data, low frequency, same render-only
    contract.

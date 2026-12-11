@@ -10,6 +10,13 @@
   other lock keeps its note and its sign-in, but you can send: a prompt
   that completes clears the lock, and one the agent refuses raises it
   again. (#202)
+- **One tab per session, also after a restart.** VS Code brings back a
+  background tab without loading it, and Patchbay couldn't tell which
+  session such a tab held — opening that session from the list opened a
+  second tab, and they piled up across restarts. A session's tab now names
+  its session in its own resource, so Patchbay finds it, loaded or not,
+  and brings it forward where it is. Tabs kept from 1.4 open as their
+  session's tab once, when you click them. (#203)
 
 ## 1.4.0 — 2026-12-09
 

@@ -36,7 +36,8 @@ import { EditorStateHost } from "./editor-state-host";
 import { runLoginTask } from "./login-task";
 import { SelfVersionHost } from "./self-version-host";
 import { agentErrorText } from "./readers/agent-error";
-import type { ExportPart, PlanView, SessionName } from "../shared/protocol";
+import type { ExportPart, PlanView } from "../shared/protocol";
+import type { SessionName } from "./session-tab";
 import { normalizeRootPath } from "./sessions-store";
 import { openDiagramPanel } from "./webview-host";
 import {

@@ -29,10 +29,11 @@
 //   which is fine — nonce was already the only script source.
 import * as vscode from "vscode";
 import { count } from "../shared/count";
-import type { DiagramState, SessionName, TabMemo, TabMemoMsg, ViewToHost } from "../shared/protocol";
+import type { DiagramState, ViewToHost } from "../shared/protocol";
 import { ATTACHMENTS_DIR } from "./attachments";
 import { ChannelHost, type ChannelEndpoint } from "./channel";
 import type { SurfaceReport } from "./orchestrator";
+import { findSessionTab, readSessionTabPath, sameSessionTab, SESSION_TAB_SCHEME, sessionTabPath, type SessionName, type SessionTab } from "./session-tab";
 import { webviewCsp } from "./webview-csp";
 import type { PatchbaySessionId } from "../shared/ids";
 
@@ -183,8 +184,7 @@ export class AgentViewProvider implements vscode.WebviewViewProvider {
 
 /** An editor-area panel bound to its channel for the panel's lifetime
  * (attach on create, detach + disposable sweep on dispose) — the one
- * WebviewPanel constructor, shared by Settings and the detached agent-view
- * surfaces; an agent surface is kept alive while hidden. */
+ * WebviewPanel constructor, shared by Settings and the diagram page. */
 function boundPanel(
   viewType: string,
   title: string,
@@ -197,8 +197,8 @@ function boundPanel(
   return panel;
 }
 
-/** A panel that exists — one just created, or one the editor kept across a
- * restart and hands back — bound to its channel for its lifetime. */
+/** A panel that exists — one just created, or one the editor hands an
+ * agent tab's page — bound to its channel for its lifetime. */
 function bindPanel(
   panel: vscode.WebviewPanel,
   channel: ChannelEndpoint,
@@ -239,30 +239,31 @@ export interface SessionTabs {
   show(name: SessionName): Promise<{ id: PatchbaySessionId; title: string } | undefined>;
 }
 
-function isTabMemo(value: unknown): value is TabMemo {
-  if (value === null || typeof value !== "object") return false;
-  const { session } = value as Record<string, unknown>;
-  if (session === null) return true;
-  if (typeof session !== "object" || session === undefined) return false;
-  const { patchbayAgentId, sessionId } = session as Record<string, unknown>;
-  return typeof patchbayAgentId === "string" && typeof sessionId === "string";
-}
+const MAIN_TITLE = "Patchbay — Agents";
 
-/** Detached agent-view surfaces (editor-area WebviewPanels, floatable into
- * auxiliary windows for multi-screen): one optional full agent view, plus
- * any number of per-session pinned panels, each a tab or a window. All of them are ordinary
+/** Agent-view surfaces in the editor area (floatable into auxiliary windows
+ * for multi-screen): one optional full agent view, plus any number of
+ * per-session tabs, each a tab or a window. All of them are ordinary
  * render-only webviews on the same multi-view channel — the sidebar keeps
- * working alongside; a pinned panel merely renders one session and ignores
- * the shared active-session pointer. */
-export class AgentPanelHost implements vscode.WebviewPanelSerializer {
-  static readonly VIEW_TYPE = "acpPatchbay.agentPanel";
+ * working alongside; a session's tab merely renders one session and
+ * ignores the shared active-session pointer.
+ *
+ * Each is an editor over a resource that says what it is (session-tab.ts),
+ * which the editor keeps with the tab and can read before the tab's page
+ * has loaded: an editor restores a background tab unloaded, and only its
+ * resource tells which session it is. A tab already open is brought
+ * forward where it is — never opened a second time. */
+export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
+  static readonly VIEW_TYPE = "acpPatchbay.agentTab";
 
   private main: vscode.WebviewPanel | null = null;
   private pinned = new Map<PatchbaySessionId, vscode.WebviewPanel>();
-  /** The pinned panels moved out to a window of their own. */
+  /** The session panels moved out to a window of their own. */
   private floated = new Set<vscode.WebviewPanel>();
-  /** What each panel was last told it is — a session's name can change. */
-  private told = new WeakMap<vscode.WebviewPanel, string>();
+  /** What each loaded panel's resource names. */
+  private tabOf = new WeakMap<vscode.WebviewPanel, SessionTab>();
+  /** Panels being opened again under their session's new name. */
+  private moving = new WeakSet<vscode.WebviewPanel>();
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -271,31 +272,40 @@ export class AgentPanelHost implements vscode.WebviewPanelSerializer {
     private readonly sessions: SessionTabs,
   ) {}
 
-  /** A panel the editor kept across a restart, back in the place it had —
-   * the editor's own record of the tabs, read instead of kept twice. The
-   * panel says what it was; a session this window doesn't hold, or a panel
-   * that says nothing readable, closes. */
-  async deserializeWebviewPanel(panel: vscode.WebviewPanel, memo: unknown): Promise<void> {
-    if (!isTabMemo(memo)) return panel.dispose();
-    if (memo.session === null) {
+  openCustomDocument(uri: vscode.Uri): vscode.CustomDocument {
+    return { uri, dispose: () => {} };
+  }
+
+  /** A tab's page loading — a tab just opened, or one the editor kept across
+   * a restart and shows now, in the place it had. Its resource says what
+   * it is; a session this window doesn't hold, or a resource that says
+   * nothing readable, closes. */
+  async resolveCustomEditor(document: vscode.CustomDocument, panel: vscode.WebviewPanel): Promise<void> {
+    const tab = document.uri.scheme === SESSION_TAB_SCHEME ? readSessionTabPath(document.uri.path) : null;
+    if (tab === null) return panel.dispose();
+    if (tab.kind === "view") {
       if (this.main !== null) return panel.dispose();
       this.main = panel;
-      this.adopt(panel, undefined);
+      panel.title = MAIN_TITLE;
+      this.adopt(panel, tab, undefined);
       return;
     }
     let gone = false;
     const closed = panel.onDidDispose(() => (gone = true));
-    const session = await this.sessions.show(memo.session);
+    const session = await this.sessions.show(tab.name);
     closed.dispose();
     if (gone) return;
     if (session === undefined) return panel.dispose();
-    // The returned tab holds the place the user gave it: one opened for the
-    // same session while this one was being found gives way.
+    // The tab loading now holds the place it has: one loaded earlier for
+    // the same session gives way — a tab kept under the session's earlier
+    // name, or the one it was opened again to replace.
     const opened = this.pinned.get(session.id);
     this.pinned.set(session.id, panel);
-    opened?.dispose();
+    // in the window the one giving way was moved out to, it is that window's tab now
+    if (opened !== undefined && opened !== panel && this.floated.has(opened) && opened.viewColumn === panel.viewColumn) this.floated.add(panel);
+    if (opened !== panel) opened?.dispose();
     panel.title = session.title;
-    this.adopt(panel, session.id);
+    this.adopt(panel, tab, session.id);
   }
 
   /** The reaper-exemption surface: a session shown in its own window is
@@ -304,80 +314,101 @@ export class AgentPanelHost implements vscode.WebviewPanelSerializer {
     return [...this.pinned.keys()];
   }
 
-  /** The whole agent view as an editor panel, floated into a new window. */
+  /** The whole agent view as an editor tab, floated into a new window — or
+   * brought forward where it is. */
   async openMain(): Promise<void> {
     if (this.main !== null) {
       this.main.reveal();
       return;
     }
-    this.main = this.createPanel("Patchbay — Agents", undefined);
+    if (await this.revealKept({ kind: "view" })) return;
+    await this.open({ kind: "view" }, MAIN_TITLE, vscode.ViewColumn.Active, false);
     await this.floatActiveEditor();
   }
 
-  /** One session in its own panel: a tab among the editors, or that tab
-   * moved out to a window of its own. A session already open is brought to
-   * the front where it is — and moved out if it was a tab and a window is
-   * asked for; one already in its window is never moved again. */
+  /** One session in its own tab: among the editors, or moved out to a
+   * window of its own. A session already open is brought to the front
+   * where it is — and moved out if it was a tab and a window is asked for;
+   * one already in its window is never moved again. */
   async openPinned(patchbaySessionId: PatchbaySessionId, title: string, into: "tab" | "window"): Promise<void> {
-    let panel = this.pinned.get(patchbaySessionId);
-    if (panel === undefined) {
-      panel = this.createPanel(title, patchbaySessionId);
-      this.pinned.set(patchbaySessionId, panel);
-    } else {
-      panel.reveal();
+    const loaded = this.pinned.get(patchbaySessionId);
+    if (loaded !== undefined) loaded.reveal();
+    else {
+      const name = this.sessions.nameOf(patchbaySessionId);
+      if (name === undefined) throw new Error(`session ${patchbaySessionId} has no id on its agent yet`);
+      const tab: SessionTab = { kind: "session", name };
+      if (!(await this.revealKept(tab))) await this.open(tab, title, vscode.ViewColumn.Active, false);
     }
-    if (into === "window" && !this.floated.has(panel)) {
+    const panel = this.pinned.get(patchbaySessionId);
+    if (into === "window" && panel !== undefined && !this.floated.has(panel)) {
       this.floated.add(panel);
       await this.floatActiveEditor();
     }
   }
 
+  /** A tab a window from before kept, as it said it was: brought forward
+   * if it is open, otherwise opened in the given place. */
+  async openKept(tab: SessionTab, viewColumn: vscode.ViewColumn): Promise<void> {
+    if (await this.revealKept(tab)) return;
+    if (tab.kind === "view") return this.open(tab, MAIN_TITLE, viewColumn, false);
+    const session = await this.sessions.show(tab.name);
+    if (session !== undefined) await this.open(tab, session.title, viewColumn, false);
+  }
+
   /** Mirror of the sessions list (wired to channel.onChange in extension.ts):
-   * a pinned panel whose session closed disposes — nothing to render, and
-   * agent-truth says the session is gone; titles follow renames. */
+   * a session's panel whose session closed disposes — nothing to render,
+   * and agent-truth says the session is gone; titles follow renames, and a
+   * session the agent gave a new id opens again under it, in its place, so
+   * a later window finds it by its name. */
   syncSessions(sessions: ReadonlyArray<{ id: PatchbaySessionId; title: string }>): void {
     for (const [patchbaySessionId, panel] of [...this.pinned]) {
       const session = sessions.find((s) => s.id === patchbaySessionId);
-      if (session === undefined) panel.dispose();
-      else {
-        if (panel.title !== session.title) panel.title = session.title;
-        this.tell(panel, patchbaySessionId, false);
+      if (session === undefined) {
+        panel.dispose();
+        continue;
       }
+      if (panel.title !== session.title) panel.title = session.title;
+      const name = this.sessions.nameOf(patchbaySessionId);
+      const was = this.tabOf.get(panel);
+      if (name === undefined || was === undefined || sameSessionTab(was, { kind: "session", name }) || this.moving.has(panel)) continue;
+      this.moving.add(panel);
+      // Best-effort: one that doesn't open leaves the tab working under its
+      // earlier name, which only a later window would miss.
+      this.open({ kind: "session", name }, session.title, panel.viewColumn ?? vscode.ViewColumn.Active, !panel.active).then(
+        () => this.moving.delete(panel),
+        () => this.moving.delete(panel),
+      );
     }
   }
 
-  /** Tells a panel what it is, for the editor to keep with its tab: the
-   * one thing a returned panel can be asked. Said again only when it
-   * changed, or when its page asks (it has just loaded). */
-  private tell(panel: vscode.WebviewPanel, pinned: PatchbaySessionId | null, asked: boolean): void {
-    const memo: TabMemo = { session: pinned === null ? null : (this.sessions.nameOf(pinned) ?? null) };
-    // a session with no name yet says nothing: a panel that returned as
-    // "the whole view" would be a different thing
-    const said = pinned !== null && memo.session === null ? null : memo;
-    const key = JSON.stringify(said);
-    if (!asked && this.told.get(panel) === key) return;
-    this.told.set(panel, key);
-    panel.webview.postMessage({ kind: "tabMemo", memo: said } satisfies TabMemoMsg).then(undefined, () => {});
+  /** A tab of this kind already among the editors, loaded or not — brought
+   * forward in its own group: opened anywhere else, the editor would move
+   * it there. */
+  private async revealKept(tab: SessionTab): Promise<boolean> {
+    const listed = vscode.window.tabGroups.all.flatMap((group) =>
+      group.tabs.map((kept) =>
+        kept.input instanceof vscode.TabInputCustom
+          ? { viewColumn: group.viewColumn, viewType: kept.input.viewType, resource: kept.input.uri }
+          : { viewColumn: group.viewColumn },
+      ),
+    );
+    const kept = findSessionTab(listed, AgentPanelHost.VIEW_TYPE, tab);
+    if (kept?.resource === undefined) return false;
+    await vscode.commands.executeCommand("vscode.openWith", kept.resource, AgentPanelHost.VIEW_TYPE, { viewColumn: kept.viewColumn, preview: false });
+    return true;
   }
 
-  private createPanel(title: string, pinPatchbaySessionId: PatchbaySessionId | undefined): vscode.WebviewPanel {
-    const panel = vscode.window.createWebviewPanel(AgentPanelHost.VIEW_TYPE, title, vscode.ViewColumn.Active, {
-      enableScripts: true,
-      retainContextWhenHidden: true,
-    });
-    this.adopt(panel, pinPatchbaySessionId);
-    return panel;
+  private async open(tab: SessionTab, title: string, viewColumn: vscode.ViewColumn, preserveFocus: boolean): Promise<void> {
+    const uri = vscode.Uri.from({ scheme: SESSION_TAB_SCHEME, path: sessionTabPath(tab, title) });
+    await vscode.commands.executeCommand("vscode.openWith", uri, AgentPanelHost.VIEW_TYPE, { viewColumn, preserveFocus, preview: false });
   }
 
   /** A panel made an agent surface: bound to the channel, reported, and
    * forgotten when it goes. */
-  private adopt(panel: vscode.WebviewPanel, pinPatchbaySessionId: PatchbaySessionId | undefined): void {
+  private adopt(panel: vscode.WebviewPanel, tab: SessionTab, pinPatchbaySessionId: PatchbaySessionId | undefined): void {
     const surface = nonce();
     const pinned = pinPatchbaySessionId ?? null;
-    const webview = panel.webview;
-    const asking = webview.onDidReceiveMessage((msg: ViewToHost) => {
-      if (msg.kind === "ready") this.tell(panel, pinned, true);
-    });
+    this.tabOf.set(panel, tab);
     bindPanel(panel, this.channel, this.extensionUri, "agent-view", { id: surface, pinned: pinPatchbaySessionId });
     this.reportSurface(surface, { visible: panel.visible, pinned });
     panel.onDidChangeViewState(() => {
@@ -388,7 +419,6 @@ export class AgentPanelHost implements vscode.WebviewPanelSerializer {
     // listener of the view's state, this host among them (syncSessions),
     // which must not find a panel that no longer exists among its own.
     panel.onDidDispose(() => {
-      asking.dispose();
       this.floated.delete(panel);
       if (this.main === panel) this.main = null;
       if (pinned !== null && this.pinned.get(pinned) === panel) this.pinned.delete(pinned);
@@ -396,9 +426,9 @@ export class AgentPanelHost implements vscode.WebviewPanelSerializer {
     });
   }
 
-  /** The just-created panel is the active editor — moving it out gives the
-   * detached, multi-screen window in one gesture. Best-effort: on a VS Code
-   * without auxiliary windows the panel simply stays an editor tab. */
+  /** The active editor moved out to a new window — the detached,
+   * multi-screen window in one gesture. Best-effort: on a VS Code without
+   * auxiliary windows the tab simply stays an editor tab. */
   private async floatActiveEditor(): Promise<void> {
     try {
       await vscode.commands.executeCommand("workbench.action.moveEditorToNewWindow");

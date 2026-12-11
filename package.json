@@ -51,6 +51,18 @@
     "onWebviewPanel:acpPatchbay.agentPanel"
   ],
   "contributes": {
+    "customEditors": [
+      {
+        "viewType": "acpPatchbay.agentTab",
+        "displayName": "Patchbay agent tab",
+        "selector": [
+          {
+            "filenamePattern": "patchbay-agent-tab-opens-no-file"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
     "colors": [
       {
         "id": "acpPatchbay.brand",

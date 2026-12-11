@@ -5,14 +5,16 @@
 import * as assert from "node:assert";
 import * as vscode from "vscode";
 import type { Orchestrator } from "../../src/orchestrator/orchestrator";
-import type { AgentPanelHost } from "../../src/orchestrator/webview-host";
+import { LegacyAgentPanels } from "../../src/orchestrator/legacy-agent-panels";
+import { SESSION_TAB_SCHEME, sessionTabPath, type SessionTab } from "../../src/orchestrator/session-tab";
+import { AgentPanelHost } from "../../src/orchestrator/webview-host";
 import { fakeAgentConfig } from "./fake-agent-config";
 import { fakeAgentPath, internals, Patchbay } from "./patchbay";
 import { WINDOW_SETTLE, waitFor } from "../support/wait-for";
 
 /** The session tabs open in the window, by their titles, in tab order. */
 const sessionTabs = (): vscode.Tab[] =>
-  vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.includes("acpPatchbay.agentPanel"));
+  vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputCustom && t.input.viewType === AgentPanelHost.VIEW_TYPE);
 const titles = (): string[] => sessionTabs().map((t) => t.label);
 const activeTitle = (): string | undefined => vscode.window.tabGroups.activeTabGroup.activeTab?.label;
 
@@ -67,13 +69,13 @@ suite("sessions layout: the list, each chat in a tab", () => {
     }
   });
 
-  test("a session's tab the editor kept across a restart returns to its session, and one whose session is gone closes", async function () {
+  test("a session's tab the editor kept across a restart returns to its session by its resource, and one whose session is gone closes", async function () {
     this.timeout(60000);
     const pb = await Patchbay.open();
     const { orchestrator, agentPanelHost } = await internals<{ orchestrator: Orchestrator; agentPanelHost: AgentPanelHost }>();
-    // a panel as the editor hands one back: of the agent panel's type, with nothing in it yet
-    const kept = (title: string) =>
-      vscode.window.createWebviewPanel("acpPatchbay.agentPanel", title, vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+    // a tab as the editor loads one it kept: its resource, under the title it had
+    const kept = (tab: SessionTab, title: string) =>
+      vscode.commands.executeCommand("vscode.openWith", vscode.Uri.from({ scheme: SESSION_TAB_SCHEME, path: sessionTabPath(tab, title) }), AgentPanelHost.VIEW_TYPE);
     try {
       const agent = await pb.addAgent(fakeAgentConfig("kept", "Kept Fake", fakeAgentPath(), { turn: [{ type: "chunk", text: "ok" }] }));
       await pb.connect(agent);
@@ -82,22 +84,49 @@ suite("sessions layout: the list, each chat in a tab", () => {
       const name = orchestrator.sessions.pairOf(gamma);
       assert.ok(name !== undefined);
 
-      const back = kept("an older title");
-      await agentPanelHost.deserializeWebviewPanel(back, { session: name });
-      assert.deepStrictEqual(agentPanelHost.pinnedPatchbaySessionIds(), [gamma], "the returned tab is its session's panel");
-      assert.strictEqual(back.title, "gamma", "titled as the session is now");
-      // the one panel of the session: asking for its tab brings this one forward
+      await kept({ kind: "session", name }, "an older title");
+      await waitFor(() => agentPanelHost.pinnedPatchbaySessionIds().includes(gamma), WINDOW_SETTLE, "the returned tab is its session's panel");
+      await waitFor(() => titles().join() === "gamma", WINDOW_SETTLE, "titled as the session is now");
+      // the one tab of the session: asking for its tab brings this one forward
       await vscode.commands.executeCommand("acpPatchbay.detachSession", gamma, "tab");
+      assert.deepStrictEqual(titles(), ["gamma"], "no second tab");
+
+      for (const path of ["/session/kept/no-such-session/stray", "/nonsense"]) {
+        await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.from({ scheme: SESSION_TAB_SCHEME, path }), AgentPanelHost.VIEW_TYPE);
+      }
+      await waitFor(() => titles().join() === "gamma", WINDOW_SETTLE, "a tab with no session here, or nothing readable, closed");
+    } finally {
+      await vscode.window.tabGroups.close(sessionTabs());
+      await pb.removeAdded();
+    }
+  });
+
+  test("a tab a 1.4 window kept opens as the tab it was, in its place, and the old one closes", async function () {
+    this.timeout(60000);
+    const pb = await Patchbay.open();
+    const { orchestrator, agentPanelHost } = await internals<{ orchestrator: Orchestrator; agentPanelHost: AgentPanelHost }>();
+    const failures: unknown[] = [];
+    const legacy = new LegacyAgentPanels(agentPanelHost, (err) => failures.push(err));
+    // a panel as the editor hands one back: of the old type, with nothing in it yet
+    const old = () => vscode.window.createWebviewPanel(LegacyAgentPanels.VIEW_TYPE, "an old tab", vscode.ViewColumn.Active, { enableScripts: true });
+    try {
+      const agent = await pb.addAgent(fakeAgentConfig("legacy", "Legacy Fake", fakeAgentPath(), { turn: [{ type: "chunk", text: "ok" }] }));
+      await pb.connect(agent);
+      const delta = await pb.newSession(agent);
+      await pb.prompt(delta, "delta");
+      const name = orchestrator.sessions.pairOf(delta);
+      assert.ok(name !== undefined);
 
       let closed = 0;
-      for (const memo of [{ session: { patchbayAgentId: agent, sessionId: "no-such-session" } }, undefined, { session: 7 }]) {
-        const stray = kept("stray");
-        stray.onDidDispose(() => closed++);
-        await agentPanelHost.deserializeWebviewPanel(stray, memo);
+      for (const state of [{ session: name }, { session: { patchbayAgentId: agent, sessionId: "no-such-session" } }, undefined, { session: 7 }]) {
+        const panel = old();
+        panel.onDidDispose(() => closed++);
+        await legacy.deserializeWebviewPanel(panel, state);
       }
-      await waitFor(() => closed === 3, WINDOW_SETTLE, "a tab with no session here, or nothing readable, closed");
-      // a tab's label follows its panel's title a moment later
-      await waitFor(() => titles().join() === "gamma", WINDOW_SETTLE, "only the session's own tab is left, under its title");
+      await waitFor(() => closed === 4, WINDOW_SETTLE, "every old tab closed");
+      await waitFor(() => titles().join() === "delta", WINDOW_SETTLE, "the session's old tab opened as its tab");
+      assert.deepStrictEqual(agentPanelHost.pinnedPatchbaySessionIds(), [delta]);
+      assert.deepStrictEqual(failures, []);
     } finally {
       await vscode.window.tabGroups.close(sessionTabs());
       await pb.removeAdded();

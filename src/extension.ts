@@ -2,6 +2,7 @@
 // Copyright 2026 Solutions Unity
 
 import * as vscode from "vscode";
+import { LegacyAgentPanels } from "./orchestrator/legacy-agent-panels";
 import { runLoginTask } from "./orchestrator/login-task";
 import type { Orchestrator } from "./orchestrator/orchestrator";
 import { OrchestratorHost } from "./orchestrator/orchestrator-host";
@@ -65,9 +66,17 @@ export function activate(context: vscode.ExtensionContext): {
 
   context.subscriptions.push(
     host,
-    // The editor keeps an agent panel's tab across a restart and hands it
-    // back here, in the group and place it had.
-    vscode.window.registerWebviewPanelSerializer(AgentPanelHost.VIEW_TYPE, agentPanelHost),
+    // An agent tab is an editor over a resource that says what it is; the
+    // editor keeps it across a restart and loads it here when shown. Kept
+    // alive while hidden, as every agent surface is (webview-host.ts).
+    vscode.window.registerCustomEditorProvider(AgentPanelHost.VIEW_TYPE, agentPanelHost, {
+      webviewOptions: { retainContextWhenHidden: true },
+      supportsMultipleEditorsPerDocument: false,
+    }),
+    vscode.window.registerWebviewPanelSerializer(
+      LegacyAgentPanels.VIEW_TYPE,
+      new LegacyAgentPanels(agentPanelHost, orchestrator.logCatch("tab kept from 1.4")),
+    ),
     // Kept alive while hidden, as every agent surface is (webview-host.ts).
     vscode.window.registerWebviewViewProvider("acpPatchbay.agentView", agentViewProvider, {
       webviewOptions: { retainContextWhenHidden: true },
