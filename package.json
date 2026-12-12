@@ -47,9 +47,6 @@
   ],
   "icon": "media/icon.png",
   "main": "./out/extension.js",
-  "activationEvents": [
-    "onWebviewPanel:acpPatchbay.agentPanel"
-  ],
   "contributes": {
     "customEditors": [
       {

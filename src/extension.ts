@@ -2,7 +2,6 @@
 // Copyright 2026 Solutions Unity
 
 import * as vscode from "vscode";
-import { LegacyAgentPanels } from "./orchestrator/legacy-agent-panels";
 import { runLoginTask } from "./orchestrator/login-task";
 import type { Orchestrator } from "./orchestrator/orchestrator";
 import { OrchestratorHost } from "./orchestrator/orchestrator-host";
@@ -73,10 +72,6 @@ export function activate(context: vscode.ExtensionContext): {
       webviewOptions: { retainContextWhenHidden: true },
       supportsMultipleEditorsPerDocument: false,
     }),
-    vscode.window.registerWebviewPanelSerializer(
-      LegacyAgentPanels.VIEW_TYPE,
-      new LegacyAgentPanels(agentPanelHost, orchestrator.logCatch("old agent tab")),
-    ),
     // Kept alive while hidden, as every agent surface is (webview-host.ts).
     vscode.window.registerWebviewViewProvider("acpPatchbay.agentView", agentViewProvider, {
       webviewOptions: { retainContextWhenHidden: true },

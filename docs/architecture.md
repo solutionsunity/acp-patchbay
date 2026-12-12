@@ -128,8 +128,9 @@ Two webviews, a diagram page, and one near-empty native settings page:
    a click on a session whose tab came back unloaded opened a second tab.
    The editor already records which tabs are open and where; the resource
    is that record's own key, not a second record.)* Tabs a 1.4 window kept
-   as webview panels are opened again as the tab each was, once, when the
-   editor returns them.
+   as webview panels were opened again as the tab each was by 1.4.1 alone,
+   once, when the editor returned them; from 1.4.2 such a tab opens blank
+   and closes like any.
 2. **Settings** — agents and launch config, capability matrix, MCP servers,
    routing, permission rules. Structured data, low frequency, same render-only
    contract.

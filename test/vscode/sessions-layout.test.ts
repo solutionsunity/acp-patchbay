@@ -5,7 +5,6 @@
 import * as assert from "node:assert";
 import * as vscode from "vscode";
 import type { Orchestrator } from "../../src/orchestrator/orchestrator";
-import { LegacyAgentPanels } from "../../src/orchestrator/legacy-agent-panels";
 import { SESSION_TAB_SCHEME, sessionTabPath, type SessionTab } from "../../src/orchestrator/session-tab";
 import { AgentPanelHost } from "../../src/orchestrator/webview-host";
 import { fakeAgentConfig } from "./fake-agent-config";
@@ -102,38 +101,6 @@ suite("sessions layout: the list, each chat in a tab", () => {
         await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.from({ scheme: SESSION_TAB_SCHEME, path }), AgentPanelHost.VIEW_TYPE);
       }
       await waitFor(() => titles().join() === "gamma", WINDOW_SETTLE, "a tab with no session here, or nothing readable, closed");
-    } finally {
-      await vscode.window.tabGroups.close(sessionTabs());
-      await pb.removeAdded();
-    }
-  });
-
-  test("a tab kept as an old webview panel opens as the tab it was, in its place, and the old one closes", async function () {
-    this.timeout(60000);
-    const pb = await Patchbay.open();
-    const { orchestrator, agentPanelHost } = await internals<{ orchestrator: Orchestrator; agentPanelHost: AgentPanelHost }>();
-    const failures: unknown[] = [];
-    const legacy = new LegacyAgentPanels(agentPanelHost, (err) => failures.push(err));
-    // a panel as the editor hands one back: of the old type, with nothing in it yet
-    const old = () => vscode.window.createWebviewPanel(LegacyAgentPanels.VIEW_TYPE, "an old tab", vscode.ViewColumn.Active, { enableScripts: true });
-    try {
-      const agent = await pb.addAgent(fakeAgentConfig("legacy", "Legacy Fake", fakeAgentPath(), { turn: [{ type: "chunk", text: "ok" }] }));
-      await pb.connect(agent);
-      const delta = await pb.newSession(agent);
-      await pb.prompt(delta, "delta");
-      const name = orchestrator.sessions.pairOf(delta);
-      assert.ok(name !== undefined);
-
-      let closed = 0;
-      for (const state of [{ session: name }, { session: { patchbayAgentId: agent, sessionId: "no-such-session" } }, undefined, { session: 7 }]) {
-        const panel = old();
-        panel.onDidDispose(() => closed++);
-        await legacy.deserializeWebviewPanel(panel, state);
-      }
-      await waitFor(() => closed === 4, WINDOW_SETTLE, "every old tab closed");
-      await waitFor(() => titles().join() === "delta", WINDOW_SETTLE, "the session's old tab opened as its tab");
-      assert.deepStrictEqual(agentPanelHost.pinnedPatchbaySessionIds(), [delta]);
-      assert.deepStrictEqual(failures, []);
     } finally {
       await vscode.window.tabGroups.close(sessionTabs());
       await pb.removeAdded();

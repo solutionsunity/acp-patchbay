@@ -14,6 +14,9 @@
   terminal. The shutdown now ends them first. And where VS Code ends
   without a shutdown (a crash, the process killed), the next start now
   finds the agent behind a launcher (a `.cmd`, `npx`) and ends it too. (#205)
+- **A chat tab left open since 1.4.0 may open blank.** If you skipped
+  1.4.1, a chat you had open in its own tab comes back empty once. Close
+  it and open the session again from the list.
 
 ## 1.4.1 — 2026-12-11
 
