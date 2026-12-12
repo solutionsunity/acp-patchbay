@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.4.2 — 2026-12-13
+
+Bug fixes: agents no longer outlive VS Code, and picking the session in
+front in the list brings its tab forward.
 
 - **Picking the session in front brings its tab forward.** In the list
   layout, clicking the session whose tab you last used, while a file or
