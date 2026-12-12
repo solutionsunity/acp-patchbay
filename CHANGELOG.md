@@ -8,6 +8,12 @@
   the header's other sessions, a fork's "Forked from" link — now takes
   you there as Switch Session does: its tab comes forward (the Agent View,
   in the chat layout), with the cursor in its prompt box. (#206)
+- **Agents no longer outlive VS Code.** Closing a window or quitting could
+  leave agents running, for good on Windows: the shutdown stopped at a
+  bookkeeping write VS Code cancels at exit, before ending any agent or
+  terminal. The shutdown now ends them first. And where VS Code ends
+  without a shutdown (a crash, the process killed), the next start now
+  finds the agent behind a launcher (a `.cmd`, `npx`) and ends it too. (#205)
 
 ## 1.4.1 — 2026-12-11
 

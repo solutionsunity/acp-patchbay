@@ -418,19 +418,28 @@ SecretStorage, a sign-in.
   agent process and brokered terminal is recorded at spawn in one
   machine-wide registry — its pid, its command line as the OS reads it back,
   and its owner: the extension host that spawned it — and dropped on its
-  observed exit. A window's shutdown ends every agent and terminal before
-  anything else: VS Code cancels a workspace-state write made while its host
-  terminates, so the reload stamp is written beside the kills, never ahead
-  of them, and closes the Output channel, so a log write is best-effort —
-  lost then, never thrown into what was logging (#205). A window's start
-  ends what gone windows left running: a record is a leftover only once its
-  owner no longer runs (pid gone, or running another command line), and its
-  process is killed only while it still runs the recorded command line. A
-  window still running owns its processes; no other window ends them (#108).
-  Erase-all takes only this window's records. Short programs run to their
-  exit (`--version`, a package warm-up) aren't recorded: they end on their
-  own — a deliberate scope decision. A record from before owners were
-  recorded no longer reads as one, so it is never swept.
+  observed exit. Once an agent answers `initialize`, what runs under its
+  connection is recorded beside it, a record each: the agent behind a shell,
+  a wrapper script or a package launcher, and what the agent has started.
+  The host's death can end the direct child first — on Windows it always
+  does — and a tree is walked only from a live root (Windows has no process
+  groups), so the agent behind a dead launcher is reachable only by a record
+  of its own (#205). A terminal is recorded as it spawned, not what runs
+  under it: nothing marks its launch complete, and only a host that dies
+  without its shutdown leaves one running — a deliberate scope decision. A
+  window's shutdown ends every agent and terminal before anything else: VS
+  Code cancels a workspace-state write made while its host terminates, so
+  the reload stamp is written beside the kills, never ahead of them, and
+  closes the Output channel, so a log write is best-effort — lost then,
+  never thrown into what was logging (#205). A window's start ends what gone
+  windows left running: a record is a leftover only once its owner no longer
+  runs (pid gone, or running another command line), and its process is
+  killed only while it still runs the recorded command line. A window still
+  running owns its processes; no other window ends them (#108). Erase-all
+  takes only this window's records. Short programs run to their exit
+  (`--version`, a package warm-up) aren't recorded: they end on their own —
+  a deliberate scope decision. A record from before owners were recorded no
+  longer reads as one, so it is never swept.
 - Crash → visible immediately; restart is one action. After reconnect: the
   attach ladder — a never-prompted session is minted again on the agent's
   side (nothing agent-side to open; the agent hands it a fresh id, and the

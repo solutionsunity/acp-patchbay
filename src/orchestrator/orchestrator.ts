@@ -530,6 +530,9 @@ export class Orchestrator {
       wireLogActive: () => this.wireLog.active,
       onWireFrame: (patchbayAgentId, direction, line) => this.wireLog.frame(patchbayAgentId, direction, line),
       onProcessSpawned: (process) => this.trackProcess(process, "agent"),
+      onProcessAnswered: (process) => {
+        void this.spawnRegistry.trackLaunch(process).catch(this.logCatch("spawn registry"));
+      },
       onElicitation: async (patchbayAgentId, reading, signal) => {
         if (reading.kind === "invalid") throw RequestError.invalidParams({ reason: reading.why });
         // A question patchbay can't present reaches no one: no user declined

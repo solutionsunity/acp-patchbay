@@ -236,34 +236,65 @@ export async function commandOf(pid: number): Promise<string> {
 export async function commandsOf(pids: readonly number[]): Promise<Map<number, string>> {
   const lines = new Map<number, string>();
   if (pids.length === 0) return lines;
+  const wanted = new Set(pids);
+  for (const row of await processTable()) if (wanted.has(row.pid) && row.command !== "") lines.set(row.pid, row.command);
+  return lines;
+}
+
+/** The live processes under `pid` — its children, theirs, and on down —
+ * each by its command line, in one read of the OS's process table. A
+ * process whose line can't be read is passed through to its own children
+ * but not returned: without its line, a later reader couldn't tell it from
+ * a reused pid. Empty when the table can't be read. */
+export async function descendantsOf(pid: number): Promise<Map<number, string>> {
+  const children = new Map<number, { pid: number; command: string }[]>();
+  for (const row of await processTable()) {
+    const siblings = children.get(row.parent) ?? [];
+    siblings.push(row);
+    children.set(row.parent, siblings);
+  }
+  const found = new Map<number, string>();
+  const seen = new Set([pid]);
+  const queue = [pid];
+  while (queue.length > 0) {
+    for (const child of children.get(queue.shift()!) ?? []) {
+      if (seen.has(child.pid)) continue; // a table read mid-change can loop
+      seen.add(child.pid);
+      queue.push(child.pid);
+      if (child.command !== "") found.set(child.pid, child.command);
+    }
+  }
+  return found;
+}
+
+/** Every process the OS lists: pid, parent, command line ("" when
+ * unreadable). Empty when the table can't be read. */
+async function processTable(): Promise<{ pid: number; parent: number; command: string }[]> {
   if (process.platform === "win32") {
-    const filter = pids.map((pid) => `ProcessId=${pid}`).join(" OR ");
     const answer = await runToExit(
       "powershell",
       [
         "-NoProfile",
         "-Command",
-        `ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter "${filter}" | Select-Object ProcessId, CommandLine)`,
+        "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, CommandLine)",
       ],
       { env: process.env },
     );
     try {
-      for (const row of JSON.parse(answer?.stdout ?? "") as { ProcessId: number; CommandLine: string | null }[]) {
-        const line = row.CommandLine?.trim() ?? "";
-        if (line !== "") lines.set(row.ProcessId, line);
-      }
+      return (JSON.parse(answer?.stdout ?? "") as { ProcessId: number; ParentProcessId: number; CommandLine: string | null }[]).map((row) => ({
+        pid: row.ProcessId,
+        parent: row.ParentProcessId,
+        command: row.CommandLine?.trim() ?? "",
+      }));
     } catch {
-      /* no answer — every pid reads as unreadable */
+      return [];
     }
-    return lines;
   }
-  // `ps` lists what it found and fails only when it found none.
-  const answer = await runToExit("ps", ["-o", "pid=,args=", "-p", pids.join(",")], { env: process.env });
-  for (const row of (answer?.stdout ?? "").split("\n")) {
-    const match = /^\s*(\d+)\s+(.*\S)/.exec(row);
-    if (match !== null) lines.set(Number(match[1]), match[2]!);
-  }
-  return lines;
+  const answer = await runToExit("ps", ["-A", "-o", "pid=,ppid=,args="], { env: process.env });
+  return (answer?.stdout ?? "").split("\n").flatMap((row) => {
+    const match = /^\s*(\d+)\s+(\d+)\s*(.*?)\s*$/.exec(row);
+    return match === null ? [] : [{ pid: Number(match[1]), parent: Number(match[2]), command: match[3]! }];
+  });
 }
 
 export interface OrphanRecord {

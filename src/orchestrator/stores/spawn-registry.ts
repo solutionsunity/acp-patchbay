@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// Persisted record of every process patchbay itself spawned:
-// agent connections and brokered terminals — the direct children, nothing
-// deeper (grandchildren are the agent's own, covered by tree-kill and
-// self-exit). Written at spawn with the command line read back from the OS
+// Persisted record of every process patchbay itself spawned: agent
+// connections and brokered terminals — the direct children — and, once an
+// agent answered, what ran under its connection then: the agent behind a
+// shell, a wrapper script or a package launcher, and whatever the agent
+// started itself. Those reach the record because the host's death can end
+// the direct child first — on Windows always, the child dying with its
+// host — and a tree is walked only from a live root (Windows has no process
+// groups), so the agent behind a dead launcher is reachable only by a
+// record of its own. Written with the command line read back from the OS
 // (record what reality says, compare with what reality says later), cleared
-// on observed exit — whatever survives an abnormal end (crash, OS kill,
-// host death before cleanup ran) is exactly what a later start reaps.
+// on the direct child's observed exit — whatever survives an abnormal end
+// (crash, OS kill, host death before cleanup ran) is exactly what a later
+// start reaps.
 // Machine store: every window of the machine writes here, so each record
 // names its owner — the extension host that spawned it — and a process is a
 // leftover only once its owner is gone; a window still running owns its
 // processes. File-backed, so Settings Sync can never carry it anywhere.
 import { z } from "zod";
 import { logCatch, type Logger, nullLogger } from "../logger";
-import { commandOf, commandsOf, isAlive, reapOrphans, type TrackedProcess } from "../process-tree";
+import { commandOf, commandsOf, descendantsOf, isAlive, reapOrphans, type TrackedProcess } from "../process-tree";
 import { GlobalRecordStore } from "./global-record-store";
 import type { KV } from "./kv";
 import { STORAGE_KEYS } from "./storage-keys";
@@ -71,6 +77,26 @@ export class SpawnRegistryStore extends GlobalRecordStore<SpawnRecord> {
     const [command, owner] = await Promise.all([commandOf(pid), this.host]);
     if (command === "" || owner === null || !process.running()) return;
     await this.upsert({ id: String(pid), pid, command, kind, at: new Date().toISOString(), owner });
+  }
+
+  /** Records what runs under an agent's connection once the agent
+   * answered — the processes its launch ran on the way to the agent, the
+   * agent, and what the agent started — each as an agent record of its
+   * own, let go with the connection's on its exit. What the agent starts
+   * later is reached from them: a tree kill from the agent's process. */
+  async trackLaunch(root: TrackedProcess): Promise<void> {
+    const [members, owner] = await Promise.all([descendantsOf(root.pid), this.host]);
+    if (members.size === 0 || owner === null) return;
+    const ids = new Set([...members.keys()].map(String));
+    for (const pid of members.keys()) this.live.add(pid);
+    root.onExit(() => {
+      for (const pid of members.keys()) this.live.delete(pid);
+      void this.rewrite((current) => current.filter((r) => !ids.has(r.id))).catch(logCatch(this.log, `spawn registry: under ${root.pid}`));
+    });
+    if (!root.running()) return;
+    const at = new Date().toISOString();
+    const records = [...members].map(([pid, command]): SpawnRecord => ({ id: String(pid), pid, command, kind: "agent", at, owner }));
+    await this.rewrite((current) => [...current.filter((r) => !ids.has(r.id)), ...records]);
   }
 
   /** Ends what windows that are gone left running: every record whose owner

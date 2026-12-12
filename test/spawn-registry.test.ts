@@ -133,6 +133,27 @@ describe("what a window spawns", () => {
     await vi.waitFor(() => expect(o.spawnRegistry.list()).toEqual([]), SETTLE);
   });
 
+  it("an agent behind a launcher is recorded beside it once it answers, and let go with it (#205)", async () => {
+    // The launcher stands in for a shell, a wrapper script or a package
+    // launcher: the host's death can end it first, and the agent behind
+    // it is then reachable only by a record of its own.
+    const LAUNCHER = "const c = require('child_process').spawn(process.execPath, [process.argv[1]], { stdio: 'inherit' }); c.on('exit', (code) => process.exit(code ?? 1))";
+    const cwd = await tempDir("patchbay-spawns-");
+    const h = orchestratorHarness(cwd);
+    await h.started;
+    const o = h.orchestrator;
+    const spec = fakeAgent({}, "launched", cwd);
+    await o.pool.connect({ ...spec, args: ["-e", LAUNCHER, ...spec.args] });
+    await vi.waitFor(() => expect(o.spawnRegistry.list()).toHaveLength(2), SETTLE);
+    const launcher = o.spawnRegistry.list().find((r) => r.command.includes("child_process"));
+    const agent = o.spawnRegistry.list().find((r) => r !== launcher);
+    expect(launcher).toBeDefined();
+    expect(agent).toMatchObject({ kind: "agent", owner: launcher!.owner });
+    expect(agent!.command).toContain(spec.args[0]);
+    await o.pool.stop("launched" as PatchbayAgentId);
+    await vi.waitFor(() => expect(o.spawnRegistry.list()).toEqual([]), SETTLE);
+  });
+
   it("a shutdown ends every agent and terminal though its reload stamp is cancelled and its log is closed (#205)", async () => {
     // As VS Code terminates the extension host it cancels a workspace-state
     // write made then, and closes the Output channel: a write to it throws.

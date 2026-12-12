@@ -180,6 +180,10 @@ export interface PoolHooks {
   /** Each agent process as it spawns — for the bookkeeping that outlives
    * a crash. */
   onProcessSpawned?(process: TrackedProcess): void;
+  /** Each agent process once it answered `initialize`: whatever its launch
+   * ran on the way (a shell, a wrapper script, a package launcher) has
+   * reached the agent by then. */
+  onProcessAnswered?(process: TrackedProcess): void;
   /** Patchbay declares fs+terminal unconditionally, so these are
    * required — a declared-but-unhandled method would be exactly the kind of
    * lie bet #2 exists to prevent. Live-buffer reads and pre-gated writes
@@ -716,6 +720,7 @@ export class AgentPool {
         `, protocol ${init.protocolVersion}`,
     );
     this.hooks.onDeclaredCaptured(patchbayAgentId);
+    if (tracked !== null) this.hooks.onProcessAnswered?.(tracked);
     this.setStatus(entry, "running");
     if (entry.declared.authStatus) this.askAuthStatus(entry, patchbayAgentId).catch(logCatch(this.log, `${patchbayAgentId}: auth/status`));
     return entry.declared;
