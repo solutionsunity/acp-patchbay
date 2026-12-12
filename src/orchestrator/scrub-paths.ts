@@ -8,14 +8,14 @@
 // the text spells them; then the shapes a home folder takes anywhere are,
 // for a path on a machine or an account this window knows nothing of.
 
+import { escapeRegExp } from "../shared/regexp";
+
 /** The folders known exactly, each with what stands in for it. */
 export interface KnownFolders {
   workspace: readonly string[];
   temp: string;
   home: string;
 }
-
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Every way a text spells one folder: as it is, with the other slash, as
  * a JSON string holds its backslashes, and as a link encodes it. */
@@ -48,7 +48,7 @@ export function scrubPaths(text: string, known: KnownFolders): string {
   let out = text;
   // A drive's letter and a folder's case are not told apart on Windows,
   // and a text may spell either way: matched without regard to case.
-  for (const [spelling, standIn] of exact) out = out.replace(new RegExp(escaped(spelling), "gi"), standIn);
+  for (const [spelling, standIn] of exact) out = out.replace(new RegExp(escapeRegExp(spelling), "gi"), standIn);
   for (const [shape, standIn] of HOME_SHAPES) out = out.replace(shape, standIn);
   return out;
 }

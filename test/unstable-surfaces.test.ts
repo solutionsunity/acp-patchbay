@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { methods, UNSTABLE_SURFACES } from "../src/orchestrator/acp";
+import { escapeRegExp } from "../src/shared/regexp";
 
 const ROOT = join(__dirname, "..");
 const SCHEMAS = join(ROOT, "node_modules/@agentclientprotocol/sdk/schema/v1");
@@ -53,7 +54,7 @@ const source = execFileSync("git", ["ls-files", "--cached", "--others", "--exclu
  * constant, or (a type) as a name taken from the SDK. */
 function named(surface: string): boolean {
   const path = pathOf.get(surface);
-  const constant = path === undefined ? [] : [`methods\\.${path.replace(/\./g, "\\.")}\\b`];
+  const constant = path === undefined ? [] : [`methods\\.${escapeRegExp(path)}\\b`];
   const type = [`\\bacp\\.${surface}\\b`, `import[^;]*\\b${surface}\\b[^;]*from "(\\.\\./)*\\.?/?acp"`];
   return source.includes(`"${surface}"`) || new RegExp([...constant, ...type].join("|")).test(source);
 }
