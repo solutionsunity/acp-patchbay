@@ -25,6 +25,7 @@ import { listSessions, withFirst } from "../shared/session-list";
 import { timeAgo } from "../shared/time";
 import { actionDoor, type FailureSurfaces, warnCatch } from "./action-door";
 import { buildFailureReport, githubIssueLink } from "./failure-report";
+import { bestEffortLogger, type Logger } from "./logger";
 import { scrubPaths, type KnownFolders } from "./scrub-paths";
 import { REPORT_FAILURE, type ShownFailure } from "../shared/failure-report";
 import { ISSUES_URL, PRODUCT } from "../shared/product";
@@ -137,11 +138,10 @@ export class OrchestratorHost {
   /** Where this extension's built pages live — what a panel opened later
    * loads its bundle from. */
   private readonly extensionUri: vscode.Uri;
-  constructor(
-    context: vscode.ExtensionContext,
-    private readonly log: vscode.LogOutputChannel,
-  ) {
+  private readonly log: Logger;
+  constructor(context: vscode.ExtensionContext, channel: vscode.LogOutputChannel) {
     this.extensionUri = context.extensionUri;
+    const log = (this.log = bestEffortLogger(channel));
 
     // Machine scope lives in a file this extension owns (file-kv.ts), not
     // in globalState: state.vscdb is editor-owned, shared by every

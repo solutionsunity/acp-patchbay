@@ -15,6 +15,7 @@ import * as vscode from "vscode";
 import { selfVersionMoments, type SelfVersionFacts, type SelfVersionMoment } from "./self-version";
 import type { SeenVersionStore } from "./stores/seen-version";
 import { agentErrorText } from "./readers/agent-error";
+import type { Logger } from "./logger";
 
 const ADD_AGENT = "Add your first agent";
 const WHATS_NEW = "What's new";
@@ -24,7 +25,7 @@ export interface SelfVersionDeps {
   seenVersion: SeenVersionStore;
   hasAgents(): boolean;
   openAgentsSettings(): void;
-  log: vscode.LogOutputChannel;
+  log: Logger;
 }
 
 export class SelfVersionHost implements vscode.Disposable {

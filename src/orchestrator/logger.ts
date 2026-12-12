@@ -30,6 +30,23 @@ export function logCatch(log: Logger, context: string): (err: unknown) => void {
   };
 }
 
+/** `sink` with every write best-effort: VS Code closes the Output channel
+ * while its extension host terminates, and a write to it then throws. A
+ * line lost there is only a line; thrown, it would cut short whatever was
+ * logging — a shutdown's kills among them. */
+export function bestEffortLogger(sink: Logger): Logger {
+  const write =
+    (level: keyof Logger) =>
+    (message: string): void => {
+      try {
+        sink[level](message);
+      } catch {
+        /* the channel is closed */
+      }
+    };
+  return { trace: write("trace"), debug: write("debug"), info: write("info"), warn: write("warn"), error: write("error") };
+}
+
 export const nullLogger: Logger = {
   trace: () => {},
   debug: () => {},

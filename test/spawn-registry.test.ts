@@ -12,7 +12,8 @@ import { IDLE, idler } from "./support/idler";
 import { orchestratorHarness } from "./support/orchestrator-harness";
 import { atTestEnd, tempDir } from "./support/teardown";
 import { PROCESS_READS_TIMEOUT, SETTLE } from "./support/wait-for";
-import { commandOf, commandsOf, killTree, trackedChild } from "../src/orchestrator/process-tree";
+import { bestEffortLogger } from "../src/orchestrator/logger";
+import { commandOf, commandsOf, isAlive, killTree, trackedChild } from "../src/orchestrator/process-tree";
 import { MemoryKV } from "../src/orchestrator/stores/kv";
 import { type SpawnRecord, SpawnRegistryStore } from "../src/orchestrator/stores/spawn-registry";
 import { STORAGE_KEYS } from "../src/orchestrator/stores/storage-keys";
@@ -129,6 +130,41 @@ describe("what a window spawns", () => {
     await vi.waitFor(() => expect(o.spawnRegistry.list().map((r) => r.kind).sort()).toEqual(["agent", "terminal"]), SETTLE);
     await o.pool.stop("tracked" as PatchbayAgentId);
     o.clientHost.killAll();
+    await vi.waitFor(() => expect(o.spawnRegistry.list()).toEqual([]), SETTLE);
+  });
+
+  it("a shutdown ends every agent and terminal though its reload stamp is cancelled and its log is closed (#205)", async () => {
+    // As VS Code terminates the extension host it cancels a workspace-state
+    // write made then, and closes the Output channel: a write to it throws.
+    // The host exits as soon as the shutdown settles — the agent must be
+    // gone by then.
+    const cwd = await tempDir("patchbay-spawns-");
+    const cancelled = new (class extends MemoryKV {
+      override update(key: string, value: unknown): Thenable<void> {
+        return key === STORAGE_KEYS.lastConnected ? Promise.reject(new Error("Canceled")) : super.update(key, value);
+      }
+    })();
+    let closed = false;
+    const write = () => {
+      if (closed) throw new Error("Channel has been closed");
+    };
+    // the channel as the host hands it on
+    const log = bestEffortLogger({ trace: write, debug: write, info: write, warn: write, error: write });
+    const h = orchestratorHarness(cwd, { workspaceKV: cancelled, log });
+    await h.started;
+    const o = h.orchestrator;
+    atTestEnd(() => o.clientHost.killAll());
+    await o.pool.connect(fakeAgent({}, "tracked", cwd));
+    await o.permissionRules.set({ commandRules: [{ kind: "command", pattern: `${formatCommandLine(process.execPath, [])} *`, verdict: "allow" }], writeScope: [] });
+    await o.clientHost.createTerminal(
+      { sessionId: "s", command: process.execPath, args: ["-e", IDLE], env: {} },
+      { requester: { patchbaySessionId: "s" as PatchbaySessionId }, cwd },
+    );
+    await vi.waitFor(() => expect(o.spawnRegistry.list().map((r) => r.kind).sort()).toEqual(["agent", "terminal"]), SETTLE);
+    const agent = o.spawnRegistry.list().find((r) => r.kind === "agent")!;
+    closed = true;
+    await o.shutdown();
+    expect(isAlive(agent.pid)).toBe(false);
     await vi.waitFor(() => expect(o.spawnRegistry.list()).toEqual([]), SETTLE);
   });
 });

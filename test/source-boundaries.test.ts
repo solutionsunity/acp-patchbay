@@ -179,4 +179,23 @@ describe("source boundaries", () => {
     expect(hits(files, code(/getConfiguration\([^)]*\)\.update\(/))).toEqual([]);
     expect(hits(files, code(/log(\.\w+)?\(.*\$\{[^}]*(accessToken|refreshToken|apiKey|\.env\b)/))).toEqual([]);
   });
+
+  // VS Code closes the Output channel while its extension host terminates,
+  // and a write to it then throws — into whatever was logging, a
+  // shutdown's kills among them (#205). The channel is made in the
+  // entrypoint and handed to the host, which wraps it once in the logger
+  // whose writes can't throw; nothing else names its type. Blind to the
+  // channel passed on under another type.
+  it("the log channel is written only through the logger that can't throw", () => {
+    const code = (pattern: RegExp) => new RegExp(`^(?!\\s*(//|\\*)).*${pattern.source}`);
+    const entry = join(SRC, "extension.ts");
+    const host = join(SRC, "orchestrator", "orchestrator-host.ts");
+    const files = filesUnder(SRC, /\.tsx?$/);
+    expect(hits(files.filter((file) => file !== entry), code(/createOutputChannel\([^)]*\{\s*log:\s*true/))).toEqual([]);
+    expect(hits(files.filter((file) => file !== host), code(/\bLogOutputChannel\b/))).toEqual([]);
+    expect(hits([host], code(/\bchannel\b(?!\.)/))).toEqual([
+      expect.stringContaining("channel: vscode.LogOutputChannel"),
+      expect.stringContaining("bestEffortLogger(channel)"),
+    ]);
+  });
 });

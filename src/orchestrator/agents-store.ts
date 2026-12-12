@@ -994,10 +994,10 @@ export class AgentsStore implements ConnectionOperations {
     return unfolded && legacy === undefined ? [...sources, { registryId: legacyDefault }] : sources;
   }
 
-  /** Reload-continuation stamp, written before any killing at shutdown —
-   * the running set as it stood when the window went down is what the next
-   * activate restores (if it comes soon enough to be a reload;
-   * last-connected.ts). */
+  /** Reload-continuation stamp — the running set as it stood when the
+   * window went down is what the next activate restores, if it comes soon
+   * enough to be a reload. The set is read as the call is made: a caller
+   * may start its stops right after. */
   stampRunning(): Promise<void> {
     return this.deps.lastConnected.write(
       this.deps.pool.list().filter((v) => v.status === "running").map((v) => v.spec.patchbayAgentId),

@@ -1151,13 +1151,21 @@ export class Orchestrator {
    * sweep is raced against the ~2s VS Code actually waits before killing the host.
    * Whatever this couldn't reach, the next activate's reap covers. */
   async shutdown(): Promise<void> {
-    // Reload-continuation stamp, written before any killing — the running
-    // set as it stood when the window went down is what the next activate
-    // restores (if it comes soon enough to be a reload; last-connected.ts).
-    // A Memento write is milliseconds; it must land inside the budget.
-    await this.agents.stampRunning();
+    // The kills come first and nothing cuts them short: VS Code cancels a
+    // workspace-state write made while its host terminates, and a shutdown
+    // that waited on one ended nothing — every agent and terminal outlived
+    // the window. The reload-continuation stamp (the running set the next
+    // activate restores, if it comes soon enough to be a reload) is read as
+    // the call is made, before any stop changes the set; whether it landed
+    // is read once the kills have had their time.
+    const stamped = this.agents.stampRunning().then(
+      () => ({ landed: true as const }),
+      (err: unknown) => ({ landed: false as const, err }),
+    );
     this.clientHost.killAll();
     await Promise.race([this.endAllWork(), new Promise<void>((resolve) => setTimeout(resolve, 2_000).unref())]);
+    const stamp = await stamped;
+    if (!stamp.landed) this.logCatch("reload stamp")(stamp.err);
   }
 
   /** Every agent stopped, every session's and MCP server's line ended. */
