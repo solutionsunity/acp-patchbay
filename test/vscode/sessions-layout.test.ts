@@ -55,6 +55,13 @@ suite("sessions layout: the list, each chat in a tab", () => {
       await waitFor(() => activeTitle() === "beta", WINDOW_SETTLE, "the status bar's click brought the session's tab forward");
       assert.deepStrictEqual(titles().sort(), ["alpha", "beta"], "and opened no second tab for it");
 
+      // and so does a pick in the list, the same "take me there"
+      await vscode.window.showTextDocument(file);
+      await waitFor(() => activeTitle() !== "beta", WINDOW_SETTLE, "the file in front of the session's tab again");
+      pb.switchTo(beta);
+      await waitFor(() => activeTitle() === "beta", WINDOW_SETTLE, "the list's pick brought the session's tab forward");
+      assert.deepStrictEqual(titles().sort(), ["alpha", "beta"], "and opened no second tab for it");
+
       // back to the chat: the tabs stay, and the view goes its own way again
       pb.act({ kind: "setPreferences", patch: { sessionsLayout: "chat" } });
       await waitFor(() => pb.view.preferences.sessionsLayout === "chat", WINDOW_SETTLE);

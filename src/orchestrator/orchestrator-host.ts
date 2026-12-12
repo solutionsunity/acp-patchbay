@@ -984,10 +984,12 @@ export class OrchestratorHost {
         await this.orchestrator.sessions.syncRunningAgents();
         break;
       case "switchSession":
-        // Switching NEVER closes the session being left — open sessions
-        // stay attached until the idle reaper's full predicate says
-        // otherwise (sessions-store `idle`).
-        this.orchestrator.sessionGates.open(action.patchbaySessionId);
+        // A pick is a "take me there" like any other: in the list layout
+        // the session's tab comes forward even when it is already the one
+        // in front. Switching NEVER closes the session being left — open
+        // sessions stay attached until the idle reaper's full predicate
+        // says otherwise (sessions-store `idle`).
+        await this.orchestrator.revealSession(action.patchbaySessionId);
         break;
       case "forkSession":
         await this.orchestrator.forkSession(action.patchbaySessionId);

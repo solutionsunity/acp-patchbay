@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Picking the session in front brings its tab forward.** In the list
+  layout, clicking the session whose tab you last used, while a file or
+  Settings was in front, did nothing. Picking a session — in the list,
+  the header's other sessions, a fork's "Forked from" link — now takes
+  you there as Switch Session does: its tab comes forward (the Agent View,
+  in the chat layout), with the cursor in its prompt box. (#206)
+
 ## 1.4.1 — 2026-12-11
 
 Bug fixes: a failed sign-in no longer shuts the prompt box, and a session

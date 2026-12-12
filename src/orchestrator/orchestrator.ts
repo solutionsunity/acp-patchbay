@@ -1359,7 +1359,8 @@ export class Orchestrator {
   }
 
   /** Brings a session up in the Agent View — the one path for every
-   * "take me there" (the switch-session command, a notification's Open). */
+   * "take me there" (a pick in the sessions list, the switch-session
+   * command, a notification's Open). */
   async revealSession(patchbaySessionId: PatchbaySessionId): Promise<void> {
     this.sessionGates.open(patchbaySessionId);
     await this.ports.focusComposer();
