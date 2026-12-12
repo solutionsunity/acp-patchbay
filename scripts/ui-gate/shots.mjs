@@ -2332,6 +2332,7 @@ if (runs("options-and-plan")) {
   await p.evaluate((patch) => window.__patch([patch]), speed(true));
   const fast = p.getByRole("switch", { name: "Fast mode" });
   const field = p.locator(".input-foot .knob", { has: fast });
+  await field.waitFor(); // the patch renders on the page's next frame
   check("the model option shows the model icon", (await p.locator(".input-foot .knob .codicon-sparkle").count()) === 1);
   check("fast mode is the speed icon and its switch, its name not written", (await field.locator(".codicon-zap").count()) === 1 && !(await field.innerText()).includes("Fast mode"));
   check("…the switch on", (await fast.getAttribute("aria-checked")) === "true");
