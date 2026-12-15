@@ -43,6 +43,7 @@ import {
   type BinaryInstallSpec,
   type InstalledBinary,
 } from "./stores/binary-installer";
+import { InFlight } from "./in-flight";
 import { agentErrorText } from "./readers/agent-error";
 
 export type RuntimeKind = "node" | "uv";
@@ -306,7 +307,7 @@ export interface LaunchResolveDeps {
  * confirmation and one install — unlocked, they'd stack modals and
  * interleave rm/extract/rename inside the same staging directory. The
  * entry clears on settle so a failed install retries fresh next connect. */
-const inflightInstalls = new Map<string, Promise<InstalledBinary>>();
+const inflightInstalls = new InFlight<string, InstalledBinary>();
 
 /** The digest a download is held to, and what the prompt may say of it. */
 interface Digest {
@@ -336,38 +337,31 @@ function installOnce(
   },
 ): Promise<InstalledBinary> {
   const flightKey = `${catalog.distribution}@${catalog.version}@${deps.cacheRoot}`;
-  let flight = inflightInstalls.get(flightKey);
-  if (flight === undefined) {
-    flight = (async () => {
-      const install = deps.install ?? installBinary;
-      if (await isBinaryInstalled(deps.cacheRoot, catalog.distribution, catalog.version, catalog.cmd)) {
-        return install(deps.cacheRoot, catalog, deps.log);
-      }
-      const own: Digest = { sha256: catalog.sha256, check: catalog.sha256 === null ? "none-published" : "sha256" };
-      const { sha256, check } = gate.digest === undefined ? own : await gate.digest();
-      const allowed = (await deps.confirmDownload?.(gate.ask(check))) ?? true;
-      if (!allowed) throw new Error(gate.declined);
-      deps.onPhase?.(gate.phase);
-      let installed: InstalledBinary;
-      try {
-        installed = await install(deps.cacheRoot, { ...catalog, sha256 }, deps.log);
-      } catch (err) {
-        if (!(err instanceof ChecksumMismatch)) throw err;
-        deps.log.info(`${catalog.distribution} ${catalog.version}: ${agentErrorText(err)} — reading the digest again, downloading once more`);
-        const again = (gate.digest === undefined ? null : (await gate.digest()).sha256) ?? sha256;
-        installed = await install(deps.cacheRoot, { ...catalog, sha256: again }, deps.log);
-      }
-      if (sha256 !== null) deps.log.info(`${catalog.distribution} ${catalog.version}: download matched its SHA-256`);
-      else if (check === "registry-unreachable") {
-        deps.log.warn(`${catalog.distribution} ${catalog.version}: installed unchecked — the ACP registry couldn't be read for its SHA-256`);
-      } else deps.log.info(`${catalog.distribution} ${catalog.version}: installed unchecked — no SHA-256 is published for it`);
-      return installed;
-    })();
-    inflightInstalls.set(flightKey, flight);
-    const clear = () => inflightInstalls.delete(flightKey);
-    flight.then(clear, clear);
-  }
-  return flight;
+  return inflightInstalls.join(flightKey, async () => {
+    const install = deps.install ?? installBinary;
+    if (await isBinaryInstalled(deps.cacheRoot, catalog.distribution, catalog.version, catalog.cmd)) {
+      return install(deps.cacheRoot, catalog, deps.log);
+    }
+    const own: Digest = { sha256: catalog.sha256, check: catalog.sha256 === null ? "none-published" : "sha256" };
+    const { sha256, check } = gate.digest === undefined ? own : await gate.digest();
+    const allowed = (await deps.confirmDownload?.(gate.ask(check))) ?? true;
+    if (!allowed) throw new Error(gate.declined);
+    deps.onPhase?.(gate.phase);
+    let installed: InstalledBinary;
+    try {
+      installed = await install(deps.cacheRoot, { ...catalog, sha256 }, deps.log);
+    } catch (err) {
+      if (!(err instanceof ChecksumMismatch)) throw err;
+      deps.log.info(`${catalog.distribution} ${catalog.version}: ${agentErrorText(err)} — reading the digest again, downloading once more`);
+      const again = (gate.digest === undefined ? null : (await gate.digest()).sha256) ?? sha256;
+      installed = await install(deps.cacheRoot, { ...catalog, sha256: again }, deps.log);
+    }
+    if (sha256 !== null) deps.log.info(`${catalog.distribution} ${catalog.version}: download matched its SHA-256`);
+    else if (check === "registry-unreachable") {
+      deps.log.warn(`${catalog.distribution} ${catalog.version}: installed unchecked — the ACP registry couldn't be read for its SHA-256`);
+    } else deps.log.info(`${catalog.distribution} ${catalog.version}: installed unchecked — no SHA-256 is published for it`);
+    return installed;
+  });
 }
 
 /** A launch that may need a runtime: whose it is (the agent's own, or a

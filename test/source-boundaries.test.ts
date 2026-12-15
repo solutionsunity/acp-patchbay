@@ -198,4 +198,25 @@ describe("source boundaries", () => {
       expect.stringContaining("bestEffortLogger(channel)"),
     ]);
   });
+
+  // A run joined while it is under way — one at a time per key — is joined
+  // through InFlight, written once. Hand-rolled, each copy kept its own map
+  // and its own clearing, and where none was written a pick opened a
+  // session's tab twice. A map of promises stands elsewhere only as another
+  // idea: a parser or a script loaded once and kept, a queue whose each run
+  // waits for the last, the syncs a restore waits on all of. Blind to a map
+  // declared without its type.
+  it("a run joined while under way is joined through the one helper", () => {
+    const promiseMap = /^(?!\s*(\/\/|\*)).*\bMap<[^>]+,\s*Promise</;
+    const allowed = [
+      ["orchestrator", "in-flight.ts"],
+      ["orchestrator", "shell-reading.ts"],
+      ["orchestrator", "defaults-editor.ts"],
+      ["orchestrator", "orchestrator.ts"],
+      ["webview", "shared", "lazy-script.ts"],
+    ].map((path) => join(SRC, ...path));
+    const files = filesUnder(SRC, /\.tsx?$/);
+    expect(hits(files.filter((file) => !allowed.includes(file)), promiseMap)).toEqual([]);
+    expect(hits(allowed, promiseMap)).toHaveLength(allowed.length);
+  });
 });

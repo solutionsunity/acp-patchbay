@@ -77,6 +77,7 @@ import type { PatchbayAgentId, PatchbayMcpServerId, PatchbaySessionId } from "..
 import { rootDelivery } from "../shared/root-delivery";
 import { sessionOffers, type SessionOffers } from "../shared/session-offers";
 import { offerRefusal } from "./session-refusals";
+import { InFlight } from "./in-flight";
 
 export interface SessionsStoreHooks {
   emit(...events: AgentViewEvent[]): void;
@@ -437,9 +438,9 @@ export class SessionsStore {
   /** One `session/list` walk per agent at a time — a re-read asked mid-walk
    * joins the one in flight. Two interleaved walks would each clear the
    * other's close tombstones (closedDuringSync) and race the prune. */
-  private walks = new Map<string, Promise<void>>();
+  private readonly walks = new InFlight<string, void>();
   /** In-flight new sessions by agent (see createSession). */
-  private creating = new Map<PatchbayAgentId, Promise<PatchbaySessionId>>();
+  private readonly creating = new InFlight<PatchbayAgentId, PatchbaySessionId>();
   /** The sessions' transcripts as their updates arrive — prose runs, tool
    * calls and their diffs, replay windows. */
   private readonly stream: SessionStream;
@@ -913,13 +914,7 @@ export class SessionsStore {
    * (findNeverPrompted), and a second ask while the first is still on the
    * wire gets the same one, not a sibling blank shell. */
   createSession(patchbayAgentId: PatchbayAgentId, agentName: string, cwd: string): Promise<PatchbaySessionId> {
-    const inFlight = this.creating.get(patchbayAgentId);
-    if (inFlight !== undefined) return inFlight;
-    const run = this.mintSession(patchbayAgentId, agentName, cwd).finally(() => {
-      if (this.creating.get(patchbayAgentId) === run) this.creating.delete(patchbayAgentId);
-    });
-    this.creating.set(patchbayAgentId, run);
-    return run;
+    return this.creating.join(patchbayAgentId, () => this.mintSession(patchbayAgentId, agentName, cwd));
   }
 
   private async mintSession(patchbayAgentId: PatchbayAgentId, agentName: string, cwd: string): Promise<PatchbaySessionId> {
@@ -1323,13 +1318,7 @@ export class SessionsStore {
   /** Shared by the connect-time sync and the on-demand re-read; capability
    * gating is the callers' business. Coalesced per agent (see `walks`). */
   private walkAgentSessions(patchbayAgentId: PatchbayAgentId): Promise<void> {
-    const inFlight = this.walks.get(patchbayAgentId);
-    if (inFlight !== undefined) return inFlight;
-    const walk = this.readAgentSessions(patchbayAgentId).finally(() => {
-      if (this.walks.get(patchbayAgentId) === walk) this.walks.delete(patchbayAgentId);
-    });
-    this.walks.set(patchbayAgentId, walk);
-    return walk;
+    return this.walks.join(patchbayAgentId, () => this.readAgentSessions(patchbayAgentId));
   }
 
   /** The walk itself — every page merged row by row, the prune only after a

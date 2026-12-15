@@ -51,6 +51,7 @@ import { ownReach, reaches, type Reach } from "../shared/reach";
 import type { WorkspaceId } from "../shared/workspace";
 import { agentErrorText } from "./readers/agent-error";
 import type { RuntimeLaunch } from "./runtime-resolver";
+import { InFlight } from "./in-flight";
 
 type Env = Record<string, string>;
 
@@ -386,7 +387,7 @@ export class McpServersStore {
   private readonly awaiting = new Map<string, { state: string; refused?: string }>();
 
   /** The refresh in flight per credential — see `refreshOnce`. */
-  private readonly refreshing = new Map<string, Promise<void>>();
+  private readonly refreshing = new InFlight<string, void>();
 
   /** One attempt under a connect key: it clears the last one's outcome,
    * and holds its own until dismissed. One the gates told to stop is no
@@ -1138,11 +1139,7 @@ export class McpServersStore {
    * which OAuth 2.1 has the server rotate or bind refresh tokens for, and a
    * rotating server takes a replay for theft. */
   private refreshOnce(patchbayMcpServerId: PatchbayMcpServerId): Promise<void> {
-    const running = this.refreshing.get(patchbayMcpServerId);
-    if (running !== undefined) return running;
-    const run = this.refreshCredential(patchbayMcpServerId).finally(() => this.refreshing.delete(patchbayMcpServerId));
-    this.refreshing.set(patchbayMcpServerId, run);
-    return run;
+    return this.refreshing.join(patchbayMcpServerId, () => this.refreshCredential(patchbayMcpServerId));
   }
 
   /** Refreshes the stored credential if it still needs it. The refresh

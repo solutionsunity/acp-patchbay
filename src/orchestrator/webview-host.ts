@@ -36,6 +36,7 @@ import type { SurfaceReport } from "./orchestrator";
 import { findSessionTab, readSessionTabPath, sameSessionTab, SESSION_TAB_SCHEME, sessionTabPath, type SessionName, type SessionTab } from "./session-tab";
 import { webviewCsp } from "./webview-csp";
 import type { PatchbaySessionId } from "../shared/ids";
+import { InFlight } from "./in-flight";
 
 type Bundle = "agent-view" | "settings" | "diagram";
 
@@ -264,6 +265,8 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
   private tabOf = new WeakMap<vscode.WebviewPanel, SessionTab>();
   /** Panels being opened again under their session's new name. */
   private moving = new WeakSet<vscode.WebviewPanel>();
+  /** A session's tab being opened, until its page has loaded. */
+  private readonly opening = new InFlight<PatchbaySessionId, void>();
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -331,19 +334,31 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
    * where it is — and moved out if it was a tab and a window is asked for;
    * one already in its window is never moved again. */
   async openPinned(patchbaySessionId: PatchbaySessionId, title: string, into: "tab" | "window"): Promise<void> {
-    const loaded = this.pinned.get(patchbaySessionId);
-    if (loaded !== undefined) loaded.reveal();
-    else {
-      const name = this.sessions.nameOf(patchbaySessionId);
-      if (name === undefined) throw new Error(`session ${patchbaySessionId} has no id on its agent yet`);
-      const tab: SessionTab = { kind: "session", name };
-      if (!(await this.revealKept(tab))) await this.open(tab, title, vscode.ViewColumn.Active, false);
-    }
+    await this.bringForward(patchbaySessionId, title);
     const panel = this.pinned.get(patchbaySessionId);
     if (into === "window" && panel !== undefined && !this.floated.has(panel)) {
       this.floated.add(panel);
       await this.floatActiveEditor();
     }
+  }
+
+  /** A session's tab to the front. One pick asks twice — the session put
+   * in front opens its tab, and the composer's focus brings that tab
+   * forward — and a tab still opening is joined, never asked for again:
+   * a second open of it lands when it lands, and pulls the tab back over
+   * wherever the user went meanwhile. */
+  private bringForward(patchbaySessionId: PatchbaySessionId, title: string): Promise<void> {
+    const loaded = this.pinned.get(patchbaySessionId);
+    if (loaded !== undefined) {
+      loaded.reveal();
+      return Promise.resolve();
+    }
+    return this.opening.join(patchbaySessionId, async () => {
+      const name = this.sessions.nameOf(patchbaySessionId);
+      if (name === undefined) throw new Error(`session ${patchbaySessionId} has no id on its agent yet`);
+      const tab: SessionTab = { kind: "session", name };
+      if (!(await this.revealKept(tab))) await this.open(tab, title, vscode.ViewColumn.Active, false);
+    });
   }
 
   /** A tab a window from before kept, as it said it was: brought forward
