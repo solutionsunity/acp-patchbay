@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.4.3 — 2026-12-16
+
+Answered decision cards fold to one line, and a window reopens on the chat
+you left; fixes for Fork, the session in front, and requests an agent
+takes back.
 
 - **Answered cards fold to one line.** A permission, command or file-write
   card, once settled, folds to what was asked and how it ended — by you,
