@@ -2022,8 +2022,13 @@ supplies each agent in its own standard — and ACP carries no channel for it
   agent's request render the change alike, and both lead their answers with
   Open diff: the whole change in VS Code's diff editor, from texts the asks
   store holds only while the ask is open; the tabs close when it ends, found
-  by reading the open tabs, not remembered. A request a rule allows shows its card too, settled by the rule:
-  a rule changes who answers, never what is visible. Agent text on a card is masked for values patchbay handed out. A
+  by reading the open tabs, not remembered. A request a rule decides shows its card too, settled by the rule:
+  a rule changes who answers, never what can be read *(decided 2026-12-15,
+  #210, refining "never what is visible")*. A settled card — any card the
+  asks store no longer waits on — folds to one line: what was asked and how
+  it ended, which the store hands the card as a fact (decided, by you or by
+  a rule with the reasons it gave; stopped; withdrawn), never as words; one
+  click opens it whole. Agent text on a card is masked for values patchbay handed out. A
   request the agent takes back — a permission request, a question, a write
   or a command — settles its card as withdrawn, runs nothing it asked for,
   and is answered request-cancelled; no later click answers it.

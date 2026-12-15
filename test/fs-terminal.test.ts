@@ -92,7 +92,8 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
     // "hello\n" is one line — its newline ends it (diff.test.ts holds the
     // engine's line-counting rules).
     expect(diff.additions).toBe(1);
-    expect(diff.resolution).toEqual({ accepted: true, auto: true });
+    // settled by the rule, naming the place it landed in
+    expect(diff.resolution).toEqual({ status: "decided", by: "rule", choice: { accepted: true }, why: ['"Workspace" is approved on Edits'] });
     expect(h.notified()).toEqual([]); // nothing was ever asked of anyone
     await h.pool.stop("w1" as PatchbayAgentId);
   });
@@ -115,10 +116,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
     // a rejection is the gate working — the brokered path fired
     expect(h.evidence()).toContain("fs.writeTextFile:used");
     const resolvedDiff = h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "diff")!;
-    expect(resolvedDiff.kind === "diff" && resolvedDiff.resolution).toEqual({
-      accepted: false,
-      auto: false,
-    });
+    expect(resolvedDiff.kind === "diff" && resolvedDiff.resolution).toEqual({ status: "decided", by: "user", choice: { accepted: false } });
     await h.pool.stop("w2" as PatchbayAgentId);
   });
 
@@ -226,7 +224,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
     expect(texts.includes("hi from child")).toBe(true);
     // Its card shows settled by the rule — never an ask waiting on anyone,
     // so nothing calls for the user (no session here is on screen).
-    expect(assertKind(h.state().transcripts[patchbaySessionId]?.find((b) => b.kind === "permission"), "permission").resolution).toEqual({ label: "Allowed", auto: true });
+    expect(assertKind(h.state().transcripts[patchbaySessionId]?.find((b) => b.kind === "permission"), "permission").resolution).toMatchObject({ status: "decided", by: "rule", choice: { kind: "allow_once" }, why: [`${NODE} * (workspace)`] });
     expect(h.notified()).toEqual([]);
     await h.pool.stop("c1" as PatchbayAgentId);
   });
@@ -323,7 +321,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
       `command: rejected (-32803 A rule denies the command \`${formatCommandLine(process.execPath, ["-e", "1"])}\` (rule: \`*\`))`,
     );
     expect(h.evidence()).toContain("terminal:used");
-    expect(assertKind(h.state().transcripts[patchbaySessionId]?.find((b) => b.kind === "permission"), "permission").resolution).toEqual({ label: "Rejected", auto: true });
+    expect(assertKind(h.state().transcripts[patchbaySessionId]?.find((b) => b.kind === "permission"), "permission").resolution).toEqual({ status: "decided", by: "rule", choice: { optionId: "reject_once", label: "Reject", kind: "reject_once" }, why: ["* (workspace)"] });
     expect(h.notified()).toEqual([]);
     await h.pool.stop("c2" as PatchbayAgentId);
   });
@@ -345,7 +343,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
     expect(streamedText(patchbaySessionId, h.state())).toContain("permission: allow_once");
     // auto-resolved — the card still shows, settled by the rule
     expect(h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "permission")).toMatchObject({
-      resolution: { label: "Allowed", auto: true },
+      resolution: { status: "decided", by: "rule", choice: { kind: "allow_once" } },
     });
     expect(h.notified()).toEqual([]);
     await h.pool.stop("p1" as PatchbayAgentId);
@@ -514,7 +512,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
     const patchbaySessionId = await h.gates.create("p2w" as PatchbayAgentId, "Fake Agent", workspaceRoot);
     await h.gates.prompt(patchbaySessionId, { text: "go" });
     const card = h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "permission");
-    expect(card).toMatchObject({ resolution: { label: "Withdrawn by the agent", auto: true } });
+    expect(card).toMatchObject({ resolution: { status: "withdrawn" } });
     expect(streamedText(patchbaySessionId, h.state())).toContain("permission: withdrawn -32800");
     await h.pool.stop("p2w" as PatchbayAgentId);
   });
@@ -548,7 +546,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
     await h.gates.prompt(patchbaySessionId, { text: "go" });
 
     const card = assertKind(h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "permission"), "permission");
-    expect(card.resolution).toMatchObject({ label: "Withdrawn by the agent" });
+    expect(card.resolution).toEqual({ status: "withdrawn" });
     expect(streamedText(patchbaySessionId, h.state())).toMatch(/command: rejected \(-32800 /);
     h.asks.answerOption(card.id, "allow_once");
     await expect(readFile(marker, "utf8")).rejects.toThrow();
@@ -570,7 +568,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
       const block = h.state().transcripts[patchbaySessionId]?.find((b) => b.kind === "permission");
       return block?.kind === "permission" && block.resolution !== null ? block : undefined;
     });
-    expect(card.resolution).toMatchObject({ label: "Cancelled — turn stopped" });
+    expect(card.resolution).toEqual({ status: "stopped" });
   });
 
   it("a request the turn left open is answered cancelled when the turn ends on its own — no card stays clickable (#81)", async () => {
@@ -583,7 +581,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
 
     const blocks = h.state().transcripts[patchbaySessionId]!;
     const card = blocks.find((b) => b.kind === "permission");
-    expect(card).toMatchObject({ resolution: { label: "Cancelled — turn stopped", auto: true } });
+    expect(card).toMatchObject({ resolution: { status: "stopped" } });
     // answered before the turn's end lands, never a render apart
     expect(blocks.indexOf(card!)).toBeLessThan(blocks.findIndex((b) => b.kind === "turnEnd"));
     await waitFor(() => streamedText(patchbaySessionId, h.state()).includes("permission: cancelled"));
@@ -637,7 +635,7 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
     const kinds = h.events().map((e) => e.kind);
     expect(kinds).toContain("permissionResolved");
     expect(kinds.indexOf("permissionResolved")).toBeLessThan(kinds.indexOf("sessionClosed"));
-    expect(h.events().find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Cancelled — turn stopped" });
+    expect(h.events().find((e) => e.kind === "permissionResolved")).toMatchObject({ settlement: { status: "stopped" } });
     expect(await turn).toMatchObject({ by: "close" });
     await h.pool.stop("p4" as PatchbayAgentId);
   });

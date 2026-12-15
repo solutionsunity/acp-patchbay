@@ -53,7 +53,11 @@ suite("write scope (issues #56, #102)", () => {
       await pb.setMachineWriteSwitch("sessionRoots", true);
       turnDone = pb.prompt(patchbaySessionId, "go");
       const escape = await pb.openCard(patchbaySessionId, "diff");
-      assert.deepStrictEqual(diffs()[3]!.resolution, { accepted: true, auto: true }, "inside the root: no card to click");
+      assert.deepStrictEqual(
+        diffs()[3]!.resolution,
+        { status: "decided", by: "rule", choice: { accepted: true }, why: ['"Session roots" is approved on Edits'] },
+        "inside the root: no card to click",
+      );
       assert.strictEqual(escape.id, diffs()[4]!.id, "the `..` escape waits on the user");
       await pb.answerDiff(patchbaySessionId, escape, false);
 

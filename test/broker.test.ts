@@ -155,26 +155,26 @@ describe("PermissionBroker.judgeRun", () => {
 describe("PermissionBroker.evaluateFileWrites", () => {
   it("allows paths under the workspace root", async () => {
     const { broker } = harness();
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "src", "a.ts")])).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "src", "a.ts")])).verdict).toBe("allow");
   });
 
   it("asks for paths outside the workspace by default", async () => {
     const { broker } = harness();
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, ["/etc/passwd"])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, ["/etc/passwd"])).verdict).toBe("ask");
   });
 
   it("temp switched on also allows the system temp dir", async () => {
     const { broker, rules } = harness();
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(tmpdir(), "scratch.txt")])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(tmpdir(), "scratch.txt")])).verdict).toBe("ask");
     await rules.set({ commandRules: [], writeScope: [{ location: { kind: "temp" }, on: true }] });
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(tmpdir(), "scratch.txt")])).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(tmpdir(), "scratch.txt")])).verdict).toBe("allow");
   });
 
   it("always ask overrides everything, even inside the workspace — every place kept as set", async () => {
     const { broker, rules } = harness();
     await rules.set({ commandRules: [], writeScope: [{ location: { kind: "alwaysAsk" }, on: true }, { location: { kind: "temp" }, on: true }] });
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.ts")])).toBe("ask");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(tmpdir(), "scratch.txt")])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.ts")])).verdict).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(tmpdir(), "scratch.txt")])).verdict).toBe("ask");
   });
 
   // #102: a folder outside the workspace and temp — an agent's own config
@@ -183,11 +183,11 @@ describe("PermissionBroker.evaluateFileWrites", () => {
     const { broker, machineWriteScope } = harness();
     const hermes = join(dir, "home", ".hermes");
     await mkdir(hermes, { recursive: true });
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(hermes, "config.yaml")])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(hermes, "config.yaml")])).verdict).toBe("ask");
     await machineWriteScope.set([{ location: { kind: "path", path: hermes }, on: true }]);
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(hermes, "config.yaml")])).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(hermes, "config.yaml")])).verdict).toBe("allow");
     // judged where it lands, as the roots are
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [`${hermes}/../escaped.txt`])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [`${hermes}/../escaped.txt`])).verdict).toBe("ask");
   });
 
   it("a folder one project added is approved there and asks everywhere else", async () => {
@@ -197,8 +197,8 @@ describe("PermissionBroker.evaluateFileWrites", () => {
     // another workspace on the same machine: its own rules, the machine's places
     const elsewhere = new PermissionBroker(new PermissionRulesStore(new MemoryKV()), here.asks, here.roots, (text) => text, reader, null, here.machineWriteScope);
     await here.rules.set({ commandRules: [], writeScope: [{ location: { kind: "path", path: infra }, on: true }] });
-    expect(await here.broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(infra, "main.tf")])).toBe("allow");
-    expect(await elsewhere.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(infra, "main.tf")])).toBe("ask");
+    expect((await here.broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(infra, "main.tf")])).verdict).toBe("allow");
+    expect((await elsewhere.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(infra, "main.tf")])).verdict).toBe("ask");
     // the machine never listed it
     expect(here.machineWriteScope.get()).toEqual([]);
   });
@@ -210,20 +210,20 @@ describe("PermissionBroker.evaluateFileWrites", () => {
     await machineWriteScope.set([{ location: { kind: "path", path: hermes }, on: true }, { location: { kind: "alwaysAsk" }, on: true }]);
     await rules.set({ commandRules: [], writeScope: [{ location: { kind: "alwaysAsk" }, on: false }, { location: { kind: "workspace" }, on: false }] });
     // the machine's mute lifted here, the workspace switched off here, the folder as the machine has it
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(hermes, "a")])).toBe("allow");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.ts")])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(hermes, "a")])).verdict).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.ts")])).verdict).toBe("ask");
     await rules.set({ commandRules: [], writeScope: [{ location: { kind: "path", path: hermes }, on: false }] });
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(hermes, "a")])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(hermes, "a")])).verdict).toBe("ask");
   });
 
   // Judged where the write lands, never by the text the agent sent
   // (issue #56).
   it("a `..` that climbs out of the workspace asks — through existing folders and ones the write would create", async () => {
     const { broker } = harness();
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [`${workspaceRoot}/../escaped.txt`])).toBe("ask");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [`${workspaceRoot}/new/../../escaped.txt`])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [`${workspaceRoot}/../escaped.txt`])).verdict).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [`${workspaceRoot}/new/../../escaped.txt`])).verdict).toBe("ask");
     // a `..` that stays inside is still inside
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [`${workspaceRoot}/new/../a.ts`])).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [`${workspaceRoot}/new/../a.ts`])).verdict).toBe("allow");
   });
 
   // "junction": the link Windows lets anyone make (a symlink there needs
@@ -233,27 +233,27 @@ describe("PermissionBroker.evaluateFileWrites", () => {
     await mkdir(join(dir, "elsewhere"));
     await symlink(join(dir, "elsewhere"), join(workspaceRoot, "link"), "junction");
     await symlink(join(dir, "nowhere.txt"), join(workspaceRoot, "dangling"), "junction");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "link", "x.txt")])).toBe("ask");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "dangling")])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "link", "x.txt")])).verdict).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "dangling")])).verdict).toBe("ask");
   });
 
   it("a workspace opened through a symlink is its real folder, whichever spelling the agent uses", async () => {
     const { broker } = harness();
     await symlink(workspaceRoot, join(dir, "ws-link"), "junction");
     granted = [join(dir, "ws-link")];
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.ts")])).toBe("allow");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(dir, "ws-link", "a.ts")])).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.ts")])).verdict).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(dir, "ws-link", "a.ts")])).verdict).toBe("allow");
   });
 
   it("a relative path names no location — it asks", async () => {
     const { broker } = harness();
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, ["a.ts"])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, ["a.ts"])).verdict).toBe("ask");
   });
 
   it("every path must land inside: one outside, or none named, asks", async () => {
     const { broker } = harness();
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.ts"), "/etc/passwd"])).toBe("ask");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.ts"), "/etc/passwd"])).verdict).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [])).verdict).toBe("ask");
   });
 
   // A root added to the session — a framework's source beside the module
@@ -263,11 +263,11 @@ describe("PermissionBroker.evaluateFileWrites", () => {
     const odoo = join(dir, "odoo");
     await mkdir(odoo);
     added = [odoo];
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(odoo, "models.py")])).toBe("ask");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.py")])).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(odoo, "models.py")])).verdict).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.py")])).verdict).toBe("allow");
     await rules.set({ commandRules: [], writeScope: [{ location: { kind: "sessionRoots" }, on: true }, { location: { kind: "workspace" }, on: false }] });
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(odoo, "models.py")])).toBe("allow");
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.py")])).toBe("ask");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(odoo, "models.py")])).verdict).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(workspaceRoot, "a.py")])).verdict).toBe("ask");
   });
 
   it("every workspace folder counts — not only the first", async () => {
@@ -275,7 +275,7 @@ describe("PermissionBroker.evaluateFileWrites", () => {
     const second = join(dir, "second");
     await mkdir(second);
     granted = [workspaceRoot, second];
-    expect(await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(second, "b.ts")])).toBe("allow");
+    expect((await broker.evaluateFileWrites({ patchbaySessionId: "s1" as PatchbaySessionId }, [join(second, "b.ts")])).verdict).toBe("allow");
   });
 });
 
@@ -327,9 +327,17 @@ describe("PermissionBroker.resolveAgentPermissionRequest — an edit or a read i
     await expect(broker.resolveAgentPermissionRequest({ patchbaySessionId: "s1" as PatchbaySessionId }, request("Edit", "edit", inside, options))).resolves.toEqual({
       optionId: "y",
     });
-    // a rule changes who answers, never what is visible
-    expect(events.find((e) => e.kind === "permissionRequested")).toMatchObject({ title: "Edit", call: { toolKind: "edit" } });
-    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Allowed", auto: true });
+    // a rule changes who answers, never what can be read — and the card
+    // names the place that answered, as every standing answer is named
+    const why = '"Workspace" is approved on Edits';
+    expect(events.find((e) => e.kind === "permissionRequested")).toMatchObject({
+      title: "Edit",
+      call: { toolKind: "edit" },
+      facts: [{ label: "allowed", value: why }],
+    });
+    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({
+      settlement: { status: "decided", by: "rule", choice: { kind: "allow_once" }, why: [why] },
+    });
   });
 
   it("a read is judged as a write would be — where writes go unasked, so do reads (#177)", async () => {
@@ -339,7 +347,9 @@ describe("PermissionBroker.resolveAgentPermissionRequest — an edit or a read i
     await expect(broker.resolveAgentPermissionRequest({ patchbaySessionId: "s1" as PatchbaySessionId }, request("Read", "read", inTemp, options))).resolves.toEqual({
       optionId: "y",
     });
-    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Allowed", auto: true });
+    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({
+      settlement: { status: "decided", by: "rule", choice: { kind: "allow_once" }, why: ['"Temp" is approved on Edits'] },
+    });
   });
 
   it("a read outside every place, or under always ask, asks — reads are never freer than writes", async () => {
@@ -410,7 +420,7 @@ describe("PermissionBroker.resolveAgentPermissionRequest — an edit or a read i
     const asked = await cardOf(events, pending);
     withdraw.abort();
     await expect(pending).rejects.toMatchObject({ code: -32800 });
-    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Withdrawn by the agent", auto: true });
+    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ settlement: { status: "withdrawn" } });
     asks.answerOption(asked.patchbayAskId, "y"); // too late: nothing moves
     expect(events.filter((e) => e.kind === "permissionResolved")).toHaveLength(1);
     expect((await audit.tail(5)).some((e) => e.kind === "withdraw")).toBe(true);
@@ -551,7 +561,7 @@ describe("PermissionBroker audit trail", () => {
     // cards resolved visibly, honestly labeled — never left looking open
     const resolved = events.filter((e) => e.kind === "permissionResolved");
     expect(resolved).toHaveLength(2);
-    expect(resolved.every((e) => e.kind === "permissionResolved" && e.label.includes("Cancelled"))).toBe(true);
+    expect(resolved.every((e) => e.kind === "permissionResolved" && e.settlement.status === "stopped")).toBe(true);
     const tail = await audit.tail(10);
     expect(tail.filter((e) => e.kind === "turn-cancelled")).toHaveLength(2);
 
@@ -588,7 +598,7 @@ describe("PermissionBroker audit trail", () => {
     // the same command again is allowed by that rule, its card settled at once
     events.length = 0;
     await expect(broker.gateCommand({ patchbaySessionId: "s1" as PatchbaySessionId }, run("npm run lint"))).resolves.toBe("accepted");
-    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Allowed", auto: true });
+    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ settlement: { status: "decided", by: "rule", choice: { kind: "allow_once" } } });
   });
 });
 
@@ -660,7 +670,7 @@ describe("PermissionBroker.gateCommand — a rule's verdict shows its card", () 
         { label: "allowed", value: "git status — git status (machine)" },
       ],
     });
-    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Allowed", auto: true });
+    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ settlement: { status: "decided", by: "rule", choice: { kind: "allow_once" } } });
   });
 
   it("a rejected run settles its card rejected, naming the command and the rule", async () => {
@@ -678,7 +688,7 @@ describe("PermissionBroker.gateCommand — a rule's verdict shows its card", () 
         { label: "rejected", value: "sudo rm x — word sudo (workspace)" },
       ],
     });
-    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Rejected", auto: true });
+    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ settlement: { status: "decided", by: "rule", choice: { kind: "reject_once" } } });
   });
 
   it("a line that asks says why: the commands no rule answered, and what can't be seen", async () => {
@@ -1094,11 +1104,11 @@ describe("rules and write answers for named agents (#154)", () => {
     const inTemp = [join(tmpdir(), "scratch.txt")];
     const inWorkspace = [join(workspaceRoot, "a.ts")];
     await h.machineWriteScope.set([{ location: { kind: "temp" }, on: true, agents: [A] }]);
-    expect(await h.broker.evaluateFileWrites(sA, inTemp)).toBe("allow");
-    expect(await h.broker.evaluateFileWrites(sB, inTemp)).toBe("ask"); // B goes by the default: temp off
+    expect((await h.broker.evaluateFileWrites(sA, inTemp)).verdict).toBe("allow");
+    expect((await h.broker.evaluateFileWrites(sB, inTemp)).verdict).toBe("ask"); // B goes by the default: temp off
     await h.rules.set({ commandRules: [], writeScope: [{ location: { kind: "alwaysAsk" }, on: true, agents: [B] }] });
-    expect(await h.broker.evaluateFileWrites(sA, inWorkspace)).toBe("allow");
-    expect(await h.broker.evaluateFileWrites(sB, inWorkspace)).toBe("ask"); // muted for B alone
+    expect((await h.broker.evaluateFileWrites(sA, inWorkspace)).verdict).toBe("allow");
+    expect((await h.broker.evaluateFileWrites(sB, inWorkspace)).verdict).toBe("ask"); // muted for B alone
   });
 
   it("with one agent the card's Always allow is one button — saved for that agent, so one added later asks for itself", async () => {
@@ -1165,7 +1175,7 @@ describe("PermissionBroker — the agent's own requests answered by kind (#192)"
     const { broker, events, audit, permissions } = harness();
     permissions.now = layers({ execute: "allow" });
     await expect(broker.resolveAgentPermissionRequest(s1, request("Run npm test", "execute", [], offered))).resolves.toEqual({ optionId: "once" });
-    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Allowed", auto: true });
+    expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ settlement: { status: "decided", by: "rule", choice: { kind: "allow_once" } } });
     expect(factsOf(events)).toEqual([{ label: "allowed", value: "Execute is set to Allow on Permissions, for this machine" }]);
     expect((await audit.tail(5)).at(-1)).toMatchObject({ kind: "auto-allow" });
   });

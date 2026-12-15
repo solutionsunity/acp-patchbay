@@ -306,7 +306,7 @@ describe("a sub-agent's asks", () => {
     const a = child(state(), id, "a")!;
     h.orchestrator.sessions.cancelSubagent(id, a.id);
     await waitFor(() => texts(state().transcripts[a.id]).includes("permission: cancelled"));
-    expect(state().transcripts[id]?.find((b) => b.id === card.id)).toMatchObject({ resolution: { label: "Cancelled — turn stopped" } });
+    expect(state().transcripts[id]?.find((b) => b.id === card.id)).toMatchObject({ resolution: { status: "stopped" } });
   });
 
   it("closing the session answers them, and its sub-agents go with it", async () => {
@@ -332,7 +332,7 @@ describe("a sub-agent's root set", () => {
     await h.orchestrator.sessionGates.prompt(id, { text: "go" });
     const a = child(state(), id, "a")!;
     expect(texts(state().transcripts[a.id])).toEqual(["write: ok"]);
-    expect(state().transcripts[id]?.find((b) => b.kind === "diff")).toMatchObject({ subagent: { id: a.id }, resolution: { accepted: true, auto: true } });
+    expect(state().transcripts[id]?.find((b) => b.kind === "diff")).toMatchObject({ subagent: { id: a.id }, resolution: { status: "decided", by: "rule", choice: { accepted: true } } });
   });
 
   it("its own worktree, and no more: a write there passes, one in the parent's workspace outside it asks", async () => {

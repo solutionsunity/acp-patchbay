@@ -298,13 +298,35 @@ for (const theme of themesOf("themed")) {
   check(`[${theme}] mermaid open-in-editor action present`, (await p.$('[data-streamdown="mermaid-block-actions"] button[title="Open in editor — full size"]')) !== null);
   check(`[${theme}] broken mermaid shows honest fallback`, (await p.$("text=diagram didn't parse")) !== null);
 
+  // ── #210: a settled decision card folds to one line — its subject and
+  // how it ended, the rule named — and opens to the whole card ──
+  const settledLines = p.locator(".card.settled .settled-line");
+  check(`[${theme}] settled cards fold, pending ones don't (${await settledLines.count()})`, (await settledLines.count()) === 2);
+  const ruled = settledLines.filter({ hasText: "git status --short" });
+  const ruledText = ((await ruled.textContent()) ?? "").replace(/\s+/g, " ");
+  check(
+    `[${theme}] a rule-settled command's line names the command and the rule, and hides its cwd and env (${ruledText})`,
+    ruledText.includes('Allow once — by rule: "Always allow terminal commands" is on') && !ruledText.includes("PI_TOOL_CALL_ID"),
+  );
+  const ruledBox = await ruled.boundingBox();
+  check(`[${theme}] a folded card is one line`, ruledBox !== null && ruledBox.height < 34);
+  await ruled.locator("xpath=..").screenshot({ path: `${OUT}/decision-settled-${theme}.png` });
+  const written = settledLines.filter({ hasText: "/ws/src/api.ts" });
+  check(`[${theme}] a settled write's line says who decided it`, ((await written.textContent()) ?? "").includes("Accepted — by you"));
+  await written.click();
+  check(`[${theme}] a click opens the whole card, which folds again from its chevron`, (await p.$$('.card button[title="Fold the card"]')).length === 1);
+  await p.click('.card button[title="Fold the card"]');
+  check(`[${theme}] folded again, it is one line once more`, (await settledLines.count()) === 2);
+  await settledLines.filter({ hasText: "/ws/src/api.ts" }).click();
+  await p.mouse.move(0, 0);
+
   // ── decision cards: the whole change or none of it on the card, Open diff
   // beside the answers while pending — write gate and agent request alike ──
   const tooLarge = await p.$(".card .diff-body.too-large");
   check(`[${theme}] oversize proposal shows none of itself, and says why`, tooLarge !== null && (await p.$$(".card .diff-body.too-large .add")).length === 0);
   const openDiffs = await p.$$('.card .acts button:has-text("Open diff")');
   check(`[${theme}] each pending decision with a change offers Open diff beside its answers (${openDiffs.length})`, openDiffs.length === 2);
-  check(`[${theme}] Open diff left the file header`, (await p.$(".card .diff-file button")) === null);
+  check(`[${theme}] Open diff left the file header`, (await p.$('.card .diff-file button:has-text("Open diff")')) === null);
   check(`[${theme}] small changes show every row (write + request)`, (await p.$$(".card .diff-body:not(.too-large)")).length === 2);
   check(`[${theme}] a request showing its change keeps its raw input closed`, (await p.$('.perm button[title="Show the raw wire payload"][aria-expanded="false"]')) !== null);
   // #170: every permission card's raw input starts folded, its first line
@@ -1055,13 +1077,13 @@ for (const theme of themesOf("themed")) {
   // scrollWidth: an ancestor's overflow:hidden clips the symptom out of
   // every box metric, which is exactly why it shipped unseen. Fences,
   // diagrams, and tables scroll on purpose and are excluded, and a raw
-  // input's one-line preview is cut with an ellipsis on purpose (its own
-  // check holds it inside its card).
+  // input's one-line preview and a settled card's folded line are cut with
+  // an ellipsis on purpose (each has its own check holding it inside).
   const narrow = await p.evaluate(() => {
     const walker = document.createTreeWalker(document.querySelector(".chat"), NodeFilter.SHOW_TEXT);
     let textRight = 0;
     for (let n; (n = walker.nextNode()); ) {
-      if (n.parentElement.closest('pre, svg, [data-streamdown="table-wrapper"], .raw-preview')) continue;
+      if (n.parentElement.closest('pre, svg, [data-streamdown="table-wrapper"], .raw-preview, .settled-line')) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
       const box = range.getBoundingClientRect();
@@ -1070,12 +1092,14 @@ for (const theme of themesOf("themed")) {
     const removers = [...document.querySelectorAll(".queue-row .x, .input-shell .chip-token")];
     return {
       textRight,
+      settledRight: Math.max(0, ...[...document.querySelectorAll(".settled-line")].map((el) => Math.round(el.getBoundingClientRect().right))),
       removers: removers.length,
       xRight: Math.max(...removers.map((el) => Math.round(el.getBoundingClientRect().right))),
       width: window.innerWidth,
     };
   });
   check(`[${theme}] narrow: prose text stays inside the panel (${narrow.textRight} ≤ ${narrow.width})`, narrow.textRight <= narrow.width);
+  check(`[${theme}] narrow: a settled card's folded line stays inside the panel (${narrow.settledRight} ≤ ${narrow.width})`, narrow.settledRight > 0 && narrow.settledRight <= narrow.width);
   check(`[${theme}] narrow: the queue row's × and a staged selection's token stay inside the panel (${narrow.removers} found, ${narrow.xRight} ≤ ${narrow.width})`, narrow.removers === 2 && narrow.xRight <= narrow.width);
   check(`[${theme}] narrow: the token reads as the file's name and lines`, (await p.textContent(".input-shell .chip-token")) === "@form_controller.scss:12-40");
   await p.screenshot({ path: `${OUT}/chat-narrow-${theme}.png`, fullPage: true });

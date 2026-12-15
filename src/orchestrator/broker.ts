@@ -34,6 +34,7 @@ import {
   isPermissionKind,
   type CommandJudgementView,
   type CommandPolicyView,
+  type CommandVerdictView,
   type PermissionKind,
   type PermissionPolicyLayersView,
   type ElicitationAnswer,
@@ -42,8 +43,10 @@ import {
   type PermissionFact,
   type PermissionOptionView,
   type RuleMatchView,
+  type WriteLocation,
+  writeLocationLabel,
 } from "../shared/protocol";
-import type { AskPlace, AsksStore, LinkCompletion, Proposal, Requester } from "./asks-store";
+import { allows, type AskPlace, type AsksStore, type LinkCompletion, type Proposal, type Requester } from "./asks-store";
 import { withdrawnRefusal } from "./client-replies";
 import { judgeCommands, type RuleLayers } from "./command-judge";
 import { computeLineDiff, previewOf } from "./diff";
@@ -67,6 +70,15 @@ const ALLOW_ONCE: PermissionOptionView = { optionId: "allow_once", label: "Allow
 const ALLOW_ALWAYS: PermissionOptionView = { optionId: "allow_always", label: "Always allow", kind: "allow_always" };
 const ALLOW_ALWAYS_ALL: PermissionOptionView = { optionId: "allow_always_all", label: "Always for all agents", kind: "allow_always" };
 const REJECT: PermissionOptionView = { optionId: "reject_once", label: "Reject", kind: "reject_once" };
+
+/** A standing answer to an ask, and — where it isn't to ask — each setting
+ * that gave it, as a card names it. */
+interface Judged {
+  verdict: RuleVerdict;
+  why: readonly string[];
+}
+
+const ASK: Judged = { verdict: "ask", why: [] };
 
 /** The agent behind an ask: who its rules are read for, how a card names
  * it, and whether it is one of several — a grant then says whose it is. */
@@ -108,20 +120,35 @@ function onceOption(verdict: RuleVerdict, options: readonly PermissionOptionView
   return option === undefined ? null : { rule: verdict, option };
 }
 
+/** What decided one command of a line: a rule, or, where none did, the
+ * policy's answer for it. */
+function reasonOf(command: CommandVerdictView, policy: CommandPolicyView): string {
+  return command.by === null ? unruledWhy(policy) : matchLabel(command.by);
+}
+
+/** The commands of a line that set its verdict. */
+function deciding(judgement: CommandJudgementView): readonly CommandVerdictView[] {
+  return judgement.commands.filter((c) => c.verdict === judgement.verdict);
+}
+
 /** What a card says of the judgement: each command that set the line's
- * verdict, and what decided it — a rule, or, where none did, the policy's
- * answer for it — and each part that can't be seen, which got that answer
- * too. */
+ * verdict, and what decided it, and each part that can't be seen, which
+ * got the policy's answer too. */
 function judgementFacts(judgement: CommandJudgementView): PermissionFact[] {
   const unruled = unruledVerdict(judgement.policy);
-  const deciding = judgement.commands
-    .filter((c) => c.verdict === judgement.verdict)
-    .map((c) => ({ label: VERDICT_WORD[c.verdict], value: `${c.text} — ${c.by === null ? unruledWhy(judgement.policy) : matchLabel(c.by)}` }));
+  const decided = deciding(judgement).map((c) => ({ label: VERDICT_WORD[c.verdict], value: `${c.text} — ${reasonOf(c, judgement.policy)}` }));
   const unseen =
     judgement.verdict === unruled
       ? judgement.unreadable.map((u) => ({ label: VERDICT_WORD[unruled], value: `${u.text} — ${u.reason}${unruled === "ask" ? "" : `; ${unruledWhy(judgement.policy)}`}` }))
       : [];
-  return [...deciding, ...unseen];
+  return [...decided, ...unseen];
+}
+
+/** Each setting that gave a line its verdict, once — what a settled card
+ * names as deciding it. A part that can't be seen got the policy's answer. */
+function judgementReasons(judgement: CommandJudgementView): string[] {
+  const unseen = judgement.verdict === unruledVerdict(judgement.policy) && judgement.unreadable.length > 0 ? [unruledWhy(judgement.policy)] : [];
+  return [...new Set([...deciding(judgement).map((c) => reasonOf(c, judgement.policy)), ...unseen])];
 }
 
 export function isUnder(path: string, root: string): boolean {
@@ -213,30 +240,38 @@ export class PermissionBroker {
    * has on — the workspace, the session's added roots, the temp dir, a
    * folder the user added —
    * judged where the write lands, never by the text the agent sent. The
-   * mute, or no path named, asks. */
-  async evaluateFileWrites(requester: Requester, paths: readonly string[]): Promise<RuleVerdict> {
+   * mute, or no path named, asks. An allow names each place a path landed
+   * in. */
+  async evaluateFileWrites(requester: Requester, paths: readonly string[]): Promise<Judged> {
     const on = writeScopeRows(this.machineWriteScope?.get() ?? [], this.rules.get().writeScope, this.agentOf(requester)?.id ?? null)
       .filter((row) => row.on)
       .map((row) => row.location);
-    if (on.some((l) => l.kind === "alwaysAsk") || paths.length === 0) return "ask";
+    if (on.some((l) => l.kind === "alwaysAsk") || paths.length === 0) return ASK;
     const granted = this.grantedRoots(requester);
-    const scope = on.flatMap((l) => {
-      switch (l.kind) {
+    const scope = on.flatMap((location): { location: WriteLocation; root: string }[] => {
+      switch (location.kind) {
         case "workspace":
-          return granted.workspace;
+          return granted.workspace.map((root) => ({ location, root }));
         case "sessionRoots":
-          return granted.added;
+          return granted.added.map((root) => ({ location, root }));
         case "temp":
-          return [tmpdir()];
+          return [{ location, root: tmpdir() }];
         case "path":
-          return [l.path];
+          return [{ location, root: location.path }];
         case "alwaysAsk":
           return [];
       }
     });
-    const roots = (await Promise.all(scope.map(landingOf))).filter((r) => r !== null);
-    const landings = await Promise.all(paths.map(landingOf));
-    return landings.every((l) => l !== null && roots.some((r) => isUnder(l, r))) ? "allow" : "ask";
+    const places = (await Promise.all(scope.map(async ({ location, root }) => ({ location, root: await landingOf(root) })))).filter(
+      (place): place is { location: WriteLocation; root: string } => place.root !== null,
+    );
+    const why = new Set<string>();
+    for (const landing of await Promise.all(paths.map(landingOf))) {
+      const place = landing === null ? undefined : places.find((p) => isUnder(landing, p.root));
+      if (place === undefined) return ASK;
+      why.add(`"${writeLocationLabel(place.location)}" is approved on Edits`);
+    }
+    return { verdict: "allow", why: [...why] };
   }
 
   /** The agent wants structured input from the user: the card goes out and
@@ -314,32 +349,30 @@ export class PermissionBroker {
     // meanwhile answers this request too, before any card was shown.
     const { id, ending } = this.asks.open(requester, "permission", { tool: title, files });
     this.withdrawOn(id, withdrawal);
-    const answer = kind === null ? { verdict: await this.evaluateFileWrites(requester, files), why: null } : this.permissionAnswer(kind);
+    const answer = kind === null ? await this.evaluateFileWrites(requester, files) : this.permissionAnswer(kind);
     const picked = onceOption(answer.verdict, options);
     const facts: PermissionFact[] =
-      answer.why === null
-        ? []
-        : picked !== null
-          ? [{ label: VERDICT_WORD[picked.rule], value: answer.why }]
-          : [{ label: VERDICT_WORD.ask, value: `${answer.why}, but the agent offers no ${answer.verdict === "allow" ? "allow-once" : "reject-once"} option` }];
-    // The card shows either way — an answer changes who answers, never what
-    // is visible — and a standing answer settles it at once.
-    this.asks.show(id, { kind: "options", title: this.redact(title), detail: "", facts, options, call: this.masked(call), proposals }, picked?.rule);
+      picked !== null
+        ? answer.why.map((why) => ({ label: VERDICT_WORD[picked.rule], value: why }))
+        : answer.why.map((why) => ({ label: VERDICT_WORD.ask, value: `${why}, but the agent offers no ${answer.verdict === "allow" ? "allow-once" : "reject-once"} option` }));
+    // The card shows either way — an answer changes who answers, never
+    // what can be read — and a standing answer settles it at once.
+    const rule = picked === null ? undefined : { choice: { kind: "option" as const, option: picked.option }, why: answer.why };
+    this.asks.show(id, { kind: "options", title: this.redact(title), detail: "", facts, options, call: this.masked(call), proposals }, rule);
     const ended = await ending;
     if (ended.end === "withdraw") throw withdrawnRefusal("permission request");
-    if (ended.end === "rule" && picked !== null) return { optionId: picked.option.optionId };
-    if (ended.end === "user" && ended.choice.kind === "option") return { optionId: ended.choice.option.optionId };
+    if ((ended.end === "rule" || ended.end === "user") && ended.choice.kind === "option") return { optionId: ended.choice.option.optionId };
     return { cancelled: true };
   }
 
   /** What a request of `kind` gets, and — where it isn't to ask — the
    * setting that says so, as a card names it. */
-  private permissionAnswer(kind: PermissionKind): { verdict: RuleVerdict; why: string | null } {
+  private permissionAnswer(kind: PermissionKind): Judged {
     const { workspace, effective } = this.permissionPolicy();
     const verdict = effective[kind];
-    if (verdict === "ask") return { verdict, why: null };
+    if (verdict === "ask") return ASK;
     const where = workspace[kind] === null ? "this machine" : "this workspace";
-    return { verdict, why: `${TOOL_KINDS[kind].label} is set to ${PERMISSION_ANSWER[verdict]} on Permissions, for ${where}` };
+    return { verdict, why: [`${TOOL_KINDS[kind].label} is set to ${PERMISSION_ANSWER[verdict]} on Permissions, for ${where}`] };
   }
 
   /** The agent took its request back: the ask settles as withdrawn —
@@ -385,7 +418,7 @@ export class PermissionBroker {
   }
 
   /** Patchbay's own mandatory gate on fs/write_text_file. Always produces a
-   * diff card — auto-accept changes who clicks, never what is visible. An
+   * diff card — auto-accept changes who clicks, never what can be read. An
    * aborted `withdrawal` (the agent withdrew the write) settles it as
    * withdrawn, and nothing is written. */
   async gateFileWrite(
@@ -401,13 +434,14 @@ export class PermissionBroker {
     // What the write replaces — the buffer the user may have edited, not
     // only the disk; a new file diffs against empty, all additions.
     const oldContent = await this.currentText(path).catch(() => "");
-    const allowed = (await this.evaluateFileWrites(requester, [path])) === "allow";
+    const judged = await this.evaluateFileWrites(requester, [path]);
+    const allowed = judged.verdict === "allow";
     const { additions, deletions, lines } = computeLineDiff(oldContent, newContent);
     const proposals = allowed ? [] : [{ path, oldText: oldContent, newText: newContent }];
-    this.asks.show(id, { kind: "write", file: path, additions, deletions, preview: previewOf(lines), proposals }, allowed ? "allow" : undefined);
+    const rule = allowed ? { choice: { kind: "write" as const, accepted: true }, why: judged.why } : undefined;
+    this.asks.show(id, { kind: "write", file: path, additions, deletions, preview: previewOf(lines), proposals }, rule);
     const ended = await ending;
-    if (ended.end === "rule") return ended.allowed ? "accepted" : "rejected";
-    if (ended.end === "user" && ended.choice.kind === "write") return ended.choice.accepted ? "accepted" : "rejected";
+    if ((ended.end === "rule" || ended.end === "user") && ended.choice.kind === "write") return ended.choice.accepted ? "accepted" : "rejected";
     return ended.end === "withdraw" ? "withdrawn" : "cancelled";
   }
 
@@ -431,8 +465,8 @@ export class PermissionBroker {
     const judgement = await this.judgeRun(run, undefined, agent?.id ?? null);
     const asked = judgement.verdict === "ask" ? alwaysRules(judgement) : null;
     const always = asked !== null && this.savable(asked) ? asked : null;
-    // The card shows either way — a rule changes who answers, never what is
-    // visible — and a rule's answer settles it at once, naming the rule.
+    // The card shows either way — a rule changes who answers, never what
+    // can be read — and a rule's answer settles it at once, naming the rule.
     const card = {
       kind: "options" as const,
       title: "Terminal",
@@ -444,10 +478,14 @@ export class PermissionBroker {
       ],
       options: always === null ? [ALLOW_ONCE, REJECT] : [ALLOW_ONCE, ...alwaysOptions(agent), REJECT],
     };
-    this.asks.show(id, card, judgement.verdict === "ask" ? undefined : judgement.verdict);
+    const rule =
+      judgement.verdict === "ask"
+        ? undefined
+        : { choice: { kind: "option" as const, option: judgement.verdict === "allow" ? ALLOW_ONCE : REJECT }, why: judgementReasons(judgement) };
+    this.asks.show(id, card, rule);
     const ended = await ending;
     if (ended.end === "rule") {
-      if (ended.allowed) return "accepted";
+      if (allows(ended.choice)) return "accepted";
       // the rules that said no — none where the line was refused only
       // because no rule decided it, and the user chose that such are
       return { denied: judgement.commands.flatMap((c) => (c.verdict === "deny" && c.by !== null ? [c.by.rule] : [])) };
@@ -459,6 +497,6 @@ export class PermissionBroker {
       const forAll = agent === null || ended.choice.option.optionId === ALLOW_ALWAYS_ALL.optionId;
       await this.persistAllowRules(always, forAll ? "auto" : [agent.id]);
     }
-    return picked === "allow_once" || picked === "allow_always" ? "accepted" : "rejected";
+    return allows(ended.choice) ? "accepted" : "rejected";
   }
 }

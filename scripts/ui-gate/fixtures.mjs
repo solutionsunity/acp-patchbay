@@ -106,7 +106,28 @@ export const chatTranscript = [
       { kind: "context", text: "a" }, { kind: "del", text: "b" },
       { kind: "add", text: "c" }, { kind: "add", text: "d" },
     ],
-    resolution: { accepted: true, auto: false },
+    resolution: { status: "decided", by: "user", choice: { accepted: true } },
+  },
+  // Issue #210: a command a rule allowed — settled, so folded to one line
+  // naming the command and the rule; its cwd, env and rule lines wait
+  // behind a click.
+  {
+    kind: "permission", id: "p-term", title: "Terminal", detail: "git status --short && git diff --stat",
+    facts: [
+      { label: "cwd", value: "/ws" },
+      { label: "env", value: "PI_TOOL_CALL_ID=toolu_01KsYp1ZfUgq5n3E184V1itu" },
+      { label: "allowed", value: 'git status --short — "Always allow terminal commands" is on' },
+      { label: "allowed", value: 'git diff --stat — "Always allow terminal commands" is on' },
+    ],
+    options: [
+      { optionId: "allow_once", label: "Allow once", kind: "allow_once" },
+      { optionId: "reject_once", label: "Reject", kind: "reject_once" },
+    ],
+    resolution: {
+      status: "decided", by: "rule",
+      choice: { optionId: "allow_once", label: "Allow once", kind: "allow_once" },
+      why: ['"Always allow terminal commands" is on'],
+    },
   },
   {
     kind: "permission", id: "p-edit", title: "Approve edit: /ws/src/greet.ts", detail: "", facts: [],

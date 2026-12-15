@@ -1572,6 +1572,9 @@ export interface PermissionOptionView {
   kind: "allow_once" | "allow_always" | "reject_once" | "reject_always";
 }
 
+/** Whether picking the option lets the request through. */
+export const optionAllows = (option: PermissionOptionView): boolean => option.kind === "allow_once" || option.kind === "allow_always";
+
 /** One row an approval card lists under its subject: a condition the
  * request runs under — a command's working directory, each variable it
  * sets. */
@@ -1615,9 +1618,26 @@ export interface PermissionBlock {
   options: readonly PermissionOptionView[];
   /** An agent's own request: the call it asks about. */
   call?: PermissionCallView;
-  /** Set once resolved — by the user or by a rule. Never re-asked in place. */
-  resolution: { label: string; auto: boolean } | null;
+  /** Null while it waits on the user; set once it ended. Never re-asked
+   * in place. */
+  resolution: Settlement<PermissionOptionView> | null;
 }
+
+/** What a write's card was answered with. */
+export interface WriteChoice {
+  accepted: boolean;
+}
+
+/** How a card's ask ended. Decided, with what was picked: by the user, or
+ * by a rule — the user's own standing answer, on whichever page it is set
+ * — each that decided named in `why`. Or ended with no one deciding:
+ * stopped, the turn, session or agent it waited on having ended, or
+ * withdrawn by the agent. */
+export type Settlement<C> =
+  | { status: "decided"; by: "user"; choice: C }
+  | { status: "decided"; by: "rule"; choice: C; why: readonly string[] }
+  | { status: "stopped" }
+  | { status: "withdrawn" };
 
 export type DiffLineKind = "context" | "add" | "del";
 
@@ -1639,8 +1659,8 @@ export interface DiffBlock extends ChangePreview {
   /** Asked by a sub-agent of the session, not the session itself. */
   subagent?: AskedBy;
   file: string;
-  /** null while awaiting the user; auto-accept still shows the diff. */
-  resolution: { accepted: boolean; auto: boolean } | null;
+  /** Null while it waits on the user; set once it ended. */
+  resolution: Settlement<WriteChoice> | null;
 }
 
 export interface TerminalBlock {
@@ -2465,7 +2485,7 @@ export type AgentViewEvent =
       options: readonly PermissionOptionView[];
       call?: PermissionCallView;
     }
-  | { kind: "permissionResolved"; patchbaySessionId: PatchbaySessionId; patchbayAskId: PatchbayAskId; label: string; auto: boolean }
+  | { kind: "permissionResolved"; patchbaySessionId: PatchbaySessionId; patchbayAskId: PatchbayAskId; settlement: Settlement<PermissionOptionView> }
   | {
       kind: "diffProposed";
       patchbaySessionId: PatchbaySessionId;
@@ -2476,7 +2496,7 @@ export type AgentViewEvent =
       deletions: number;
       preview: readonly DiffRow[] | null;
     }
-  | { kind: "diffResolved"; patchbaySessionId: PatchbaySessionId; patchbayAskId: PatchbayAskId; accepted: boolean; auto: boolean }
+  | { kind: "diffResolved"; patchbaySessionId: PatchbaySessionId; patchbayAskId: PatchbayAskId; settlement: Settlement<WriteChoice> }
   | { kind: "terminalStarted"; patchbaySessionId: PatchbaySessionId; blockId: string; command: string }
   | { kind: "terminalOutputAppended"; patchbaySessionId: PatchbaySessionId; blockId: string; chunk: string }
   | { kind: "terminalExited"; patchbaySessionId: PatchbaySessionId; blockId: string; exitCode: number | null; signal?: string }
@@ -3106,7 +3126,7 @@ export function reduceAgentView(
     case "permissionResolved":
       return patchBlock<PermissionBlock>(state, event.patchbaySessionId, event.patchbayAskId, (b) => ({
         ...b,
-        resolution: { label: event.label, auto: event.auto },
+        resolution: event.settlement,
       }));
     case "diffProposed":
       return appendBlock(state, event.patchbaySessionId, {
@@ -3122,7 +3142,7 @@ export function reduceAgentView(
     case "diffResolved":
       return patchBlock<DiffBlock>(state, event.patchbaySessionId, event.patchbayAskId, (b) => ({
         ...b,
-        resolution: { accepted: event.accepted, auto: event.auto },
+        resolution: event.settlement,
       }));
     case "terminalStarted":
       return appendBlock(state, event.patchbaySessionId, {

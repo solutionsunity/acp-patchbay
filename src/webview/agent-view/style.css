@@ -946,6 +946,55 @@ body {
   color: var(--pb-ok);
 }
 
+.resolved.refused,
+.resolved.undecided {
+  color: var(--pb-text-dim);
+}
+
+/* a settled decision card, folded to one line: its mark, its subject, how
+ * it ended — the subject held to under half the line so how it ended
+ * stays readable, each cut short rather than wrapped */
+.settled-line {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.settled-line > .codicon {
+  flex: none;
+}
+
+.settled-line .subject {
+  flex: 0 1 auto;
+  max-width: 45%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settled-line .subject code {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.settled-line .how {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pb-text-dim);
+}
+
+.settled-line.allowed .how,
+.settled-line.allowed > .codicon:first-child {
+  color: var(--pb-ok);
+}
+
 /* diff card */
 .diff-file {
   display: flex;

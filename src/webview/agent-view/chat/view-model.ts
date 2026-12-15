@@ -251,7 +251,7 @@ export function deriveTranscript(
     if (block.kind === "diff") {
       // the fs/write gate's own card: an agent file write even when no
       // tool_call named the path — counted only once actually written
-      if (block.resolution?.accepted === true) {
+      if (block.resolution?.status === "decided" && block.resolution.choice.accepted) {
         files.add(block.file);
         allFiles.add(block.file);
       }

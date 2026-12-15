@@ -74,8 +74,13 @@
         "input": "{\n  \"file_path\": \"/w/c.txt\",\n  \"content\": \"hello\"\n}"
       },
       "resolution": {
-        "label": "Allow once",
-        "auto": false
+        "status": "decided",
+        "by": "user",
+        "choice": {
+          "optionId": "allow_once",
+          "label": "Allow once",
+          "kind": "allow_once"
+        }
       }
     },
     {

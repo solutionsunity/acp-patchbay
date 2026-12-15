@@ -122,7 +122,7 @@ function WriteScopeCards(props: {
           Workspace means every workspace folder; session roots, the folders added to a session —
           the saved roots it started with and any added since. A write is judged by where it lands
           — links and <code>..</code> followed — and surfaces as a diff either way: auto-approve
-          only changes who clicks, not what is visible. Approved places also answer an agent&apos;s
+          only changes who clicks, never what you can read. Approved places also answer an agent&apos;s
           own edit and read asks for you, over the mode you picked for the session; anywhere else, each
           agent&apos;s mode decides when you are asked. An answer applies to every agent unless it
           names the agents it is for: any other agent goes by the next answer down.

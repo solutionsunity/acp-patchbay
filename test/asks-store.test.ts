@@ -81,7 +81,7 @@ describe("AsksStore — an answer that doesn't fit its ask moves nothing", () =>
     asks.answerOption(id, "n");
     pending[0]!.land();
     expect(await ending).toEqual({ end: "user", choice: { kind: "option", option: OPTIONS[1] } });
-    expect(events.at(-1)).toMatchObject({ kind: "permissionResolved", patchbayAskId: id, label: "Reject", auto: false });
+    expect(events.at(-1)).toMatchObject({ kind: "permissionResolved", patchbayAskId: id, settlement: { status: "decided", by: "user", choice: { label: "Reject" } } });
   });
 
   it("an option answer at a write's card moves nothing either", async () => {
@@ -102,7 +102,7 @@ describe("AsksStore — the record before the answer", () => {
     asks.answerOption(id, "y");
 
     // the card resolves at once; the caller waits for the record
-    expect(events.at(-1)).toMatchObject({ kind: "permissionResolved", label: "Allow" });
+    expect(events.at(-1)).toMatchObject({ kind: "permissionResolved", settlement: { status: "decided", by: "user", choice: { label: "Allow" } } });
     expect(await settledYet(ending)).toBe(false);
 
     pending[0]!.land();
@@ -136,7 +136,7 @@ describe("AsksStore — an ask that ends before its card shows", () => {
     const { id, ending } = asks.open({ patchbaySessionId: S1 }, "write", { file: "/w/a.ts" });
     asks.stopSession(S1);
     asks.show(id, { kind: "write", file: "/w/a.ts", additions: 1, deletions: 0, preview: [], proposals: [{ path: "/w/a.ts", oldText: "", newText: "x" }] });
-    asks.show(id, { kind: "write", file: "/w/a.ts", additions: 1, deletions: 0, preview: [], proposals: [] }, "allow"); // a rule's verdict that comes too late
+    asks.show(id, { kind: "write", file: "/w/a.ts", additions: 1, deletions: 0, preview: [], proposals: [] }, { choice: { kind: "write", accepted: true }, why: ["rule"] }); // a rule's verdict that comes too late
     pending[0]!.land();
     expect(await ending).toEqual({ end: "stop" });
     expect(events).toEqual([]);
@@ -220,7 +220,7 @@ describe("AsksStore — an ask's end is said once", () => {
     asks.answerWrite(user.id, true);
     asks.answerWrite(user.id, false); // a second click moves nothing
     const rule = asks.open({ patchbaySessionId: S1 }, "write", { file: "/w/a.ts" });
-    asks.show(rule.id, { ...card, proposals: [] }, "allow");
+    asks.show(rule.id, { ...card, proposals: [] }, { choice: { kind: "write", accepted: true }, why: ["rule"] });
     const stopped = asks.open({ patchbaySessionId: S1 }, "permission", { tool: "Edit" });
     asks.show(stopped.id, { kind: "options", title: "Edit", detail: "", facts: [], options: [], proposals: [change] });
     asks.stopSession(S1);

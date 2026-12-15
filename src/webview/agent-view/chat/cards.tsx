@@ -3,16 +3,49 @@
 
 // The broker-surface cards: permission, diff, terminal — one broker path,
 // one card language (the question card, shown in Settings too, is shared).
-// Each resolves itself through useActions, naming its own block id.
-import type { ReactNode } from "react";
+// Each resolves itself through useActions, naming its own block id. A
+// decision card, once settled, folds to one line — what it was about and
+// how it ended — and opens to the whole card on a click: its job, the
+// decision, is done, and the trace stays where it happened.
+import { useState, type ReactNode } from "react";
 import type { PatchbayAskId, PatchbaySessionId } from "../../../shared/ids";
-import type { ChangePreview, ChatBlock } from "../../../shared/protocol";
+import type { ChangePreview, ChatBlock, Settlement, WriteChoice } from "../../../shared/protocol";
+import { optionAllows } from "../../../shared/protocol";
 import { useActions } from "../../shared/actions";
+import { Disclosure } from "../../shared/disclosure";
 import { CallDetails, TerminalView } from "./blocks";
 import { DiffStatText } from "./diff-stat";
+import { optionWords, settledTone, settledWords, writeAllows, writeWords, type SettledTone } from "./settlement";
 import { toolFileRows } from "./view-model";
 import { Icon } from "../../shared/icon";
 import { Button } from "@/components/ui/button";
+
+const TONE_ICON: Readonly<Record<SettledTone, string>> = { allowed: "check", refused: "close", undecided: "circle-slash" };
+
+/** A settled card's fold: folded until opened, and foldable again. A card
+ * still waiting on the user never folds. */
+function useFold(settled: boolean): { folded: boolean; toggle(): void } {
+  const [open, setOpen] = useState(false);
+  return { folded: settled && !open, toggle: () => setOpen(!open) };
+}
+
+/** A settled card, folded: its subject and how it ended, on one line. */
+function SettledLine({ subject, words, tone, onOpen }: { subject: ReactNode; words: string; tone: SettledTone; onOpen(): void }) {
+  return (
+    <div className="card settled">
+      <Disclosure open={false} onToggle={onOpen} label="Show the whole card" className={`settled-line ${tone}`}>
+        <Icon name={TONE_ICON[tone]} />
+        <span className="subject">{subject}</span>
+        <span className="how">{words}</span>
+      </Disclosure>
+    </div>
+  );
+}
+
+/** The opened settled card's way back to its line. */
+function FoldButton({ onFold }: { onFold(): void }) {
+  return <Disclosure open onToggle={onFold} label="Fold the card" className="ml-auto" />;
+}
 
 /** What is being approved, in full, before the buttons: patchbay's own
  * gates name their command and its facts; an agent's request shows the
@@ -29,7 +62,9 @@ export function PermissionCard({
   roots: readonly string[];
 }) {
   const send = useActions();
-  const pending = block.resolution === null;
+  const { resolution } = block;
+  const pending = resolution === null;
+  const fold = useFold(!pending);
   const changes = Object.entries(block.call?.diffs ?? {});
   // The agent writes these labels, at any length: one wraps rather than
   // being cut, since what the user grants is read whole before granting it.
@@ -44,10 +79,21 @@ export function PermissionCard({
       {o.label}
     </Button>
   ));
+  if (resolution !== null && fold.folded) {
+    return (
+      <SettledLine
+        subject={block.detail !== "" ? <code>{block.detail}</code> : block.title}
+        words={settledWords(resolution, optionWords)}
+        tone={settledTone(resolution, optionAllows)}
+        onOpen={fold.toggle}
+      />
+    );
+  }
   return (
     <div className="card perm">
       <div className="card-hd">
         <Icon name="shield" /> {block.title} — one broker, one rule set
+        {!pending && <FoldButton onFold={fold.toggle} />}
       </div>
       {(block.detail !== "" || block.facts.length > 0) && (
         <div className="q">
@@ -73,16 +119,15 @@ export function PermissionCard({
           rawPreview
         />
       )}
-      {block.resolution === null ? (
+      {resolution === null ? (
         changes.length > 0 ? (
           <DecisionActions patchbayAskId={block.id}>{options}</DecisionActions>
         ) : (
           <div className="acts">{options}</div>
         )
       ) : (
-        <div className="resolved">
-          <Icon name="check" /> {block.resolution.label}
-          {block.resolution.auto ? " (rule)" : ""} · written to decision audit
+        <div className={`resolved ${settledTone(resolution, optionAllows)}`}>
+          <Icon name={TONE_ICON[settledTone(resolution, optionAllows)]} /> {settledWords(resolution, optionWords)} · written to decision audit
         </div>
       )}
     </div>
@@ -92,23 +137,25 @@ export function PermissionCard({
 export function DiffCard({ block }: { block: Extract<ChatBlock, { kind: "diff" }> }) {
   const send = useActions();
   const { resolution } = block;
+  const fold = useFold(resolution !== null);
+  if (resolution !== null && fold.folded) {
+    return (
+      <SettledLine
+        subject={
+          <>
+            <code>{block.file}</code> <DiffStatText stat={block} />
+          </>
+        }
+        words={settledWords(resolution, writeWords)}
+        tone={settledTone(resolution, writeAllows)}
+        onOpen={fold.toggle}
+      />
+    );
+  }
   return (
     <div className="card">
-      <ChangeView
-        file={block.file}
-        change={block}
-        pending={resolution === null}
-        status={
-          resolution !== null && (
-            <span className={resolution.accepted ? "text-ok" : undefined}>
-              <Icon name={resolution.accepted ? "check" : "close"} />{" "}
-              {resolution.accepted
-                ? `${resolution.auto ? "accepted (rule)" : "accepted"} — written to disk`
-                : "rejected — disk untouched"}
-            </span>
-          )
-        }
-      />
+      <ChangeView file={block.file} change={block} pending={resolution === null} status={resolution !== null && <FoldButton onFold={fold.toggle} />} />
+      {resolution !== null && <WriteOutcome resolution={resolution} />}
       {resolution === null && (
         <DecisionActions patchbayAskId={block.id}>
           <Button size="sm" onClick={() => send({ kind: "resolveDiff", patchbayAskId: block.id, accept: true })}>
@@ -123,6 +170,17 @@ export function DiffCard({ block }: { block: Extract<ChatBlock, { kind: "diff" }
           </Button>
         </DecisionActions>
       )}
+    </div>
+  );
+}
+
+/** How a settled write ended, under its change — the same line a
+ * permission card ends on, and whether the disk was touched. */
+function WriteOutcome({ resolution }: { resolution: Settlement<WriteChoice> }) {
+  const tone = settledTone(resolution, writeAllows);
+  return (
+    <div className={`resolved ${tone}`}>
+      <Icon name={TONE_ICON[tone]} /> {settledWords(resolution, writeWords)} · {tone === "allowed" ? "written to disk" : "disk untouched"}
     </div>
   );
 }

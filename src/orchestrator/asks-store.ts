@@ -35,7 +35,9 @@ import type {
   PermissionFact,
   PermissionOptionView,
   QuestionEvent,
+  Settlement,
 } from "../shared/protocol";
+import { optionAllows } from "../shared/protocol";
 import type { DecisionAuditStore } from "./stores/decision-audit";
 import { newBlockId } from "./block-ids";
 import type { PatchbayAgentId, PatchbayAskId, PatchbaySessionId } from "../shared/ids";
@@ -91,14 +93,28 @@ export type AskChoice =
   | { kind: "write"; accepted: boolean }
   | { kind: "answer"; answer: ElicitationAnswer };
 
+/** Whether a choice lets the ask through — an allow option, a write
+ * accepted, a question accepted. */
+export function allows(choice: AskChoice): boolean {
+  if (choice.kind === "option") return optionAllows(choice.option);
+  if (choice.kind === "write") return choice.accepted;
+  return choice.answer.action === "accept";
+}
+
+/** A rule's answer to an ask: what it picks, as the user would, and each
+ * rule that decided it, as a card names it. */
+export interface RuleAnswer {
+  choice: AskChoice;
+  why: readonly string[];
+}
+
 /** How an ask ended — what its caller answers the agent from. */
 export type AskEnding =
-  | { end: "rule"; allowed: boolean }
-  | { end: "stop" | "withdraw" | "complete" }
-  | { end: "user"; choice: AskChoice };
+  | { end: "rule" | "user"; choice: AskChoice }
+  | { end: "stop" | "withdraw" | "complete" };
 
 type Move =
-  | { end: "rule"; allowed: boolean }
+  | ({ end: "rule" } & RuleAnswer)
   | { end: "stop" | "withdraw" | "complete" }
   | { end: "user" | "linkOpened" | "linkAnswered"; choice: AskChoice };
 
@@ -250,15 +266,15 @@ export class AsksStore {
   }
 
   /** The ask's card goes out — unless the ask ended first. With a rule's
-   * verdict, it goes out settled by the rule: shown and settled in one
+   * answer, it goes out settled by the rule: shown and settled in one
    * change, so no one is ever called to an ask a rule already answered. */
-  show(id: PatchbayAskId, card: AskCard, rule?: "allow" | "deny"): void {
+  show(id: PatchbayAskId, card: AskCard, rule?: RuleAnswer): void {
     const ask = this.rows.get(id);
     if (ask?.state !== "open") return;
     ask.shown = true;
     const line = this.cardLine(ask, card);
     if (rule !== undefined) {
-      this.settle(ask, { end: "rule", allowed: rule === "allow" }, line);
+      this.settle(ask, { end: "rule", ...rule }, line);
       return;
     }
     this.emitAt(ask, line);
@@ -423,7 +439,8 @@ export class AsksStore {
     if (move.end === "linkOpened" && ask.link !== null) this.hooks.openLink?.(ask.link.href);
     if (from !== "open") return;
     this.hooks.ended?.(ask.id);
-    const ending: AskEnding = "choice" in move ? { end: "user", choice: move.choice } : move;
+    const ending: AskEnding =
+      move.end === "rule" ? { end: "rule", choice: move.choice } : "choice" in move ? { end: "user", choice: move.choice } : move;
     if (ask.subject === null) {
       ask.reply(ending);
       return;
@@ -526,30 +543,37 @@ function cardOf(ask: Ask, from: AskState, move: Move): CardEvent | null {
     }
     return { kind: "elicitationResolved", ...at, outcome: outcomeOf(move) };
   }
-  const choice = "choice" in move ? move.choice : null;
   if (ask.kind === "write") {
-    return {
-      kind: "diffResolved",
-      ...at,
-      accepted: (move.end === "rule" && move.allowed) || (choice?.kind === "write" && choice.accepted),
-      auto: choice === null,
-    };
+    const settlement = settlementOf(move, (c) => (c.kind === "write" ? { accepted: c.accepted } : null));
+    return settlement === null ? null : { kind: "diffResolved", ...at, settlement };
   }
-  return {
-    kind: "permissionResolved",
-    ...at,
-    label:
-      choice?.kind === "option"
-        ? choice.option.label
-        : move.end === "rule"
-          ? move.allowed
-            ? "Allowed"
-            : "Rejected"
-          : move.end === "withdraw"
-            ? "Withdrawn by the agent"
-            : "Cancelled — turn stopped",
-    auto: choice === null,
-  };
+  const settlement = settlementOf(move, (c) => (c.kind === "option" ? c.option : null));
+  return settlement === null ? null : { kind: "permissionResolved", ...at, settlement };
+}
+
+/** A card's settlement for a move: who decided and what was picked, or how
+ * it ended undecided. Null for a move only a question takes — a page
+ * opened, turned down or reported done — and for a choice the card does
+ * not offer. */
+function settlementOf<C>(move: Move, pick: (choice: AskChoice) => C | null): Settlement<C> | null {
+  switch (move.end) {
+    case "stop":
+      return { status: "stopped" };
+    case "withdraw":
+      return { status: "withdrawn" };
+    case "rule": {
+      const choice = pick(move.choice);
+      return choice === null ? null : { status: "decided", by: "rule", choice, why: move.why };
+    }
+    case "user": {
+      const choice = pick(move.choice);
+      return choice === null ? null : { status: "decided", by: "user", choice };
+    }
+    case "complete":
+    case "linkOpened":
+    case "linkAnswered":
+      return null;
+  }
 }
 
 function outcomeOf(move: Move): ElicitationOutcome {
@@ -560,13 +584,9 @@ function outcomeOf(move: Move): ElicitationOutcome {
 /** What the record calls an end — the names it has always used, so older
  * lines read the same. A question takes no record. */
 function recordedAs(kind: AskKind, move: Move): string {
-  if (move.end === "rule") return move.allowed ? "auto-allow" : "auto-deny";
+  if (move.end === "rule") return allows(move.choice) ? "auto-allow" : "auto-deny";
   if (move.end === "stop") return "turn-cancelled";
-  if ("choice" in move && move.choice.kind === "option") {
-    const picked = move.choice.option.kind;
-    if (kind === "permission") return `user-${picked}`;
-    return picked === "allow_once" || picked === "allow_always" ? "user-allow" : "user-reject";
-  }
-  if ("choice" in move && move.choice.kind === "write") return move.choice.accepted ? "user-allow" : "user-reject";
-  return move.end;
+  if (!("choice" in move)) return move.end;
+  if (kind === "permission" && move.choice.kind === "option") return `user-${move.choice.option.kind}`;
+  return allows(move.choice) ? "user-allow" : "user-reject";
 }

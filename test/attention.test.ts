@@ -71,8 +71,8 @@ describe("open asks — what a session is blocked on", () => {
 
     const answered = replay(
       [
-        { kind: "permissionResolved", patchbaySessionId: "a" as PatchbaySessionId, patchbayAskId: "p1" as PatchbayAskId, label: "Allow once", auto: false },
-        { kind: "diffResolved", patchbaySessionId: "a" as PatchbaySessionId, patchbayAskId: "d1" as PatchbayAskId, accepted: true, auto: false },
+        { kind: "permissionResolved", patchbaySessionId: "a" as PatchbaySessionId, patchbayAskId: "p1" as PatchbayAskId, settlement: { status: "decided", by: "user", choice: { optionId: "allow_once", label: "Allow once", kind: "allow_once" } } },
+        { kind: "diffResolved", patchbaySessionId: "a" as PatchbaySessionId, patchbayAskId: "d1" as PatchbayAskId, settlement: { status: "decided", by: "user", choice: { accepted: true } } },
         { kind: "elicitationResolved", patchbaySessionId: "a" as PatchbaySessionId, patchbayAskId: "q1" as PatchbayAskId, outcome: "declined" },
         // an accepted link waits on the page, not on patchbay
         { kind: "elicitationResolved", patchbaySessionId: "a" as PatchbaySessionId, patchbayAskId: "l1" as PatchbayAskId, outcome: "accepted" },
@@ -86,7 +86,7 @@ describe("open asks — what a session is blocked on", () => {
     const s = replay([
       created("a"),
       diff("a" as PatchbaySessionId, "d1"),
-      { kind: "diffResolved", patchbaySessionId: "a" as PatchbaySessionId, patchbayAskId: "d1" as PatchbayAskId, accepted: true, auto: true },
+      { kind: "diffResolved", patchbaySessionId: "a" as PatchbaySessionId, patchbayAskId: "d1" as PatchbayAskId, settlement: { status: "decided", by: "rule", choice: { accepted: true }, why: ['"Workspace" is approved on Edits'] } },
     ]);
     expect(waitingCount(s)).toBe(0);
   });

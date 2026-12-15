@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Answered cards fold to one line.** A permission, command or file-write
+  card, once settled, folds to what was asked and how it ended — by you,
+  by a rule (named: the command rule, the Permissions answer, or the
+  approved place on Edits), stopped, or withdrawn by the agent; a click
+  opens it whole. Cards no longer append "(rule)" to an ending nobody
+  decided — a withdrawn request read "Withdrawn by the agent (rule)" — nor
+  call a write the turn's stop cut off "rejected". (#210)
 - **A window reopens on the chat you left.** Patchbay returned to the
   session open when the window closed only if its agent started on its
   own (auto-connect on, or a quick reload whose bookkeeping VS Code let
