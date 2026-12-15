@@ -22,4 +22,13 @@ describe("extension manifest", () => {
   it("main points at the extension-host bundle", () => {
     expect(manifest.main).toBe("./out/extension.js");
   });
+
+  // npm runs `pre<name>`/`post<name>` around `npm run <name>` unasked: a
+  // hidden build ran that way under the gate's tests, rewriting the bundles
+  // they spawned. Every step a script takes is written in it.
+  it("runs nothing by npm's implicit pre/post hooks", () => {
+    const names = Object.keys(manifest.scripts);
+    const hooks = names.filter((n) => /^(pre|post)./.test(n) && names.includes(n.replace(/^(pre|post)/, "")));
+    expect(hooks).toEqual([]);
+  });
 });

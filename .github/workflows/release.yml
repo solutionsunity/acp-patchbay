@@ -36,10 +36,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       # The integration tests spawn the real bundled subprocesses
-      # (out/mcp-server.js, out/mcp-bridge.js) and a fake agent
-      # (out-test/fake-agent.mjs) — build them first, as pretest:vscode does.
+      # (out/mcp-server.js, out/mcp-bridge.js) — build them first; the run
+      # bundles its own fake agent.
       - name: Build test prerequisites
-        run: npm run build && node scripts/build-fake-agent.mjs
+        run: npm run build
       - name: Unit tests
         run: npm test
 

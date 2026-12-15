@@ -70,11 +70,12 @@ function built(): Record<string, string[]> {
 /** Each shared concept, how it is spelled, and the files that are its
  * home. The electron suite runs on mocha, not vitest, so its folder home is
  * its own; the fake agent's script is found by the extension's folder
- * there, by the repo's here, and built by the setup that runs first. */
+ * there, and here built — and named — by the setup that runs first, which
+ * hands each run its own. */
 const HOMES: ReadonlyArray<{ concept: string; spelled: RegExp; homes: readonly string[] }> = [
   { concept: "a folder of a test's own", spelled: /\bmkdtemp(?:Sync)?\(/, homes: ["support/teardown.ts", "vscode/temp-dir.ts"] },
   { concept: "a wait on a condition", spelled: /\bfunction waitFor\b|\bconst waitFor\s*=/, homes: ["support/wait-for.ts"] },
-  { concept: "the fake agent's script", spelled: /fake-agent\.mjs/, homes: ["setup/build-fake-agent.ts", "support/fake-agent.ts", "vscode/patchbay.ts"] },
+  { concept: "the fake agent's script", spelled: /fake-agent\.mjs/, homes: ["setup/build-fake-agent.ts", "vscode/patchbay.ts"] },
   { concept: "a scan of source files", spelled: /\bwithFileTypes\b/, homes: ["support/source-files.ts"] },
   // A module's URL is no path: its pathname reads `/D:/a/…` on Windows,
   // and a join makes it `D:\D:\a\…`. Read through fileURLToPath — no home.

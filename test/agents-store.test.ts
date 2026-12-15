@@ -10,7 +10,7 @@ import { copyFile, mkdir, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { FAKE_AGENT, fakeAgentPackage, fakeConfig } from "./support/fake-agent";
+import { crashSwitch, FAKE_AGENT, fakeAgentPackage, fakeConfig } from "./support/fake-agent";
 import { npmRegistry, type LocalNpmRegistry } from "./support/npm-registry";
 import { orchestratorHarness, type OrchestratorHarnessOptions } from "./support/orchestrator-harness";
 import { fileTempDir, tempDir } from "./support/teardown";
@@ -1214,10 +1214,12 @@ describe("the agents a window starts with", () => {
     const first = orchestratorHarness(dir, { machineKV, workspaceKV });
     await first.saveAgent(fakeConfig("left", {}));
     await first.saveAgent(fakeConfig("stopped", {}));
-    await first.saveAgent(fakeConfig("crashed", { exitAfterMs: 100 }));
+    const crash = crashSwitch(dir);
+    await first.saveAgent(fakeConfig("crashed", { exitWhen: crash.exitWhen }));
     await first.saveAgent(fakeConfig("never", {}));
     for (const id of ["left", "stopped", "crashed"]) await first.orchestrator.gates.connect(id as PatchbayAgentId);
     await first.orchestrator.gates.stop("stopped" as PatchbayAgentId);
+    await crash.pull();
     await vi.waitFor(() => expect(first.orchestrator.agents.row("crashed" as PatchbayAgentId)?.status).toBe("crashed"), SETTLE);
 
     workspaceKV.terminating = true;

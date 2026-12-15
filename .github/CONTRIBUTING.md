@@ -37,7 +37,7 @@ before you commit:
     npm run ui:shots -- --list                   # the UI gate's parts, by name
     npm run ui:shots -- --only layout            # the parts whose name holds "layout"
     npm run ui:shots -- --only themed --theme dark
-    npx vscode-test --run out-test/test/vscode/editor-state.test.js   # one editor suite (after `npm run pretest:vscode`)
+    npx vscode-test --run out-test/test/vscode/editor-state.test.js   # one editor suite (after `npm run build:test`)
 
 A partial run of the UI gate says so in its last line and prints how long
 each part took, and so does one shard of it. Neither is the gate: `npm run

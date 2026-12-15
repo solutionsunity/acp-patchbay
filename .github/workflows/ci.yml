@@ -55,10 +55,10 @@ jobs:
 
       - run: npm ci
 
-      # The integration tests spawn the real bundled subprocesses and the
-      # fake agent — built first, as on Linux.
+      # The integration tests spawn the real bundled subprocesses — built
+      # first, as on Linux; the run bundles its own fake agent.
       - name: Build test prerequisites
-        run: npm run build && node scripts/build-fake-agent.mjs
+        run: npm run build
 
       - name: Unit tests
         run: npm test

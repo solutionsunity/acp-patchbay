@@ -8,7 +8,7 @@ import { basename, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { echoed } from "./support/transcript";
-import { fakeAgent, fakeConfig, fakeSessionRecord, heldFakeSession } from "./support/fake-agent";
+import { crashSwitch, fakeAgent, fakeConfig, fakeSessionRecord, heldFakeSession } from "./support/fake-agent";
 import { atTestEnd, tempDir } from "./support/teardown";
 import { SETTLE, waitFor } from "./support/wait-for";
 import { assertKind } from "./support/assert-kind";
@@ -2596,10 +2596,12 @@ describe("SessionsStore", () => {
 
     it("new-session focus still finds the row, and the first prompt mints it again — the same session, its draft in place, no sibling", async () => {
       const h = harness();
-      await h.connect(spec({ exitAfterMs: 150 }, "c30a"));
+      const crash = crashSwitch(cwd);
+      await h.connect(spec({ exitWhen: crash.exitWhen }, "c30a"));
       const patchbaySessionId = await h.gates.create("c30a" as PatchbayAgentId, "Fake Agent", cwd);
       const before = h.sessions.sessionIdOf(patchbaySessionId);
       h.sessions.saveDraft(patchbaySessionId, "typed before the crash"); // the composer's debounced save
+      await crash.pull();
       await untilStatus(h, "c30a" as PatchbayAgentId, "crashed");
       expect(h.sessions.isLive(patchbaySessionId)).toBe(false);
       expect(h.sessions.findNeverPrompted("c30a" as PatchbayAgentId)).toBe(patchbaySessionId);
@@ -2627,10 +2629,12 @@ describe("SessionsStore", () => {
     it("an agent that lists its sessions, back after a crash, does not take the still-new session with its list", async () => {
       const h = harness();
       const listing = { loadSession: true, sessionCapabilities: { list: {} } } as const;
-      await h.connect(spec({ exitAfterMs: 150, declare: listing }, "c30d"));
+      const crash = crashSwitch(cwd);
+      await h.connect(spec({ exitWhen: crash.exitWhen, declare: listing }, "c30d"));
       const patchbaySessionId = await h.gates.create("c30d" as PatchbayAgentId, "Fake Agent", cwd);
       h.sessions.saveDraft(patchbaySessionId, "typed before the crash");
       await h.sessions.addContext(patchbaySessionId, { kind: "selection", id: "c30d-chip", label: "a.ts:1", content: "x" });
+      await crash.pull();
       await untilStatus(h, "c30d" as PatchbayAgentId, "crashed");
 
       // back, and its list — of a fresh process, naming nothing — is read
@@ -2648,10 +2652,12 @@ describe("SessionsStore", () => {
 
     it("opening the dead row mints it again — one live session, the same one, focused, chips in place", async () => {
       const h = harness();
-      await h.connect(spec({ exitAfterMs: 150 }, "c30b"));
+      const crash = crashSwitch(cwd);
+      await h.connect(spec({ exitWhen: crash.exitWhen }, "c30b"));
       const patchbaySessionId = await h.gates.create("c30b" as PatchbayAgentId, "Fake Agent", cwd);
       const before = h.sessions.sessionIdOf(patchbaySessionId);
       await h.sessions.addContext(patchbaySessionId, { kind: "selection", id: "c30-chip", label: "a.ts:1", content: "x" });
+      await crash.pull();
       await untilStatus(h, "c30b" as PatchbayAgentId, "crashed");
 
       await h.connect(spec({}, "c30b"));
@@ -2666,8 +2672,10 @@ describe("SessionsStore", () => {
 
     it("a Close while the dead row is minted again leaves it closed — the fresh session is freed, nothing comes back", async () => {
       const h = harness();
-      await h.connect(spec({ exitAfterMs: 150, declare: { sessionCapabilities: { close: {} } } }, "c30c"));
+      const crash = crashSwitch(cwd);
+      await h.connect(spec({ exitWhen: crash.exitWhen, declare: { sessionCapabilities: { close: {} } } }, "c30c"));
       const patchbaySessionId = await h.gates.create("c30c" as PatchbayAgentId, "Fake Agent", cwd);
+      await crash.pull();
       await untilStatus(h, "c30c" as PatchbayAgentId, "crashed");
 
       // the agent answers a creation late, so the Close lands mid-mint

@@ -53,12 +53,14 @@ const first = await round([
   // uses — and imports the manifest doesn't name (knip.jsonc).
   ["unused code", "knip"],
   // Built before the unit tests, which spawn the bundles — the local MCP
-  // server, the bridge, the fake agent: a test runs what the source says,
-  // never a build left over from an earlier run. The electron suite's own
-  // preparation (its packaged copies, whose packaging leaves a production
-  // build in out/, then the debug build and its compiled tests) is this
-  // build: done here, before anything below reads out/.
-  ["build", "npm run pretest:vscode --silent"],
+  // server, the bridge: a test runs what the source says, never a build
+  // left over from an earlier run. The electron suite's own preparation
+  // (its packaged copies, whose packaging leaves a production build in
+  // out/, then the debug build, its fake agent and its compiled tests) is
+  // this build: done here, before anything below reads out/ — and only
+  // here, so nothing rewrites a bundle while the round below spawns it.
+  // (Each vitest run bundles its own fake agent, in a folder of its own.)
+  ["build", "npm run build:test --silent"],
 ]);
 times.push(...first.results);
 if (first.failed.length > 0) fail(first.failed);
@@ -66,7 +68,9 @@ if (first.failed.length > 0) fail(first.failed);
 const second = await round([
   ["vitest", "vitest run"],
   ...Array.from({ length: UI_SHARDS }, (_, i) => [`ui-gate ${i + 1}/${UI_SHARDS}`, `node scripts/ui-gate/shots.mjs --shard ${i + 1}/${UI_SHARDS}`]),
-  ["electron suite", "npm run test:vscode --silent"],
+  // The suite alone: `npm run test:vscode` would build again, under the
+  // unit tests and the UI gate as they read out/.
+  ["electron suite", "vscode-test"],
 ]);
 times.push(...second.results);
 // the electron suite needs a VS Code download + display; skip LOUDLY when

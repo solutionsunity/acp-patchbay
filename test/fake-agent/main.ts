@@ -160,9 +160,10 @@ export interface FakeAgentScript {
   /** initialize is rejected with this error — an agent that can't start,
    * its reason in `data` as agents put it ("process exited with code 1"). */
   rejectInitialize?: { code: number; message: string; data?: unknown };
-  /** The process dies this many ms after initialize — a connection death
-   * under whatever sessions exist by then, prompted or not. */
-  exitAfterMs?: number;
+  /** The process dies once this file exists — a connection death at the
+   * step the test chooses, under whatever sessions exist by then, prompted
+   * or not (test/support/fake-agent.ts `crashSwitch` makes and pulls it). */
+  exitWhen?: string;
   /** Lines printed raw to stdout before the protocol starts — an agent
    * that logs to the protocol channel (a banner, a debug print). */
   stdoutNoise?: string[];
@@ -239,6 +240,14 @@ const script: FakeAgentScript = JSON.parse(
     : (process.env.FAKE_AGENT_SCRIPT ?? "{}"),
 );
 const stepDelay = script.stepDelayMs ?? 5;
+// Watched, not timed: the process lives until the test pulls the switch.
+// The poll is the wait for that event — stdin keeps the process alive.
+if (script.exitWhen !== undefined) {
+  const { exitWhen } = script;
+  setInterval(() => {
+    if (existsSync(exitWhen)) process.exit(1);
+  }, 10).unref();
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface FakeSession {
@@ -817,7 +826,6 @@ const app = acp
       const { code, message, data } = script.rejectInitialize;
       throw new acp.RequestError(code, message, data);
     }
-    if (script.exitAfterMs !== undefined) setTimeout(() => process.exit(1), script.exitAfterMs);
     return {
       protocolVersion: acp.PROTOCOL_VERSION,
       agentCapabilities: script.declare ?? {},
