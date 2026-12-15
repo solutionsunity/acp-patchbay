@@ -352,12 +352,12 @@ export class OrchestratorHost {
   }
 
   /** Startup: what the agents store says this window opens with is
-   * connected, and the last open session is restored once its own agent's
-   * connect has settled — a connect waits for its agent's answer however
-   * long it takes, and another agent's slow download or silent start is no
-   * reason to keep the chat away. A bare id still to fold needs every
-   * startup list, so it (and a pointer at an agent nothing started) waits
-   * for them all. The raw
+   * connected — the last open session's agent among them — and that
+   * session is restored once its own agent's connect has settled — a
+   * connect waits for its agent's answer however long it takes, and
+   * another agent's slow download or silent start is no reason to keep the
+   * chat away. A bare id still to fold needs every startup list, so it (and
+   * a pointer at an agent no longer saved) waits for them all. The raw
    * `acpPatchbay.defaultAgent` value stays readable after the
    * contribution's removal — unregistered keys still surface — and the
    * store folds it into the per-agent flag. */
@@ -365,8 +365,8 @@ export class OrchestratorHost {
     let all: Promise<unknown> = Promise.resolve();
     try {
       const legacy = vscode.workspace.getConfiguration("acpPatchbay").get<string>("defaultAgent", "");
-      const sources = await this.orchestrator.agents.startupSources(legacy);
       const pointed = this.orchestrator.lastActiveAgent();
+      const sources = await this.orchestrator.agents.startupSources(legacy, pointed);
       let pointedSettled!: () => void;
       const pointedConnect = new Promise<void>((resolve) => (pointedSettled = resolve));
       all = Promise.allSettled(

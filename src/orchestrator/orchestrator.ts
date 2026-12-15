@@ -203,7 +203,7 @@ export class Orchestrator {
   readonly settings: ChannelHost<SettingsState, SettingsEvent>;
 
   readonly decisionAudit: DecisionAuditStore;
-  readonly lastConnected: LastConnectedStore;
+  private readonly lastConnected: LastConnectedStore;
   private readonly defaultAgentFold: DefaultAgentFoldStore;
   private readonly lastActiveSession: LastActiveSessionStore;
   private readonly agentConfigs: AgentConfigStore;
@@ -1031,8 +1031,8 @@ export class Orchestrator {
 
   /** Import, second half: the ticked items land, as a restart in place —
    * the one question first when work is open, everything stopped, the
-   * items written, everything republished, and what was running (and what
-   * connects on window open) connected again. */
+   * items written, everything republished, and the agents a window starts
+   * with connected again. */
   async applyConfigImport(importId: number, take: readonly string[]): Promise<void> {
     const pending = this.configImport;
     if (pending === null || pending.id !== importId) return;
@@ -1052,8 +1052,6 @@ export class Orchestrator {
     let outcome: ImportOutcome;
     try {
       this.log.info(`import ${fileName}: stopping every process`);
-      // What runs now is what the restart brings back, as a reload would.
-      await this.agents.stampRunning();
       await this.stopEverything();
       // Planned again against what the stores hold now: the review showed
       // the machine as it was when the file was read.
@@ -1154,21 +1152,12 @@ export class Orchestrator {
    * sweep is raced against the ~2s VS Code actually waits before killing the host.
    * Whatever this couldn't reach, the next activate's reap covers. */
   async shutdown(): Promise<void> {
-    // The kills come first and nothing cuts them short: VS Code cancels a
-    // workspace-state write made while its host terminates, and a shutdown
-    // that waited on one ended nothing — every agent and terminal outlived
-    // the window. The reload-continuation stamp (the running set the next
-    // activate restores, if it comes soon enough to be a reload) is read as
-    // the call is made, before any stop changes the set; whether it landed
-    // is read once the kills have had their time.
-    const stamped = this.agents.stampRunning().then(
-      () => ({ landed: true as const }),
-      (err: unknown) => ({ landed: false as const, err }),
-    );
+    // Nothing here waits on a write: VS Code cancels a workspace-state write
+    // made while its host terminates, and a shutdown that waited on one
+    // ended nothing — every agent and terminal outlived the window. What the
+    // next window starts with was written as it changed.
     this.clientHost.killAll();
     await Promise.race([this.endAllWork(), new Promise<void>((resolve) => setTimeout(resolve, 2_000).unref())]);
-    const stamp = await stamped;
-    if (!stamp.landed) this.logCatch("reload stamp")(stamp.err);
   }
 
   /** Every agent stopped, every session's and MCP server's line ended. */

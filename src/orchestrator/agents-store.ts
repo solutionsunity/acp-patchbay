@@ -371,6 +371,12 @@ export class AgentsStore implements ConnectionOperations {
   noteStatus(patchbayAgentId: PatchbayAgentId, status: AgentStatus, detail?: string): void {
     // a word from a connection that is gone is no word about the next one
     if (status !== "running") this.authStatus.delete(patchbayAgentId);
+    // The set the next window starts: in once it runs, out when it crashes
+    // — its card then offers Connect, not Stop, so nothing else would let
+    // it go. A stop reads "stopped": the user's lets go at its door, the
+    // window's end, an erase or an import leave the set as it was.
+    if (status === "running") this.leftConnected(patchbayAgentId, "add");
+    else if (status === "crashed") this.leftConnected(patchbayAgentId, "drop");
     this.publish(patchbayAgentId);
     const suffix = detail !== undefined ? ` — ${detail}` : "";
     if (status === "crashed") this.log.error(`${patchbayAgentId}: crashed${suffix}`);
@@ -505,12 +511,21 @@ export class AgentsStore implements ConnectionOperations {
     void this.warnOnPathDivergence(spec, this.linkedRegistryId(spec.patchbayAgentId)).catch(() => {});
   }
 
-  /** Intentional stop — reads as "stopped", never "crashed". */
+  /** Intentional stop — reads as "stopped", never "crashed" — and the
+   * user's: the next window doesn't start the agent. */
   stop(patchbayAgentId: PatchbayAgentId): Promise<void> {
+    this.leftConnected(patchbayAgentId, "drop");
     return this.deps.pool.stop(patchbayAgentId);
   }
 
-  /** Every connection down on the shutdown budget, in parallel. */
+  /** The agent enters or leaves the set the next window starts. A failed
+   * write costs only that start, so nothing waits on it. */
+  private leftConnected(patchbayAgentId: PatchbayAgentId, change: "add" | "drop"): void {
+    void this.deps.lastConnected[change](patchbayAgentId).catch(logCatch(this.log, `${patchbayAgentId}: connected set`));
+  }
+
+  /** Every connection down on the shutdown budget, in parallel — the
+   * window's end or an erase, not the user's stop: the set stays. */
   stopAll(): Promise<void> {
     return this.deps.pool.disposeAll();
   }
@@ -714,7 +729,7 @@ export class AgentsStore implements ConnectionOperations {
    * holds no session history — the sessions live on in the agent's own
    * store and reappear via session/list on a re-add. */
   async remove(patchbayAgentId: PatchbayAgentId): Promise<void> {
-    await this.deps.pool.stop(patchbayAgentId);
+    await this.stop(patchbayAgentId);
     this.hooks.removed(patchbayAgentId);
     await this.deps.configs.remove(patchbayAgentId);
     await this.deps.usedCapabilities.remove(patchbayAgentId);
@@ -945,27 +960,25 @@ export class AgentsStore implements ConnectionOperations {
       return;
     }
     await this.deps.tracker.logout(patchbayAgentId);
-    await this.deps.pool.stop(patchbayAgentId);
+    await this.stop(patchbayAgentId);
   }
 
   // ── window lifecycle ──────────────────────────────────────────────────────
 
   /** What this window connects at startup, as the sources Add takes: the
-   * union of every config flagged auto-connect
-   * and the reload-continuation stamp (stores/last-connected.ts — what was
-   * still running at the last shutdown, honored only while fresh). The
-   * union's two halves answer different questions — "always there" vs.
-   * "was there when the window reloaded" — so neither subsumes the other:
-   * a flagged agent the user manually stopped before reload stays in the
-   * flagged half (autoConnect means every window open); a manually
-   * connected, unflagged agent rides only the stamp and therefore survives
-   * reload but not quit-and-reopen-later. Always the user's own configured
-   * choices, never patchbay picking an agent for them (the routing
-   * scope decision is about choosing among agents for a task, not this).
+   * agents flagged auto-connect, the agents left connected
+   * (stores/last-connected.ts), and the agent of the session left open —
+   * a session open means its agent runs, whoever stopped it since. The
+   * flag answers "always there", the set "there when the window was
+   * left": a flagged agent the user stopped still starts; an unflagged one
+   * starts while the user left it connected. Always the user's own
+   * configured choices, never patchbay picking an agent for them (the
+   * routing scope decision is about choosing among agents for a task, not
+   * this).
    * `legacyDefault` is the old `acpPatchbay.defaultAgent` setting
    * (superseded by the per-agent flag): folded into the config once, so the
    * old setting keeps working without two mechanisms living on. */
-  async startupSources(legacyDefault: string): Promise<ConnectAgentSource[]> {
+  async startupSources(legacyDefault: string, sessionAgent: PatchbayAgentId | undefined): Promise<ConnectAgentSource[]> {
     // The setting names an agent by its id, or by the registry entry it was
     // added from: one added from it since is that agent, and with none on
     // this machine the registry path adds it — the next start finds it by
@@ -984,24 +997,14 @@ export class AgentsStore implements ConnectionOperations {
       }
       await this.deps.defaultAgentFold.record(legacyDefault);
     }
-    const stamped = await this.deps.lastConnected.consume();
     const flagged = this.deps.configs.list().filter((c) => c.autoConnect).map((c) => c.id);
-    const sources = [...new Set([...flagged, ...stamped])].flatMap((patchbayAgentId): ConnectAgentSource[] => {
+    const left = [...this.deps.lastConnected.list(), ...(sessionAgent === undefined ? [] : [sessionAgent])];
+    const sources = [...new Set([...flagged, ...left])].flatMap((patchbayAgentId): ConnectAgentSource[] => {
       if (this.config(patchbayAgentId) !== undefined) return [{ patchbayAgentId }];
-      this.log.debug(`startup connect: ${patchbayAgentId} has no config (removed since the stamp) — skipped`);
+      this.log.debug(`startup connect: ${patchbayAgentId} has no config (removed since it was left) — skipped`);
       return [];
     });
     return unfolded && legacy === undefined ? [...sources, { registryId: legacyDefault }] : sources;
-  }
-
-  /** Reload-continuation stamp — the running set as it stood when the
-   * window went down is what the next activate restores, if it comes soon
-   * enough to be a reload. The set is read as the call is made: a caller
-   * may start its stops right after. */
-  stampRunning(): Promise<void> {
-    return this.deps.lastConnected.write(
-      this.deps.pool.list().filter((v) => v.status === "running").map((v) => v.spec.patchbayAgentId),
-    );
   }
 
   /** The stores moved under the views (an erase, an import): an agent the

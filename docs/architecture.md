@@ -430,8 +430,8 @@ SecretStorage, a sign-in.
   without its shutdown leaves one running — a deliberate scope decision. A
   window's shutdown ends every agent and terminal before anything else: VS
   Code cancels a workspace-state write made while its host terminates, so
-  the reload stamp is written beside the kills, never ahead of them, and
-  closes the Output channel, so a log write is best-effort — lost then,
+  nothing the shutdown does waits on one — what the next window starts with
+  was written as it changed (#209) — and closes the Output channel, so a log write is best-effort — lost then,
   never thrown into what was logging (#205). A window's start ends what gone
   windows left running: a record is a leftover only once its owner no longer
   runs (pid gone, or running another command line), and its process is

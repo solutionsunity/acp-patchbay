@@ -355,16 +355,16 @@ describe("agents store", () => {
     await h.saveAgent(fakeConfig("auto", {}, { autoConnect: true }));
     await h.saveAgent(fakeConfig("manual", {}));
 
-    expect(await h.agents.startupSources("")).toEqual([{ patchbayAgentId: "auto" }]);
+    expect(await h.agents.startupSources("", undefined)).toEqual([{ patchbayAgentId: "auto" }]);
   });
 
   it("the old default-agent setting folds into the flag once — or names a registry agent not yet saved", async () => {
     const h = harness();
     await h.saveAgent(fakeConfig("legacy", {}));
 
-    expect(await h.agents.startupSources("legacy")).toEqual([{ patchbayAgentId: "legacy" }]);
+    expect(await h.agents.startupSources("legacy", undefined)).toEqual([{ patchbayAgentId: "legacy" }]);
     expect(h.agents.config("legacy" as PatchbayAgentId)?.autoConnect).toBe(true);
-    expect(await h.agents.startupSources("from-registry")).toEqual([
+    expect(await h.agents.startupSources("from-registry", undefined)).toEqual([
       { patchbayAgentId: "legacy" },
       { registryId: "from-registry" },
     ]);
@@ -412,19 +412,19 @@ describe("agents store", () => {
   it("a value folded once is never folded again — the flag switched off afterwards stays off", async () => {
     const h = harness();
     await h.saveAgent(fakeConfig("legacy", {}));
-    await h.agents.startupSources("legacy");
+    await h.agents.startupSources("legacy", undefined);
     expect(h.agents.config("legacy" as PatchbayAgentId)?.autoConnect).toBe(true);
     await h.agents.save(fakeConfig("legacy", {}, { autoConnect: false })); // the user switches it off
-    expect(await h.agents.startupSources("legacy")).toEqual([]);
+    expect(await h.agents.startupSources("legacy", undefined)).toEqual([]);
     expect(h.agents.config("legacy" as PatchbayAgentId)?.autoConnect).toBe(false);
   });
 
   it("the old default-agent setting naming a registry entry adds its agent once — the next start finds it by its registry id", async () => {
     const h = harness();
     await seedRegistry(h, { id: "reg", version: "1.0.0" });
-    expect(await h.agents.startupSources("reg")).toEqual([{ registryId: "reg" }]);
+    expect(await h.agents.startupSources("reg", undefined)).toEqual([{ registryId: "reg" }]);
     const added = await h.agents.saveFrom({ registryId: "reg" }); // the startup connect's save
-    expect(await h.agents.startupSources("reg")).toEqual([{ patchbayAgentId: added }]);
+    expect(await h.agents.startupSources("reg", undefined)).toEqual([{ patchbayAgentId: added }]);
     expect(h.agents.config(added!)?.autoConnect).toBe(true);
     expect(h.deps.configs.list()).toHaveLength(1);
   });
@@ -1192,5 +1192,50 @@ describe("the gates", () => {
     expect(probes).not.toHaveBeenCalled();
     expect(restarts).not.toHaveBeenCalled();
     expect(h.row("tl" as PatchbayAgentId)?.status).toBe("stopped");
+  });
+});
+
+// What the next window starts with is written as it changes: as the window
+// goes down VS Code cancels a workspace-state write, and nothing then can
+// be counted on (#209).
+describe("the agents a window starts with", () => {
+  /** A workspace's storage whose writes VS Code cancels once its host
+   * terminates. */
+  class Terminating extends MemoryKV {
+    terminating = false;
+    override update(key: string, value: unknown): Thenable<void> {
+      return this.terminating ? Promise.reject(new Error("Canceled")) : super.update(key, value);
+    }
+  }
+
+  it("are those left connected, whatever the window's end could write and however long after — the user's Stop and a crash let one go", async () => {
+    const machineKV = new MemoryKV();
+    const workspaceKV = new Terminating();
+    const first = orchestratorHarness(dir, { machineKV, workspaceKV });
+    await first.saveAgent(fakeConfig("left", {}));
+    await first.saveAgent(fakeConfig("stopped", {}));
+    await first.saveAgent(fakeConfig("crashed", { exitAfterMs: 100 }));
+    await first.saveAgent(fakeConfig("never", {}));
+    for (const id of ["left", "stopped", "crashed"]) await first.orchestrator.gates.connect(id as PatchbayAgentId);
+    await first.orchestrator.gates.stop("stopped" as PatchbayAgentId);
+    await vi.waitFor(() => expect(first.orchestrator.agents.row("crashed" as PatchbayAgentId)?.status).toBe("crashed"), SETTLE);
+
+    workspaceKV.terminating = true;
+    await first.orchestrator.shutdown();
+    workspaceKV.terminating = false;
+
+    const next = orchestratorHarness(dir, { machineKV, workspaceKV });
+    expect(await next.orchestrator.agents.startupSources("", undefined)).toEqual([{ patchbayAgentId: "left" }]);
+  });
+
+  it("include the agent of the session left open — though the user stopped it — unless it was removed", async () => {
+    const h = harness();
+    await h.saveAgent(fakeConfig("pointed", {}));
+    await h.gates.connect("pointed" as PatchbayAgentId);
+    await h.gates.stop("pointed" as PatchbayAgentId);
+
+    expect(await h.agents.startupSources("", "pointed" as PatchbayAgentId)).toEqual([{ patchbayAgentId: "pointed" }]);
+    await h.gates.remove("pointed" as PatchbayAgentId);
+    expect(await h.agents.startupSources("", "pointed" as PatchbayAgentId)).toEqual([]);
   });
 });

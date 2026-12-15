@@ -154,15 +154,16 @@ describe("what a window spawns", () => {
     await vi.waitFor(() => expect(o.spawnRegistry.list()).toEqual([]), SETTLE);
   });
 
-  it("a shutdown ends every agent and terminal though its reload stamp is cancelled and its log is closed (#205)", async () => {
+  it("a shutdown ends every agent and terminal though every workspace write is cancelled and its log is closed (#205)", async () => {
     // As VS Code terminates the extension host it cancels a workspace-state
     // write made then, and closes the Output channel: a write to it throws.
     // The host exits as soon as the shutdown settles — the agent must be
     // gone by then.
     const cwd = await tempDir("patchbay-spawns-");
+    let terminating = false;
     const cancelled = new (class extends MemoryKV {
       override update(key: string, value: unknown): Thenable<void> {
-        return key === STORAGE_KEYS.lastConnected ? Promise.reject(new Error("Canceled")) : super.update(key, value);
+        return terminating ? Promise.reject(new Error("Canceled")) : super.update(key, value);
       }
     })();
     let closed = false;
@@ -184,6 +185,7 @@ describe("what a window spawns", () => {
     await vi.waitFor(() => expect(o.spawnRegistry.list().map((r) => r.kind).sort()).toEqual(["agent", "terminal"]), SETTLE);
     const agent = o.spawnRegistry.list().find((r) => r.kind === "agent")!;
     closed = true;
+    terminating = true;
     await o.shutdown();
     expect(isAlive(agent.pid)).toBe(false);
     await vi.waitFor(() => expect(o.spawnRegistry.list()).toEqual([]), SETTLE);

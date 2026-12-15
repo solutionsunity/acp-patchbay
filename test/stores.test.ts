@@ -4,7 +4,7 @@
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { tempDir } from "./support/teardown";
 import { ATTACHMENTS_DIR } from "../src/orchestrator/attachments";
 import { DecisionAuditStore } from "../src/orchestrator/stores/decision-audit";
@@ -17,7 +17,7 @@ import { UsedCapabilityStore } from "../src/orchestrator/stores/used-capabilitie
 import { matrixFromDeclared } from "../src/orchestrator/capabilities";
 import type { DeclaredCapabilities } from "../src/shared/protocol";
 import { LastActiveSessionStore } from "../src/orchestrator/stores/last-active-session";
-import { LastConnectedStore, RELOAD_GRACE_MS } from "../src/orchestrator/stores/last-connected";
+import { LastConnectedStore } from "../src/orchestrator/stores/last-connected";
 import { ComposerKnobsStore } from "../src/orchestrator/stores/composer-knobs";
 import { PreferencesStore } from "../src/orchestrator/stores/preferences";
 import { DEFAULT_PREFERENCES } from "../src/shared/protocol";
@@ -53,45 +53,45 @@ describe("DecisionAuditStore — a write that fails", () => {
   });
 });
 
-describe("LastConnectedStore — reload-continuation stamp", () => {
-  it("a fresh stamp yields its ids, and is spent by the read", async () => {
+describe("LastConnectedStore — the agents left connected", () => {
+  it("holds each agent once, as added, until dropped — at any age", async () => {
     const store = new LastConnectedStore(new MemoryKV());
-    await store.write(["claude" as PatchbayAgentId, "gemini" as PatchbayAgentId]);
-    expect(await store.consume()).toEqual(["claude", "gemini"]);
-    // Spent: one stamp can never drive two activations.
-    expect(await store.consume()).toEqual([]);
+    await store.add("claude" as PatchbayAgentId);
+    await store.add("gemini" as PatchbayAgentId);
+    await store.add("claude" as PatchbayAgentId);
+    expect(store.list()).toEqual(["claude", "gemini"]);
+    await store.drop("claude" as PatchbayAgentId);
+    expect(store.list()).toEqual(["gemini"]);
   });
 
-  it("a stale stamp yields nothing — quit-and-reopen-later must not resurrect agents", async () => {
-    const store = new LastConnectedStore(new MemoryKV());
-    await store.write(["claude" as PatchbayAgentId]);
-    const later = new Date(Date.now() + RELOAD_GRACE_MS + 1);
-    expect(await store.consume(later)).toEqual([]);
-  });
-
-  it("absent or torn stamps yield nothing, never throw", async () => {
+  it("an add or a drop that changes nothing writes nothing", async () => {
     const kv = new MemoryKV();
     const store = new LastConnectedStore(kv);
-    expect(await store.consume()).toEqual([]);
-    await kv.update(STORAGE_KEYS.lastConnected, { patchbayAgentIds: "not-an-array", at: new Date().toISOString() });
-    expect(await store.consume()).toEqual([]);
-    await kv.update(STORAGE_KEYS.lastConnected, { patchbayAgentIds: ["ok", 42], at: "not-a-date" });
-    expect(await store.consume()).toEqual([]);
+    await store.add("claude" as PatchbayAgentId);
+    const update = vi.spyOn(kv, "update");
+    await store.add("claude" as PatchbayAgentId);
+    await store.drop("gemini" as PatchbayAgentId);
+    expect(update).not.toHaveBeenCalled();
   });
 
-  it("an empty write still lands — a shutdown with nothing running clears any stale stamp", async () => {
-    const store = new LastConnectedStore(new MemoryKV());
-    await store.write(["claude" as PatchbayAgentId]);
-    await store.write([]);
-    expect(await store.consume()).toEqual([]);
-  });
-
-  it("a stamp written under the old field name still restores what ran — the reload that installs this version", async () => {
+  it("absent or torn values hold nothing, never throw", async () => {
     const kv = new MemoryKV();
-    await kv.update(STORAGE_KEYS.lastConnected, { agentIds: ["claude"], at: new Date().toISOString() });
     const store = new LastConnectedStore(kv);
-    expect(kv.get(STORAGE_KEYS.lastConnected)).not.toHaveProperty("agentIds");
-    expect(await store.consume()).toEqual(["claude"]);
+    expect(store.list()).toEqual([]);
+    await kv.update(STORAGE_KEYS.lastConnected, "not-an-array");
+    expect(store.list()).toEqual([]);
+    await kv.update(STORAGE_KEYS.lastConnected, ["ok", 42]);
+    expect(store.list()).toEqual(["ok"]);
+  });
+
+  it("an older version's stamp is the set as it was left, whatever its age, under either field name", async () => {
+    for (const field of ["patchbayAgentIds", "agentIds"]) {
+      const kv = new MemoryKV();
+      await kv.update(STORAGE_KEYS.lastConnected, { [field]: ["claude"], at: "2026-01-01T00:00:00.000Z" });
+      const store = new LastConnectedStore(kv);
+      expect(kv.get(STORAGE_KEYS.lastConnected)).toEqual(["claude"]);
+      expect(store.list()).toEqual(["claude"]);
+    }
   });
 });
 

@@ -51,7 +51,7 @@ export const STORED_KEYS: Readonly<Record<StorageKey, ExportPart | { never: stri
   [STORAGE_KEYS.permissionRules]: { never: "this workspace's own" },
   [STORAGE_KEYS.permissionRulesBefore092]: { never: "this workspace's own, as an earlier version kept it" },
   [STORAGE_KEYS.workspaceSavedRootsBefore090]: { never: "an earlier version's copy of this workspace's own, moved into the saved list" },
-  [STORAGE_KEYS.lastConnected]: { never: "this workspace's agents at its last close" },
+  [STORAGE_KEYS.lastConnected]: { never: "this workspace's agents left connected" },
   [STORAGE_KEYS.lastActiveSession]: { never: "this workspace's last open session" },
   [STORAGE_KEYS.seenVersion]: { never: "the Patchbay version this machine last ran" },
 };

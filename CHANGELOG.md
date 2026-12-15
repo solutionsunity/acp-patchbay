@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **A window reopens on the chat you left.** Patchbay returned to the
+  session open when the window closed only if its agent started on its
+  own (auto-connect on, or a quick reload whose bookkeeping VS Code let
+  through) — otherwise the window opened empty. Now the agents you left
+  connected start with the window, after a reload or days later, and so
+  does the agent of the session you left open. An agent stays left
+  connected until you stop, remove or log out of it, or it crashes. (#209)
+
 ## 1.4.2 — 2026-12-13
 
 Bug fixes: agents no longer outlive VS Code, and picking the session in

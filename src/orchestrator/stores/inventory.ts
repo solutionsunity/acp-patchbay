@@ -87,7 +87,7 @@ const ROWS: Record<StorageKey, { label: string; scope: "machine" | "workspace"; 
     scope: "workspace",
     detail: counted("folder"),
   },
-  [STORAGE_KEYS.lastConnected]: { label: "Agents running at the last close", scope: "workspace", detail: counted("agent") },
+  [STORAGE_KEYS.lastConnected]: { label: "Agents left connected", scope: "workspace", detail: counted("agent") },
   [STORAGE_KEYS.lastActiveSession]: { label: "Last open session", scope: "workspace", detail: marked("one", "none") },
   [STORAGE_KEYS.seenVersion]: { label: "Patchbay version last run", scope: "machine", detail: marked("recorded", "none") },
 };

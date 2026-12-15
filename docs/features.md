@@ -319,10 +319,10 @@ deliverable.
   hand-picked against the ACP spec's declared capability surface, not derived
   automatically.
 - User can mark an agent auto-connect: it connects on every window open.
-  Independently of the flag, a window reload restores whatever agents were
-  still running when the window went down — a manually connected agent
-  survives reload but not quit-and-reopen-later (the running set is stamped
-  at shutdown and honored only while fresh).
+  Independently of the flag, a window opens with the agents left connected
+  in it and returns to the session left open, its agent started — after a
+  reload or days later alike. An agent stays left connected until the user
+  stops, removes or logs out of it, or it crashes.
   In-flight turns and process warmth do not survive a reload — a deliberate
   scope decision; the connection-keeper daemon that would preserve them is
   deferred until mid-turn reload loss demonstrates the need.

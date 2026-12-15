@@ -1,66 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// Reload-continuation stamp: the set of agents still running when the
-// extension host went down, written once by deactivate's shutdown and
-// consumed (read + cleared — spent either way, like spawn-registry records)
-// by the next activate. Freshness-bounded because deactivate fires
-// identically for reload and quit (vscode#45474): a window reload reaches
-// the next activate in seconds, a quit-and-reopen-later does not — the
-// stamp's age is the discriminator the platform doesn't provide. Stale,
-// torn, or absent → only auto-connect-flagged agents start; a manually
-// connected agent must not resurrect days later. A window *crash* skips
-// deactivate entirely, so no fresh stamp exists and the same fallback
-// applies — accepted: the flagged agents still return, the manual one is a
-// click away. workspaceState: the working set is a workspace fact (sessions
-// are cwd-bound), machine-local, non-sensitive — agent ids only.
+// The agents left connected in this workspace — what the next window starts
+// with, beside the agents flagged auto-connect. Kept as the "last open
+// session" pointer is: written the moment it changes, never at shutdown,
+// and good at any age. An agent enters once it runs, and leaves by the
+// user's own stop — Stop, Remove, Log out — or a crash; the stops of the
+// window's end, an erase or an import leave it in, since none is the user
+// letting it go. Nothing is written as the window goes down: VS Code
+// cancels a workspace-state write made while its host terminates, and a
+// set written then landed only sometimes.
+// workspaceState: the working set is a workspace fact (sessions are
+// cwd-bound), machine-local, non-sensitive — agent ids only.
 import { type KV, rewriteAtOpen } from "./kv";
 import type { PatchbayAgentId } from "../../shared/ids";
 import { STORAGE_KEYS } from "./storage-keys";
 
-export interface LastConnectedStamp {
-  patchbayAgentIds: PatchbayAgentId[];
-  /** ISO write time — freshness is judged against this, nothing else. */
-  at: string;
-}
-
 const KEY = STORAGE_KEYS.lastConnected;
 
-/** A reload lands well inside a minute; a human "reopening later" doesn't.
- * Same grace-window idea as a keeper-daemon's reconnect budget would be —
- * custody inverted: here the *next* activate judges, not a survivor. */
-export const RELOAD_GRACE_MS = 60_000;
+/** The ids as stored — or as an older version stored them: the agents
+ * running as its window went down, with the time, under `patchbayAgentIds`
+ * or, older still, `agentIds`. That was the set as it was left, so its ids
+ * are kept, whatever its age. */
+function idsOf(stored: unknown): PatchbayAgentId[] {
+  const older = typeof stored === "object" && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : undefined;
+  const ids: unknown = older === undefined ? stored : (older.patchbayAgentIds ?? older.agentIds);
+  return Array.isArray(ids) ? ids.filter((id): id is PatchbayAgentId => typeof id === "string") : [];
+}
 
 export class LastConnectedStore {
   constructor(private readonly kv: KV) {
-    // Once, at construction: a stamp written before agent ids were named
-    // for their store holds them as `agentIds` — rewritten under the name
-    // it has now, so the reload that installs this version still restores
-    // what was running.
+    // Once, at construction: an older version's shape is rewritten as the
+    // ids it holds.
     const stored = kv.get<unknown>(KEY);
-    if (typeof stored === "object" && stored !== null && "agentIds" in stored) {
-      const { agentIds, ...rest } = stored;
-      rewriteAtOpen(kv.update(KEY, { ...rest, patchbayAgentIds: agentIds }));
-    }
+    if (stored !== undefined && !Array.isArray(stored)) rewriteAtOpen(kv.update(KEY, idsOf(stored)));
   }
 
-  /** Written at shutdown with whatever was running — an empty set is still
-   * written, so a stale stamp can't outlive the shutdown that obsoleted it. */
-  async write(patchbayAgentIds: readonly PatchbayAgentId[]): Promise<void> {
-    const stamp: LastConnectedStamp = { patchbayAgentIds: [...patchbayAgentIds], at: new Date().toISOString() };
-    await this.kv.update(KEY, stamp);
+  list(): PatchbayAgentId[] {
+    return idsOf(this.kv.get<unknown>(KEY));
   }
 
-  /** Read-and-clear. Yields the stamped ids only while fresh; stale, torn,
-   * or absent yields [] — and the record is spent in every case, so one
-   * stamp can never drive two activations. `now` injectable for tests. */
-  async consume(now: Date = new Date()): Promise<PatchbayAgentId[]> {
-    const stamp = this.kv.get<LastConnectedStamp>(KEY);
-    await this.kv.update(KEY, undefined);
-    if (stamp === undefined || !Array.isArray(stamp.patchbayAgentIds)) return [];
-    const at = Date.parse(stamp.at);
-    if (Number.isNaN(at) || now.getTime() - at > RELOAD_GRACE_MS) return [];
-    return stamp.patchbayAgentIds.filter((patchbayAgentId): patchbayAgentId is PatchbayAgentId => typeof patchbayAgentId === "string");
+  /** The agent runs. */
+  async add(patchbayAgentId: PatchbayAgentId): Promise<void> {
+    const ids = this.list();
+    if (ids.includes(patchbayAgentId)) return;
+    await this.kv.update(KEY, [...ids, patchbayAgentId]);
+  }
+
+  /** The user stopped it, or it crashed. */
+  async drop(patchbayAgentId: PatchbayAgentId): Promise<void> {
+    const ids = this.list();
+    if (!ids.includes(patchbayAgentId)) return;
+    await this.kv.update(KEY, ids.filter((id) => id !== patchbayAgentId));
   }
 
   /** "Disconnect & erase all data". */

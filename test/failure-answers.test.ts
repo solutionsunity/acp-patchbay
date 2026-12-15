@@ -172,13 +172,15 @@ describe("an import that fails where it stands", () => {
 
   it("processes that can't be stopped end it unapplied, and say so", async () => {
     const { h, importId, take } = await reviewed();
-    vi.spyOn(h.orchestrator.agents, "stampRunning").mockRejectedValue(new Error("disk full"));
+    vi.spyOn(h.orchestrator.clientHost, "killAll").mockImplementation(() => {
+      throw new Error("access denied");
+    });
 
     await h.orchestrator.applyConfigImport(importId, take);
 
     const outcome = h.settings.state().configImport;
     expect(outcome).toMatchObject({ stage: "applied", landed: 0 });
-    expect(outcome?.stage === "applied" && outcome.failures.join()).toContain("disk full");
+    expect(outcome?.stage === "applied" && outcome.failures.join()).toContain("access denied");
     expect(h.stores.agentConfigs.list()).toEqual([]);
   });
 

@@ -66,7 +66,7 @@ describe("eraseAllData", () => {
     await machinePermissionPolicy.set({ ...DEFAULT_PERMISSION_POLICY_LAYERS.machine, execute: "allow" });
     await permissionPolicy.set({ ...DEFAULT_PERMISSION_POLICY_LAYERS.workspace, delete: "deny" });
     await decisionAudit.append({ kind: "permission", decision: "allow" });
-    await lastConnected.write(["claude" as PatchbayAgentId]);
+    await lastConnected.add("claude" as PatchbayAgentId);
     await lastActiveSession.set({ patchbayAgentId: "a" as PatchbayAgentId, sessionId: "s1" });
     await preferences.set({ soundOnDone: true, idleCloseMinutes: 15 });
     await seenVersion.record("0.90.0");
@@ -102,7 +102,7 @@ describe("eraseAllData", () => {
     expect(machinePermissionPolicy.get()).toEqual(DEFAULT_PERMISSION_POLICY_LAYERS.machine);
     expect(permissionPolicy.get()).toEqual(DEFAULT_PERMISSION_POLICY_LAYERS.workspace);
     expect(await decisionAudit.tail(5)).toEqual([]);
-    expect(await lastConnected.consume()).toEqual([]);
+    expect(lastConnected.list()).toEqual([]);
     expect(lastActiveSession.get()).toBeUndefined();
     // erased, the next start reads as a fresh install
     expect(seenVersion.get()).toBeUndefined();
