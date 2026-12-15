@@ -71,11 +71,17 @@ export interface ListedTab {
   resource?: { scheme: string; path: string };
 }
 
+/** What a listed tab is, by its resource — null for a tab not this
+ * editor's, or a resource that says nothing readable. */
+export function sessionTabOf(listed: Omit<ListedTab, "viewColumn">, viewType: string): SessionTab | null {
+  if (listed.viewType !== viewType || listed.resource?.scheme !== SESSION_TAB_SCHEME) return null;
+  return readSessionTabPath(listed.resource.path);
+}
+
 /** The listed tab that is this tab, loaded or not — none if it isn't open. */
 export function findSessionTab(listed: readonly ListedTab[], viewType: string, tab: SessionTab): ListedTab | undefined {
   return listed.find((kept) => {
-    if (kept.viewType !== viewType || kept.resource?.scheme !== SESSION_TAB_SCHEME) return false;
-    const said = readSessionTabPath(kept.resource.path);
+    const said = sessionTabOf(kept, viewType);
     return said !== null && sameSessionTab(said, tab);
   });
 }

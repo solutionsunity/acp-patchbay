@@ -106,4 +106,23 @@ suite("sessions layout: the list, each chat in a tab", () => {
       await pb.removeAdded();
     }
   });
+
+  test("asking for a session's tab returns once the tab is open", async function () {
+    this.timeout(60000);
+    const pb = await Patchbay.open();
+    try {
+      const agent = await pb.addAgent(fakeAgentConfig("asked", "Asked Fake", fakeAgentPath(), { turn: [{ type: "chunk", text: "ok" }] }));
+      await pb.connect(agent);
+      const delta = await pb.newSession(agent);
+      await pb.prompt(delta, "delta");
+      assert.deepStrictEqual(titles(), []);
+      // a caller that waits on the ask — the prompt box's focus, a pick —
+      // finds the tab there, never a second ask racing the first
+      await vscode.commands.executeCommand("acpPatchbay.detachSession", delta, "tab");
+      assert.deepStrictEqual(titles(), ["delta"], "the tab is open when the ask returns");
+    } finally {
+      await vscode.window.tabGroups.close(sessionTabs());
+      await pb.removeAdded();
+    }
+  });
 });

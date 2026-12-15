@@ -15,10 +15,14 @@
   chat shows, where the agent marks that place (recent Claude and Codex
   adapters do), and — like Edit — is available only while the session's
   chat is loaded in this window and no turn is running on it. (#208)
-- **A session's tab no longer pulls you back.** In the list layout,
-  picking a session whose tab wasn't open asked for that tab twice, and
-  the second ask could land after you'd moved to another tab, putting the
-  picked session back in front. A pick now opens its tab once. (#212)
+- **The session in front follows the tab you're in.** In the list
+  layout, picking a session whose tab wasn't open asked for that tab
+  twice, and the second ask could land after you'd moved to another tab,
+  putting the picked session back in front. And going to another
+  session's tab while the picked one was still loading could leave the
+  list and the status bar on the session you'd left. A pick now opens its
+  tab once, and the session in front is the one whose tab you're in, read
+  the moment you go to it. (#212)
 
 ## 1.4.2 — 2026-12-13
 

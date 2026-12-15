@@ -9,6 +9,7 @@ import {
   readSessionTabPath,
   sameSessionTab,
   SESSION_TAB_SCHEME,
+  sessionTabOf,
   sessionTabPath,
   type ListedTab,
   type SessionTab,
@@ -70,5 +71,20 @@ describe("finding a tab already open", () => {
     expect(findSessionTab([{ viewColumn: 1, viewType: "other.editor", resource: { scheme: SESSION_TAB_SCHEME, path } }], VIEW_TYPE, session("s1"))).toBeUndefined();
     expect(findSessionTab([{ viewColumn: 1, viewType: VIEW_TYPE, resource: { scheme: "file", path } }], VIEW_TYPE, session("s1"))).toBeUndefined();
     expect(findSessionTab([listed({ kind: "view" }, "Patchbay — Agents")], VIEW_TYPE, { kind: "view" })).toBeDefined();
+  });
+});
+
+describe("what a listed tab is", () => {
+  it("is the session or the view its resource names, read before its page loads", () => {
+    expect(sessionTabOf(listed(session("s1"), "a title"), VIEW_TYPE)).toEqual(session("s1"));
+    expect(sessionTabOf(listed({ kind: "view" }, "Patchbay — Agents"), VIEW_TYPE)).toEqual({ kind: "view" });
+  });
+
+  it("is nothing for another editor's tab, a tab over another kind of resource, or a tab with neither", () => {
+    const path = sessionTabPath(session("s1"), "t");
+    expect(sessionTabOf({ viewType: "other.editor", resource: { scheme: SESSION_TAB_SCHEME, path } }, VIEW_TYPE)).toBeNull();
+    expect(sessionTabOf({ viewType: VIEW_TYPE, resource: { scheme: "file", path } }, VIEW_TYPE)).toBeNull();
+    expect(sessionTabOf({}, VIEW_TYPE)).toBeNull();
+    expect(sessionTabOf({ viewType: VIEW_TYPE, resource: { scheme: SESSION_TAB_SCHEME, path: "/nonsense" } }, VIEW_TYPE)).toBeNull();
   });
 });

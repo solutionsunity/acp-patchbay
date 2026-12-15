@@ -53,6 +53,7 @@ export function activate(context: vscode.ExtensionContext): {
   const reportSurface: SurfaceReporter = (surface, report) => orchestrator.noteSurface(surface, report);
   const agentPanelHost = new AgentPanelHost(context.extensionUri, orchestrator.agentView, reportSurface, {
     focused: (patchbaySessionId) => host.sessionTabFocused(patchbaySessionId),
+    idOf: (name) => orchestrator.sessions.rowFor(name.patchbayAgentId, name.sessionId),
     nameOf: (patchbaySessionId) => orchestrator.sessions.pairOf(patchbaySessionId),
     show: (name) => host.showNamed(name),
   });
@@ -72,6 +73,7 @@ export function activate(context: vscode.ExtensionContext): {
       webviewOptions: { retainContextWhenHidden: true },
       supportsMultipleEditorsPerDocument: false,
     }),
+    agentPanelHost.followActiveTab(),
     // Kept alive while hidden, as every agent surface is (webview-host.ts).
     vscode.window.registerWebviewViewProvider("acpPatchbay.agentView", agentViewProvider, {
       webviewOptions: { retainContextWhenHidden: true },
@@ -91,7 +93,8 @@ export function activate(context: vscode.ExtensionContext): {
       if (into === "window" && !orchestrator.preferences.get().detachWindows) return;
       const session = orchestrator.agentView.current.sessions.find((s) => s.id === patchbaySessionId);
       if (session === undefined) return;
-      void agentPanelHost
+      // Returned, not dropped: a caller waiting on the command finds the tab open.
+      return agentPanelHost
         .openPinned(session.id, session.title, into)
         .catch(host.warnCatch(`detach session ${session.id}`, `The session didn't open in its own ${into}`));
     }),

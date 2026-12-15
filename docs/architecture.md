@@ -122,7 +122,12 @@ Two webviews, a diagram page, and one near-empty native settings page:
    a second time. The title is a label only, shown until the page loads;
    identity is what comes before it, and the host looks the session up
    afresh in what the agents list. A session the agent gives a new id
-   opens again under it, in its place. *(Decided 2026-12-11, #203,
+   opens again under it, in its place. The tab the user is in is read from
+   the same list: the host follows the editor's active tab, which names its
+   session the moment the user goes to it, loaded or not. A panel hears of
+   its own focus only once its page is wired up — late, or, for a tab gone
+   to while it loads, never — so the list layout's session in front stayed
+   on the session left behind *(decided 2026-12-15, #212)*. *(Decided 2026-12-11, #203,
    superseding 2026-11-19's tab memo, #133: the memo rode the page's
    webview state, which the editor hands back only when the tab loads, so
    a click on a session whose tab came back unloaded opened a second tab.

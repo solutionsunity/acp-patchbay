@@ -33,7 +33,7 @@ import type { DiagramState, ViewToHost } from "../shared/protocol";
 import { ATTACHMENTS_DIR } from "./attachments";
 import { ChannelHost, type ChannelEndpoint } from "./channel";
 import type { SurfaceReport } from "./orchestrator";
-import { findSessionTab, readSessionTabPath, sameSessionTab, SESSION_TAB_SCHEME, sessionTabPath, type SessionName, type SessionTab } from "./session-tab";
+import { findSessionTab, readSessionTabPath, sameSessionTab, SESSION_TAB_SCHEME, sessionTabOf, sessionTabPath, type SessionName, type SessionTab } from "./session-tab";
 import { webviewCsp } from "./webview-csp";
 import type { PatchbaySessionId } from "../shared/ids";
 import { InFlight } from "./in-flight";
@@ -231,8 +231,11 @@ export function openDiagramPanel(extensionUri: vscode.Uri, svg: string): void {
 
 /** What the host needs of the sessions to keep their tabs across a restart. */
 export interface SessionTabs {
-  /** A session's own panel took the focus — the user is in that session. */
+  /** A session's tab became the one the user is in. */
   focused(patchbaySessionId: PatchbaySessionId): void;
+  /** The session a name means in this window — undefined while this
+   * window holds no such session. */
+  idOf(name: SessionName): PatchbaySessionId | undefined;
   /** The session as a later window can name it. */
   nameOf(patchbaySessionId: PatchbaySessionId): SessionName | undefined;
   /** The session a name means in this window, shown — undefined when this
@@ -265,8 +268,11 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
   private tabOf = new WeakMap<vscode.WebviewPanel, SessionTab>();
   /** Panels being opened again under their session's new name. */
   private moving = new WeakSet<vscode.WebviewPanel>();
-  /** A session's tab being opened, until its page has loaded. */
+  /** A session's tab being opened, until the editor has opened it. */
   private readonly opening = new InFlight<PatchbaySessionId, void>();
+  /** The session whose tab was last told as the one the user is in, by
+   * its name — null while the tab the user is in is no session's. */
+  private toldTab: string | null = null;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -309,6 +315,36 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
     if (opened !== panel) opened?.dispose();
     panel.title = session.title;
     this.adopt(panel, tab, session.id);
+    // the tab the user is in may be this one, whose session wasn't known
+    // to this window until now
+    this.noteActiveTab();
+  }
+
+  /** The tab the user is in, followed as the editor lists its tabs. A tab
+   * names its session before its page has loaded, and the list moves the
+   * moment the user does; a panel hears of its own focus only once its
+   * page is wired up — late, or, for a tab gone to while it loads, never. */
+  followActiveTab(): vscode.Disposable {
+    const note = () => this.noteActiveTab();
+    return vscode.Disposable.from(vscode.window.tabGroups.onDidChangeTabs(note), vscode.window.tabGroups.onDidChangeTabGroups(note));
+  }
+
+  /** A session's tab the user went to tells its session — once per going:
+   * the editor's list changes for many reasons (a title, a tab opening
+   * behind), none of which is the user going anywhere. */
+  private noteActiveTab(): void {
+    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    const tab = input instanceof vscode.TabInputCustom ? sessionTabOf({ viewType: input.viewType, resource: input.uri }, AgentPanelHost.VIEW_TYPE) : null;
+    if (tab?.kind !== "session") {
+      this.toldTab = null;
+      return;
+    }
+    const told = `${tab.name.patchbayAgentId}/${tab.name.sessionId}`;
+    if (told === this.toldTab) return;
+    const patchbaySessionId = this.sessions.idOf(tab.name);
+    if (patchbaySessionId === undefined) return;
+    this.toldTab = told;
+    this.sessions.focused(patchbaySessionId);
   }
 
   /** The reaper-exemption surface: a session shown in its own window is
@@ -426,10 +462,7 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
     this.tabOf.set(panel, tab);
     bindPanel(panel, this.channel, this.extensionUri, "agent-view", { id: surface, pinned: pinPatchbaySessionId });
     this.reportSurface(surface, { visible: panel.visible, pinned });
-    panel.onDidChangeViewState(() => {
-      this.reportSurface(surface, { visible: panel.visible, pinned });
-      if (panel.active && pinned !== null) this.sessions.focused(pinned);
-    });
+    panel.onDidChangeViewState(() => this.reportSurface(surface, { visible: panel.visible, pinned }));
     // Forgotten first, then reported gone: the report reaches every
     // listener of the view's state, this host among them (syncSessions),
     // which must not find a panel that no longer exists among its own.
