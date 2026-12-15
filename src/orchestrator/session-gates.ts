@@ -21,8 +21,12 @@
 // never after a sign-out. What the two lines hold is the session's
 // busy state for the views.
 import { randomUUID } from "node:crypto";
-import type { QueuedPrompt, SessionWork } from "../shared/protocol";
+import type { AgentViewState, QueuedPrompt, SessionWork } from "../shared/protocol";
+import { endCursor, promptEdit, type ForkPlace } from "../shared/prompt-edit";
+import { loadedHere } from "../shared/session-list";
+import { forkRefusal } from "../shared/session-offers";
 import { unlessAborted } from "./abort";
+import { forkRefused } from "./session-refusals";
 import { Cancelled, type Queue } from "./queue";
 import type { SessionsStore } from "./sessions-store";
 import type { PatchbayAgentId, PatchbaySessionId } from "../shared/ids";
@@ -46,6 +50,9 @@ export interface SessionGateAsks {
   /** Settles once the work it holds now that ends its connection has left
    * it — a terminal login that can take minutes isn't waited for. */
   connectionSettled(patchbayAgentId: PatchbayAgentId): Promise<void>;
+  /** The conversations this window holds — what a fork reads whether a
+   * session is loaded here, and where it ends. */
+  held(): Pick<AgentViewState, "transcripts">;
 }
 
 export class SessionGates {
@@ -212,27 +219,46 @@ export class SessionGates {
   }
 
   /** Fork: a new session the agent seeds with this one's context — this
-   * one stays as it is. On this session's attachment line, behind what its
-   * agent's row holds; a running turn is waited for, never ended (the fork
-   * takes what is complete), and this session attaches first, so its agent
-   * holds the context it forks. The fork then opens like any session. An
-   * agent that doesn't offer it refuses before anything moves. */
-  async fork(patchbaySessionId: PatchbaySessionId, title: string, cursorId?: string): Promise<PatchbaySessionId> {
-    this.sessions.requireOffer(patchbaySessionId, "fork");
+   * one stays as it is — cut at `place`. Refused before anything moves
+   * where the session can't be forked now (session-offers.ts): its agent
+   * doesn't offer it, its conversation isn't loaded here, or a turn is
+   * underway on it. Otherwise on this session's attachment line, behind
+   * what its agent's row holds — no turn starts while the fork is there —
+   * and this session attaches first, so its agent holds the context it
+   * forks. The cut is read then, from the cursors the agent announced on
+   * that attachment: before a prompt, the one there, or the fork is
+   * refused; at the end, the one after the last thing the transcript
+   * holds, or none, and the agent cuts. The fork then opens like any
+   * session. */
+  async fork(patchbaySessionId: PatchbaySessionId, title: string, place: ForkPlace): Promise<PatchbaySessionId> {
+    const refused = forkRefusal(this.sessions.offers(patchbaySessionId), {
+      busy: this.busy(patchbaySessionId),
+      loaded: loadedHere(this.asks.held(), patchbaySessionId),
+    });
+    if (refused !== null) throw forkRefused(refused);
     const forkId = await this.attachLine.run(
       patchbaySessionId,
       "fork",
       async (signal) => {
-        await unlessAborted(this.turnLine.settled(patchbaySessionId), signal);
         const opened = await this.sessions.hydration(patchbaySessionId, signal);
         if (!opened.attached) throw new Error(`the session couldn't be opened to fork it: ${opened.why}`);
-        return this.sessions.fork(patchbaySessionId, title, signal, cursorId);
+        return this.sessions.fork(patchbaySessionId, title, signal, this.cutAt(patchbaySessionId, place));
       },
       "fork",
       this.agentWork(patchbaySessionId),
     );
     this.open(forkId);
     return forkId;
+  }
+
+  /** The cursor a fork at `place` sends — undefined: none, the agent cuts. */
+  private cutAt(patchbaySessionId: PatchbaySessionId, place: ForkPlace): string | undefined {
+    const blocks = this.asks.held().transcripts[patchbaySessionId] ?? [];
+    const cursors = this.sessions.placedCursors(patchbaySessionId);
+    if (place === "end") return endCursor(blocks, cursors);
+    const edit = promptEdit(blocks, cursors, place.prompt);
+    if (edit?.kind !== "fork") throw new Error("the agent offers no place to fork before this prompt");
+    return edit.cursorId;
   }
 
   /** Delete: everything the session's lines hold ends — its turn told to

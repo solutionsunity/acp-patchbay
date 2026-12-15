@@ -15,6 +15,7 @@ import {
   sessionMessageBlockId,
   terminalBlockId,
   type AgentViewEvent,
+  type CursorView,
   type DiffStat,
   type PermissionCallView,
   type ToolCallBlock,
@@ -878,6 +879,12 @@ export class SessionStream {
   /** Whether the agent forks at this cursor of the transcript, as last said. */
   forksAt(session: StreamState, cursorId: string): boolean {
     return session.cursors.get(cursorId)?.fork === true;
+  }
+
+  /** The cursors the agent announced on this attachment that patchbay
+   * placed — what a fork reads its cut from. */
+  placedCursors(session: StreamState): CursorView[] {
+    return [...session.cursors].flatMap(([cursorId, held]) => (held.placed === null ? [] : [{ cursorId, ...held.placed, fork: held.fork }]));
   }
 
   private emitCursor(

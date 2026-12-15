@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { basename, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { methods, type ContentBlock, type McpServer } from "./acp";
+import type { ContentBlock, McpServer } from "./acp";
 import {
   type AgentStatus,
   type AgentViewEvent,
@@ -27,6 +27,7 @@ import {
   type CapabilityMatrix,
   type ChatBlock,
   type ContextChip,
+  type CursorView,
   type KnobSeed,
   type PersistedChip,
   type PromptPart,
@@ -75,6 +76,7 @@ import { boundedText, suggestionPartOf } from "./content-parts";
 import type { PatchbayAgentId, PatchbayMcpServerId, PatchbaySessionId } from "../shared/ids";
 import { rootDelivery } from "../shared/root-delivery";
 import { sessionOffers, type SessionOffers } from "../shared/session-offers";
+import { offerRefusal } from "./session-refusals";
 
 export interface SessionsStoreHooks {
   emit(...events: AgentViewEvent[]): void;
@@ -181,14 +183,6 @@ export function normalizeRootPath(path: string): string {
 
 /** A session's name until it has one — never taken for a title. */
 const UNTITLED = "Untitled session";
-
-/** The request each session offer sends — what a refusal names. */
-const OFFER_METHODS: Readonly<Record<keyof SessionOffers, string>> = {
-  fork: methods.agent.session.fork,
-  setTitle: methods.agent.session.setTitle,
-  delete: methods.agent.session.delete,
-  close: methods.agent.session.close,
-};
 
 function deriveTitle(promptText: string): string {
   const flat = promptText.trim().replace(/\s+/g, " ");
@@ -1150,9 +1144,22 @@ export class SessionsStore {
    * stops nothing — and the store asks again at the write. A session no
    * longer known refuses nothing: it has already left. */
   requireOffer(patchbaySessionId: PatchbaySessionId, offer: keyof SessionOffers): void {
+    if (!this.known.has(patchbaySessionId) || this.offers(patchbaySessionId)[offer]) return;
+    throw new Error(offerRefusal(offer));
+  }
+
+  /** What the session's agent offers on it (session-offers.ts) — nothing
+   * for a session no longer known. */
+  offers(patchbaySessionId: PatchbaySessionId): SessionOffers {
     const row = this.known.get(patchbaySessionId);
-    if (row === undefined || sessionOffers(this.hooks.capabilities(row.patchbayAgentId))[offer]) return;
-    throw new Error(`the agent doesn't offer ${OFFER_METHODS[offer]}`);
+    return sessionOffers(row === undefined ? undefined : this.hooks.capabilities(row.patchbayAgentId));
+  }
+
+  /** The cursors the session's agent announced on its attachment that
+   * patchbay placed — none while it is not attached. */
+  placedCursors(patchbaySessionId: PatchbaySessionId): CursorView[] {
+    const live = this.sessions.get(patchbaySessionId);
+    return live === undefined ? [] : this.stream.placedCursors(live);
   }
 
   /** What leaves with a deleted session: whatever it still asks — it asks

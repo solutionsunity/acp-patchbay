@@ -3298,7 +3298,7 @@ describe("session history (list / resume / delete)", () => {
     const originalId = h.sessions.sessionIdOf(original);
     const before = h.state().transcripts[original];
 
-    const forked = await h.gates.fork(original, "find foo");
+    const forked = await h.gates.fork(original, "find foo", "end");
 
     expect(forked).not.toBe(original);
     expect(h.sessions.sessionIdOf(forked)).toMatch(/-fork-/);
@@ -3327,7 +3327,7 @@ describe("session history (list / resume / delete)", () => {
     await h1.connect(spec(script, "sf5"));
     const original = await h1.gates.create(agent, "Fake Agent", cwd);
     await h1.gates.prompt(original, { text: "the first question" });
-    const forked = await h1.gates.fork(original, "first");
+    const forked = await h1.gates.fork(original, "first", "end");
     expect(h1.state().sessions.find((s) => s.id === forked)?.forkedFrom).toBe(original);
     const originalId = h1.sessions.sessionIdOf(original)!;
     expect(store.read(agent, h1.sessions.sessionIdOf(forked)!)?.forkedFrom).toBe(originalId);
@@ -3345,7 +3345,7 @@ describe("session history (list / resume / delete)", () => {
     await h2.pool.stop(agent);
   });
 
-  it("a fork waits for a running turn to end, and never ends it", async () => {
+  it("a fork is refused while a turn is underway, and never ends it", async () => {
     const h = harness();
     const agent = "sf2" as PatchbayAgentId;
     await h.connect(
@@ -3354,9 +3354,10 @@ describe("session history (list / resume / delete)", () => {
     const original = await h.gates.create(agent, "Fake Agent", cwd);
     const turn = h.gates.prompt(original, { text: "go" }).then(() => "finished", (err: unknown) => err);
     await untilTurnOnWire(h, original);
-    const forked = await h.gates.fork(original, "go");
+    const count = h.state().sessions.length;
+    await expect(h.gates.fork(original, "go", "end")).rejects.toThrow(/turn is underway/);
     expect(await turn).toBe("finished");
-    expect(h.state().sessions.map((s) => s.id)).toContain(forked);
+    expect(h.state().sessions).toHaveLength(count);
     await h.pool.stop(agent);
   });
 
@@ -3366,7 +3367,7 @@ describe("session history (list / resume / delete)", () => {
     await h.connect(spec({ declare: { sessionCapabilities: { fork: {} } }, turn: [{ type: "chunk", text: "x" }] }, "sf3"));
     const original = await h.gates.create(agent, "Fake Agent", cwd);
     await h.gates.prompt(original, { text: "go" });
-    const forked = await h.gates.fork(original, "go");
+    const forked = await h.gates.fork(original, "go", "end");
     const blocks = h.state().transcripts[forked] ?? [];
     expect(blocks.filter((b) => b.kind === "user")).toEqual([]);
     expect(blocks.some((b) => b.kind === "patchbayNotice" && b.text.includes("can't replay a session"))).toBe(true);
@@ -3378,7 +3379,7 @@ describe("session history (list / resume / delete)", () => {
     await h.connect(spec({ declare: { sessionCapabilities: { list: {} } } }, "sf4"));
     const original = await h.gates.create("sf4" as PatchbayAgentId, "Fake Agent", cwd);
     const sessionsBefore = h.state().sessions.length;
-    await expect(h.gates.fork(original, "x")).rejects.toThrow(/doesn't offer session\/fork/);
+    await expect(h.gates.fork(original, "x", "end")).rejects.toThrow(/doesn't offer session\/fork/);
     expect(h.state().sessions).toHaveLength(sessionsBefore);
     await h.pool.stop("sf4" as PatchbayAgentId);
   });

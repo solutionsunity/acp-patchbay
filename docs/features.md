@@ -157,7 +157,10 @@ deliverable.
   (#98).
 - A session can be forked from its menu where the agent offers it
   (`session/fork`): a new session carrying the original's history opens, and
-  the original stays as it is.
+  the original stays as it is. The fork takes what the window shows: it is
+  cut at the end of what the session holds where the agent marks that place,
+  and is offered — like Edit — only while the session is loaded here and no
+  turn is underway on it.
 - A sent prompt can be edited where the agent marks a place to fork before
   it: a new session opens with the history up to that prompt, the prompt's
   words — mentions and files with them — waiting in its composer to change

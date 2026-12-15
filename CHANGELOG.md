@@ -9,6 +9,12 @@
   connected start with the window, after a reload or days later, and so
   does the agent of the session you left open. An agent stays left
   connected until you stop, remove or log out of it, or it crashes. (#209)
+- **Fork takes the session as you see it.** The session menu's Fork left
+  the cut to the agent, so a session another client was prompting could
+  fork past what Patchbay showed. Fork now cuts at the end of what the
+  chat shows, where the agent marks that place (recent Claude and Codex
+  adapters do), and — like Edit — is available only while the session's
+  chat is loaded in this window and no turn is running on it. (#208)
 
 ## 1.4.2 — 2026-12-13
 

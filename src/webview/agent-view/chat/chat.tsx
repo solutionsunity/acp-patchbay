@@ -22,7 +22,8 @@ import { chatPaneProgress } from "../../shared/agent-work";
 import { Icon } from "../../shared/icon";
 import { count } from "../../../shared/count";
 import { promptEdit } from "../../../shared/prompt-edit";
-import { sessionOffers } from "../../../shared/session-offers";
+import { loadedHere } from "../../../shared/session-list";
+import { forkRefusal, sessionOffers } from "../../../shared/session-offers";
 import { formatDuration, itemId, type TranscriptView, type TurnRollup } from "./view-model";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
 import { Disclosure } from "../../shared/disclosure";
@@ -434,13 +435,19 @@ export function Chat(props: {
     goTo(props.goTo.id);
   }, [props.goTo, goTo]);
   const promptNav = useMemo(() => ({ order: derived.totals.prompts.map((p) => p.id), goTo }), [derived.totals.prompts, goTo]);
-  // Edit where the agent forks before a prompt — the session's own
-  // transcript only; one rule with the orchestrator's (prompt-edit.ts).
+  // Edit where the agent forks before a prompt, while the session can be
+  // forked — the session's own transcript only; one rule with the host's,
+  // which acts on it (prompt-edit.ts, session-offers.ts).
   const cursors = active !== null ? props.state.cursors[active.id] : undefined;
-  const forks = sessionOffers(agents.find((a) => a.id === active?.patchbayAgentId)?.capabilities).fork;
+  const forks =
+    active !== null &&
+    forkRefusal(sessionOffers(agents.find((a) => a.id === active.patchbayAgentId)?.capabilities), {
+      busy: active.busy,
+      loaded: loadedHere(props.state, active.id),
+    }) === null;
   const promptEdits = useMemo(
     () => ({
-      editable: (id: string) => props.subagent === undefined && promptEdit(blocks, cursors ?? [], id, forks) !== null,
+      editable: (id: string) => props.subagent === undefined && forks && promptEdit(blocks, cursors ?? [], id) !== null,
       edit: (id: string) => active !== null && send({ kind: "editPrompt", patchbaySessionId: active.id, blockId: id }),
     }),
     [blocks, cursors, forks, props.subagent, active?.id, send],

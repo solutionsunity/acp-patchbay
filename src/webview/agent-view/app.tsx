@@ -11,6 +11,7 @@ import { crashOf } from "../shared/shown-failures";
 import { restartOffered } from "../shared/agent-work";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { attaching, type AgentViewState, type PlanView, type PromptSuggestionView, type SubagentView, type UserBlock } from "../../shared/protocol";
+import { loadedHere } from "../../shared/session-list";
 import { elsewhere, sessionMark, waitingOn } from "../../shared/attention";
 import { useActions } from "../shared/actions";
 import { Icon } from "../shared/icon";
@@ -225,6 +226,7 @@ export function App({
             agent={activeAgent ?? undefined}
             original={active.forkedFrom === undefined ? undefined : state.sessions.find((s) => s.id === active.forkedFrom)}
             onTitle={pinned ? () => {} : openSessions}
+            loaded={loadedHere(state, active.id)}
             detach={detach && !pinned}
             reloading={attaching(active)}
           />

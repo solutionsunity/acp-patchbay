@@ -78,8 +78,10 @@ import { agentErrorText, authRequiredReasonOf } from "./readers/agent-error";
 import { Cancelled, Queue } from "./queue";
 import type { AgentUpdate, ExportPart, McpServerWork, UserBlock } from "../shared/protocol";
 import { promptEdit } from "../shared/prompt-edit";
-import { sessionOffers } from "../shared/session-offers";
+import { loadedHere } from "../shared/session-list";
+import { forkRefusal, sessionOffers } from "../shared/session-offers";
 import { type AttachWork, SessionGates } from "./session-gates";
+import { forkRefused } from "./session-refusals";
 import { SessionsStore, type SessionConnectionOperations } from "./sessions-store";
 import { WireLog } from "./wire-log";
 import {
@@ -743,6 +745,7 @@ export class Orchestrator {
         failed: (context, err) => this.logCatch(context)(err),
         agentSettled: (patchbayAgentId) => this.gates.settled(patchbayAgentId),
         connectionSettled: (patchbayAgentId) => this.gates.connectionSettled(patchbayAgentId),
+        held: () => this.agentView.current,
       },
       // Read fresh every sweep (store-truth) — 0 in Preferences disables.
       () => {
@@ -1652,14 +1655,15 @@ export class Orchestrator {
     }
   }
 
-  /** The menu's Fork: its agent connected if it is off, then the fork —
-   * which opens in the view; one the agent refuses says why. */
+  /** The menu's Fork: its agent connected if it is off, then the fork, cut
+   * at the end of what the window shows — which opens in the view; one
+   * refused says why. */
   async forkSession(patchbaySessionId: PatchbaySessionId): Promise<void> {
     const session = this.agentView.current.sessions.find((s) => s.id === patchbaySessionId);
     if (session === undefined) return;
     try {
       if (this.agents.row(session.patchbayAgentId)?.status !== "running") await this.gates.connect(session.patchbayAgentId);
-      await this.sessionGates.fork(patchbaySessionId, session.title);
+      await this.sessionGates.fork(patchbaySessionId, session.title, "end");
     } catch (err) {
       this.ports.warnCatch(`fork ${patchbaySessionId}`, `"${session.title}" was not forked`)(err);
     }
@@ -1668,8 +1672,10 @@ export class Orchestrator {
   /** A sent prompt's Edit: the session forked at the agent's cursor before
    * the prompt — or, for the session's first prompt, a new session with its
    * agent — and the prompt's words put in the new session's composer, sent
-   * only when the user sends them. The original stays as it is. The agent
-   * is connected if it is off; an edit it refuses says why. */
+   * only when the user sends them. The original stays as it is. Edit asks
+   * what a fork asks of the session, even where it opens a new one: one
+   * reading says when a prompt can be edited. The agent is connected if it
+   * is off; an edit refused says why. */
   async editPrompt(patchbaySessionId: PatchbaySessionId, blockId: string): Promise<void> {
     const view = this.agentView.current;
     const session = view.sessions.find((s) => s.id === patchbaySessionId);
@@ -1677,13 +1683,16 @@ export class Orchestrator {
     const prompt = blocks.find((b): b is UserBlock => b.kind === "user" && b.id === blockId);
     if (session === undefined || prompt === undefined) return;
     try {
-      const edit = promptEdit(blocks, view.cursors[patchbaySessionId] ?? [], blockId, sessionOffers(this.agents.matrix(session.patchbayAgentId)).fork);
-      if (edit === null) throw new Error("the agent offers no place to fork before this prompt");
+      const refused = forkRefusal(sessionOffers(this.agents.matrix(session.patchbayAgentId)), {
+        busy: session.busy,
+        loaded: loadedHere(view, patchbaySessionId),
+      });
+      if (refused !== null) throw forkRefused(refused);
       if (this.agents.row(session.patchbayAgentId)?.status !== "running") await this.gates.connect(session.patchbayAgentId);
       const opened =
-        edit.kind === "fork"
-          ? await this.sessionGates.fork(patchbaySessionId, session.title, edit.cursorId)
-          : await this.sessionGates.create(session.patchbayAgentId, this.agents.name(session.patchbayAgentId) ?? session.title, this.workspaceCwd);
+        promptEdit(blocks, view.cursors[patchbaySessionId] ?? [], blockId)?.kind === "new"
+          ? await this.sessionGates.create(session.patchbayAgentId, this.agents.name(session.patchbayAgentId) ?? session.title, this.workspaceCwd)
+          : await this.sessionGates.fork(patchbaySessionId, session.title, { prompt: blockId });
       this.agentView.emit({ kind: "composerPrefilled", patchbaySessionId: opened, from: patchbaySessionId, prompt });
     } catch (err) {
       this.ports.warnCatch(`edit prompt ${patchbaySessionId}`, `The prompt in "${session.title}" can't be edited`)(err);

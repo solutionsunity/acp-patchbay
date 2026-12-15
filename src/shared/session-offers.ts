@@ -6,7 +6,9 @@
 // menu, which offers these, and for the sessions store, which refuses
 // anything else. The capability matrix shows what was collected about an
 // agent; it decides nothing, so only the declared column is read here.
-import type { CapabilityMatrix } from "./protocol";
+// A fork asks one thing more of the session itself: that it can be taken
+// whole, as shown, right now.
+import { turnUnderway, type CapabilityMatrix, type SessionWork } from "./protocol";
 
 export interface SessionOffers {
   /** ACP's `session/fork`: a new session the agent seeds with this one's
@@ -34,4 +36,26 @@ export function sessionOffers(matrix: CapabilityMatrix | undefined): SessionOffe
     delete: matrix["session.delete"].declared,
     close: matrix["session.close"].declared,
   };
+}
+
+/** Why a fork of the session can't start now. */
+export type ForkRefusal =
+  /** its agent doesn't offer forking */
+  | "unoffered"
+  /** its conversation isn't loaded in this window */
+  | "unloaded"
+  /** a turn is underway on it */
+  | "turn";
+
+/** Why a fork of the session can't start now — Fork in its menu, Edit on
+ * one of its prompts — or null when it can: its agent offers forking, its
+ * conversation is loaded in this window (`loaded`), and no turn is underway
+ * on it, so what the fork takes is what the window shows, complete. One
+ * reading for the views, which offer a fork only when it is null, and for
+ * the host, which refuses saying why. */
+export function forkRefusal(offers: SessionOffers, session: { busy: readonly SessionWork[]; loaded: boolean }): ForkRefusal | null {
+  if (!offers.fork) return "unoffered";
+  if (!session.loaded) return "unloaded";
+  if (turnUnderway(session)) return "turn";
+  return null;
 }

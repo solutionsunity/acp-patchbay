@@ -1195,7 +1195,7 @@ export type SessionWork = "open" | "reload" | "roots" | "knob" | "title" | "rele
 /** A turn underway on the session — running, or waiting for its session to
  * attach: what Stop ends, the running mark. Not the same as a live turn,
  * which is on the wire (`activeTurn`). */
-export function turnUnderway(session: SessionSummary): boolean {
+export function turnUnderway(session: Pick<SessionSummary, "busy">): boolean {
   return session.busy.includes("prompt") || session.busy.includes("stopping");
 }
 

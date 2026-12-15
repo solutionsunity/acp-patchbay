@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { matrixFromDeclared } from "../src/orchestrator/capabilities";
 import type { CapabilityMatrix } from "../src/shared/protocol";
-import { sessionOffers } from "../src/shared/session-offers";
+import { forkRefusal, sessionOffers } from "../src/shared/session-offers";
 
 const NOTHING = {
   loadSession: false,
@@ -67,3 +67,23 @@ describe("sessionOffers", () => {
     expect(sessionOffers(matrix({})).close).toBe(false);
   });
 });
+
+// A fork takes the session whole, as the window shows it (#208): Fork in its
+// menu and Edit on its prompts both read this one answer.
+describe("forkRefusal", () => {
+  const forks = sessionOffers(matrix({ sessionFork: true }));
+
+  it("a loaded session with no turn underway can be forked — its attachment line's work is no turn", () => {
+    expect(forkRefusal(forks, { busy: [], loaded: true })).toBeNull();
+    expect(forkRefusal(forks, { busy: ["knob", "title"], loaded: true })).toBeNull();
+  });
+
+  it("not where the agent doesn't fork, the conversation isn't loaded here, or a turn is underway — running, stopping, or waiting to attach", () => {
+    expect(forkRefusal(sessionOffers(matrix({})), { busy: [], loaded: true })).toBe("unoffered");
+    expect(forkRefusal(forks, { busy: [], loaded: false })).toBe("unloaded");
+    expect(forkRefusal(forks, { busy: ["prompt"], loaded: true })).toBe("turn");
+    expect(forkRefusal(forks, { busy: ["stopping"], loaded: true })).toBe("turn");
+    expect(forkRefusal(forks, { busy: ["open", "prompt"], loaded: true })).toBe("turn");
+  });
+});
+

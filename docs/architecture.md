@@ -1050,10 +1050,19 @@ rule exists to keep out of core files.
 ## Fork
 
 **The agent's native fork, nothing emulated.** The session menu offers Fork
-where the agent declares `session/fork` (`src/shared/session-offers.ts`). The
-fork runs on the original's attachment line, behind its agent's work: a
-running turn is waited for, never ended, and the original attaches first, so
-its agent holds the context it forks. The new session rides the one attach
+where the agent declares `session/fork` (`src/shared/session-offers.ts`).
+A fork takes the session as the window shows it, complete (#208): one
+reading (`forkRefusal`, the same file) says when it can be forked — its
+agent offers it, its conversation is loaded in this window, and no turn is
+underway on it — for the menu, which disables Fork otherwise, for Edit,
+which is offered only then, and for the gates, which refuse with it. The
+fork runs on the original's attachment line, behind its agent's work — no
+turn starts while it is there — and the original attaches first, so its
+agent holds the context it forks. The cut is read then, from the cursors
+the agent announced on that attachment: Fork sends the cursor after the
+last entity the transcript holds, where the agent announced one, and none
+otherwise, leaving the cut to
+the agent. The new session rides the one attach
 chokepoint like any other (its own token, MCP servers, the original's roots),
 takes a title naming the original until its agent names it, and opens. No
 list or session info carries a fork's original, so the link is a saved fact
@@ -1077,9 +1086,10 @@ offer. The fork place is the prompt alone, by decision (2026-12-09): a
 cursor before it, or — ACP v1 not reporting a prompt sent live — after the
 last entity before it; cursors elsewhere are held, not offered, until the
 feature matures. One rule (`src/shared/prompt-edit.ts`) says where, for the
-view's Edit and the orchestrator's act. Edit forks at the cursor
-(`session/fork` with `cursorId`; the store refuses a cursor not announced
-and forking now) and puts the prompt's words in the fork's composer through
+view's Edit and the gates' fork, which reads the cursor from what the
+agent announced on the session's attachment, never from the view. Edit forks
+at the cursor (`session/fork` with `cursorId`; the store refuses a cursor
+not announced and forking now) and puts the prompt's words in the fork's composer through
 the view state's `composerPrefill` — waiting until a view showing the fork
 takes it, a tab that opens later included, and gone once taken, so no box is
 filled twice — its files staged again from the session it was sent in;

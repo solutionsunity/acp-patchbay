@@ -4,12 +4,13 @@
 // The active session's title row and the ellipsis actions menu (shared with
 // the sessions drawer). Actions are sent per session id; only drawer-opening
 // stays a shell callback. Fork, Rename, Delete and Close are offered as the
-// agent declares them (session-offers.ts); a rename is typed where the title
-// shows, and the title shown is always the one the agent answers with.
+// agent declares them (session-offers.ts) — Fork disabled while the session
+// can't be forked now, by the same reading; a rename is typed where the
+// title shows, and the title shown is always the one the agent answers with.
 import { useEffect, useRef, useState } from "react";
 import type { PatchbaySessionId } from "../../shared/ids";
 import type { AgentSummary, SessionSummary } from "../../shared/protocol";
-import { sessionOffers } from "../../shared/session-offers";
+import { forkRefusal, sessionOffers } from "../../shared/session-offers";
 import { useActions } from "../shared/actions";
 import { Icon } from "../shared/icon";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import {
 export function SessionActions({
   session,
   agent,
+  loaded,
   detach,
   inTabs = false,
   reloading = false,
@@ -47,6 +49,9 @@ export function SessionActions({
   session: SessionSummary;
   /** The session's agent — what it declares decides what the menu offers. */
   agent: AgentSummary | undefined;
+  /** The session's conversation is loaded in this window — what a fork
+   * takes. */
+  loaded: boolean;
   detach: boolean;
   /** The row's own pick opens the session's tab (the list layout): the
    * row offers the window alone. */
@@ -110,7 +115,10 @@ export function SessionActions({
             Copy session ID
           </DropdownMenuItem>
           {offers.fork && (
-            <DropdownMenuItem onSelect={() => send({ kind: "forkSession", patchbaySessionId: session.id })}>
+            <DropdownMenuItem
+              disabled={forkRefusal(offers, { busy: session.busy, loaded }) !== null}
+              onSelect={() => send({ kind: "forkSession", patchbaySessionId: session.id })}
+            >
               Fork
             </DropdownMenuItem>
           )}
@@ -192,6 +200,7 @@ export function SessionRow(props: {
    * original the list still names. */
   original: SessionSummary | undefined;
   onTitle(): void;
+  loaded: boolean;
   detach: boolean;
   reloading: boolean;
 }) {
@@ -218,6 +227,7 @@ export function SessionRow(props: {
         <SessionActions
           session={props.session}
           agent={props.agent}
+          loaded={props.loaded}
           detach={props.detach}
           reloading={props.reloading}
           onRename={() => setRenamingId(props.session.id)}

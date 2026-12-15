@@ -282,6 +282,7 @@ export function SessionsList(props: {
               <SessionActions
                 session={s}
                 agent={agent}
+                loaded={here}
                 detach={props.detach}
                 inTabs={props.inTabs === true}
                 onRename={() => setRenamingId(s.id)}
