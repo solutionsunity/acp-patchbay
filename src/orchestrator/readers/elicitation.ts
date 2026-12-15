@@ -259,17 +259,9 @@ function scopeOf(p: Record<string, unknown>): ElicitationScope | null {
   return null;
 }
 
-/** The card's answer as the agent's response. A request the agent withdrew
- * (`signal` aborted) gets the request-cancelled error instead — thrown as
- * an abort-named error, which is what the SDK turns into that code. A
- * link's accept is consent to open it; the page happens out of band, so it
- * carries no content. */
-export function elicitationResponseOf(
-  ask: ElicitationAsk,
-  answer: ElicitationAnswer,
-  signal?: AbortSignal,
-): CreateElicitationResponse {
-  if (signal?.aborted === true) throw new DOMException("the agent withdrew the question", "AbortError");
+/** The card's answer as the agent's response. A link's accept is consent
+ * to open it; the page happens out of band, so it carries no content. */
+export function elicitationResponseOf(ask: ElicitationAsk, answer: ElicitationAnswer): CreateElicitationResponse {
   if (answer.action !== "accept") return { action: answer.action };
   if (ask.mode === "url") return { action: "accept" };
   // Each value was produced against the field type this schema

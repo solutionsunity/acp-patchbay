@@ -58,11 +58,12 @@ export class ClientHost {
   }
 
   /** `requester` is the session the agent named, as patchbay holds it —
-   * undefined when patchbay holds no such session, which asks no one. */
-  async writeTextFile(requester: Requester | undefined, request: FileWriteFact): Promise<acp.WriteTextFileResponse> {
+   * undefined when patchbay holds no such session, which asks no one.
+   * `withdrawal` aborts when the agent withdraws the write. */
+  async writeTextFile(requester: Requester | undefined, request: FileWriteFact, withdrawal?: AbortSignal): Promise<acp.WriteTextFileResponse> {
     if (requester === undefined) throw unknownSession(request.sessionId);
     if (!isAbsolute(request.path)) throw relativePath(request.path);
-    const outcome = await this.deps.broker.gateFileWrite(requester, request.path, request.content);
+    const outcome = await this.deps.broker.gateFileWrite(requester, request.path, request.content, withdrawal);
     if (outcome !== "accepted") throw gateRefusal(outcome, `write to ${request.path}`);
     await this.deps.writeLive(request.path, request.content);
     return {};
@@ -72,10 +73,12 @@ export class ClientHost {
    * asks, and the cwd it works in: where a command that names no cwd runs,
    * since that is the directory the agent was told it works in (a
    * sub-agent's, the one its agent reported for it). Null when the
-   * connection never opened it. */
+   * connection never opened it. `withdrawal` aborts when the agent
+   * withdraws the command. */
   async createTerminal(
     request: TerminalCreateFact,
     session: { requester: Requester; cwd: string } | null,
+    withdrawal?: AbortSignal,
   ): Promise<acp.CreateTerminalResponse> {
     if (session === null) throw unknownSession(request.sessionId);
     if (request.cwd !== undefined && !isAbsolute(request.cwd)) throw relativeCwd(request.cwd);
@@ -89,7 +92,7 @@ export class ClientHost {
       outputByteLimit: request.outputByteLimit ?? null,
     };
     const command = formatCommandLine(run.command, run.args);
-    const outcome = await this.deps.broker.gateCommand(session.requester, run);
+    const outcome = await this.deps.broker.gateCommand(session.requester, run, withdrawal);
     if (outcome !== "accepted") throw gateRefusal(outcome, `command \`${command}\``);
 
     const handle = await this.runner.create(run);
@@ -228,11 +231,11 @@ export function clientRequestHooks(
 > {
   return {
     onReadTextFile: (patchbayAgentId, request) => host().readTextFile(sessionFor(patchbayAgentId, request.sessionId), request),
-    onWriteTextFile: (patchbayAgentId, request) => host().writeTextFile(sessionFor(patchbayAgentId, request.sessionId), request),
-    onCreateTerminal: (patchbayAgentId, request, sessionCwd) => {
+    onWriteTextFile: (patchbayAgentId, request, withdrawal) => host().writeTextFile(sessionFor(patchbayAgentId, request.sessionId), request, withdrawal),
+    onCreateTerminal: (patchbayAgentId, request, sessionCwd, withdrawal) => {
       const requester = sessionFor(patchbayAgentId, request.sessionId);
       const cwd = requester?.subagent !== undefined ? cwdOf({ ...requester, subagent: requester.subagent }) : sessionCwd;
-      return host().createTerminal(request, requester === undefined || cwd === null ? null : { requester, cwd });
+      return host().createTerminal(request, requester === undefined || cwd === null ? null : { requester, cwd }, withdrawal);
     },
     onTerminalOutput: (patchbayAgentId, request) => host().terminalOutput(sessionFor(patchbayAgentId, request.sessionId), request),
     onWaitForTerminalExit: (patchbayAgentId, request) =>

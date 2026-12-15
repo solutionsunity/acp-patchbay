@@ -244,14 +244,6 @@ describe("elicitationResponseOf — the card's answer as the agent's response", 
     expect(elicitationResponseOf(url, { action: "accept", content: {} })).toEqual({ action: "accept" });
     expect(elicitationResponseOf(url, { action: "decline" })).toEqual({ action: "decline" });
   });
-
-  it("a withdrawn request answers with an abort — the request-cancelled error on the wire", () => {
-    const withdrawn = new AbortController();
-    withdrawn.abort();
-    expect(() => elicitationResponseOf(url, { action: "cancel" }, withdrawn.signal)).toThrow(
-      expect.objectContaining({ name: "AbortError" }),
-    );
-  });
 });
 
 // The wire path, end to end over the fake agent: patchbay declares form

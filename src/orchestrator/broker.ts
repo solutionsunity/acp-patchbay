@@ -44,6 +44,7 @@ import {
   type RuleMatchView,
 } from "../shared/protocol";
 import type { AskPlace, AsksStore, LinkCompletion, Proposal, Requester } from "./asks-store";
+import { withdrawnRefusal } from "./client-replies";
 import { judgeCommands, type RuleLayers } from "./command-judge";
 import { computeLineDiff, previewOf } from "./diff";
 import type { ShellReader } from "./shell-reading";
@@ -56,10 +57,11 @@ import { TOOL_KINDS } from "../shared/tool-kinds";
 
 /** How one of patchbay's own gates settled. `cancelled` is the turn
  * stopping under an open card — the user never decided, which is not the
- * same as rejecting. `denied` is a standing rule saying no before anyone
+ * same as rejecting; `withdrawn`, the agent taking the request back before
+ * anyone decided. `denied` is a standing rule saying no before anyone
  * was asked, carrying the rules that decided it — not the same as the user
  * rejecting on the card. */
-export type GateOutcome = "accepted" | "rejected" | "cancelled" | { denied: readonly CommandRule[] };
+export type GateOutcome = "accepted" | "rejected" | "cancelled" | "withdrawn" | { denied: readonly CommandRule[] };
 
 const ALLOW_ONCE: PermissionOptionView = { optionId: "allow_once", label: "Allow once", kind: "allow_once" };
 const ALLOW_ALWAYS: PermissionOptionView = { optionId: "allow_always", label: "Always allow", kind: "allow_always" };
@@ -243,20 +245,21 @@ export class PermissionBroker {
    * question tool — so there is one card language and one place that owes
    * an answer. Declining and cancelling are distinct answers, carried
    * back as the wire names them. A page to open may name who will report
-   * it done; an aborted `signal` (the agent withdrew the request) settles
-   * the card as withdrawn and answers cancel, which the caller turns into
-   * the request-cancelled error. No rule speaks for a question. A question
-   * no session owns is asked on its agent. */
+   * it done; an aborted `withdrawal` (the agent withdrew the request)
+   * settles the card as withdrawn and is answered request-cancelled. No
+   * rule speaks for a question. A question no session owns is asked on its
+   * agent. */
   async askElicitation(
     at: AskPlace,
     question: { message: string; ask: ElicitationAsk; completion?: LinkCompletion },
-    signal?: AbortSignal,
+    withdrawal?: AbortSignal,
   ): Promise<ElicitationAnswer> {
     const link = question.ask.mode === "url" ? { href: question.ask.link.href, completion: question.completion ?? null } : null;
     const { id, ending } = this.asks.open(at, "question", null, link);
     this.asks.show(id, { kind: "question", message: question.message, ask: question.ask });
-    this.withdrawOn(id, signal);
+    this.withdrawOn(id, withdrawal);
     const ended = await ending;
+    if (ended.end === "withdraw") throw withdrawnRefusal("question");
     return ended.end === "user" && ended.choice.kind === "answer" ? ended.choice.answer : { action: "cancel" };
   }
 
@@ -293,12 +296,13 @@ export class PermissionBroker {
    * whatever it names — nothing in the request says what a delete, a move
    * or a command will do beyond it. An answer picks the agent's own
    * once-option, and the card shows the call settled, saying what decided
-   * it; an agent that offers no such option is asked. An aborted `signal`
-   * (the agent withdrew the request) settles the card as withdrawn. */
+   * it; an agent that offers no such option is asked. An aborted
+   * `withdrawal` (the agent withdrew the request) settles the card as
+   * withdrawn and is answered request-cancelled. */
   async resolveAgentPermissionRequest(
     requester: Requester,
     request: { title: string; call: PermissionCallView; options: readonly PermissionOptionView[]; proposals: readonly Proposal[] },
-    signal?: AbortSignal,
+    withdrawal?: AbortSignal,
   ): Promise<{ optionId: string } | { cancelled: true }> {
     const { title, call, options, proposals } = request;
     // Edit and read are the write scope's, named; anything else is
@@ -309,7 +313,7 @@ export class PermissionBroker {
     // The place is held before the judge reads the disk: a turn stopped
     // meanwhile answers this request too, before any card was shown.
     const { id, ending } = this.asks.open(requester, "permission", { tool: title, files });
-    this.withdrawOn(id, signal);
+    this.withdrawOn(id, withdrawal);
     const answer = kind === null ? { verdict: await this.evaluateFileWrites(requester, files), why: null } : this.permissionAnswer(kind);
     const picked = onceOption(answer.verdict, options);
     const facts: PermissionFact[] =
@@ -322,6 +326,7 @@ export class PermissionBroker {
     // is visible — and a standing answer settles it at once.
     this.asks.show(id, { kind: "options", title: this.redact(title), detail: "", facts, options, call: this.masked(call), proposals }, picked?.rule);
     const ended = await ending;
+    if (ended.end === "withdraw") throw withdrawnRefusal("permission request");
     if (ended.end === "rule" && picked !== null) return { optionId: picked.option.optionId };
     if (ended.end === "user" && ended.choice.kind === "option") return { optionId: ended.choice.option.optionId };
     return { cancelled: true };
@@ -337,11 +342,12 @@ export class PermissionBroker {
     return { verdict, why: `${TOOL_KINDS[kind].label} is set to ${PERMISSION_ANSWER[verdict]} on Permissions, for ${where}` };
   }
 
-  /** The agent took its request back: the ask settles as withdrawn. */
-  private withdrawOn(id: PatchbayAskId, signal: AbortSignal | undefined): void {
-    if (signal === undefined) return;
-    if (signal.aborted) this.asks.withdraw(id);
-    else signal.addEventListener("abort", () => this.asks.withdraw(id), { once: true });
+  /** The agent took its request back: the ask settles as withdrawn —
+   * while it is still open; one already decided stays decided. */
+  private withdrawOn(id: PatchbayAskId, withdrawal: AbortSignal | undefined): void {
+    if (withdrawal === undefined) return;
+    if (withdrawal.aborted) this.asks.withdraw(id);
+    else withdrawal.addEventListener("abort", () => this.asks.withdraw(id), { once: true });
   }
 
   /** A call as a card shows it, with every value patchbay handed an agent
@@ -379,15 +385,19 @@ export class PermissionBroker {
   }
 
   /** Patchbay's own mandatory gate on fs/write_text_file. Always produces a
-   * diff card — auto-accept changes who clicks, never what is visible. */
+   * diff card — auto-accept changes who clicks, never what is visible. An
+   * aborted `withdrawal` (the agent withdrew the write) settles it as
+   * withdrawn, and nothing is written. */
   async gateFileWrite(
     requester: Requester,
     path: string,
     newContent: string,
+    withdrawal?: AbortSignal,
   ): Promise<GateOutcome> {
     // The place is held before the gate reads the disk: a turn stopped
     // meanwhile answers this write too, before any card was shown.
     const { id, ending } = this.asks.open(requester, "write", { file: path });
+    this.withdrawOn(id, withdrawal);
     // What the write replaces — the buffer the user may have edited, not
     // only the disk; a new file diffs against empty, all additions.
     const oldContent = await this.currentText(path).catch(() => "");
@@ -398,7 +408,7 @@ export class PermissionBroker {
     const ended = await ending;
     if (ended.end === "rule") return ended.allowed ? "accepted" : "rejected";
     if (ended.end === "user" && ended.choice.kind === "write") return ended.choice.accepted ? "accepted" : "rejected";
-    return "cancelled";
+    return ended.end === "withdraw" ? "withdrawn" : "cancelled";
   }
 
   /** Patchbay's own mandatory gate on terminal/create — asks before the
@@ -409,12 +419,14 @@ export class PermissionBroker {
    * judged — a shell's script read through to the commands it runs. A rule
    * speaks for the command alone — trusting a command trusts it under
    * whatever directory and environment the agent runs it with. The record
-   * names the variables, never their values. */
-  async gateCommand(requester: Requester, run: CreateTerminalParams): Promise<GateOutcome> {
+   * names the variables, never their values. An aborted `withdrawal` (the
+   * agent withdrew the command) settles it as withdrawn, and nothing runs. */
+  async gateCommand(requester: Requester, run: CreateTerminalParams, withdrawal?: AbortSignal): Promise<GateOutcome> {
     const command = formatCommandLine(run.command, run.args);
     // The place is held before the line is read: a turn stopped meanwhile
     // answers this command too, before any card was shown.
     const { id, ending } = this.asks.open(requester, "command", { command, cwd: run.cwd, env: Object.keys(run.env) });
+    this.withdrawOn(id, withdrawal);
     const agent = this.agentOf(requester);
     const judgement = await this.judgeRun(run, undefined, agent?.id ?? null);
     const asked = judgement.verdict === "ask" ? alwaysRules(judgement) : null;
@@ -440,6 +452,7 @@ export class PermissionBroker {
       // because no rule decided it, and the user chose that such are
       return { denied: judgement.commands.flatMap((c) => (c.verdict === "deny" && c.by !== null ? [c.by.rule] : [])) };
     }
+    if (ended.end === "withdraw") return "withdrawn";
     if (ended.end !== "user" || ended.choice.kind !== "option") return "cancelled";
     const picked = ended.choice.option.kind;
     if (picked === "allow_always" && always !== null) {

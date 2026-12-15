@@ -126,6 +126,16 @@ describe("source boundaries", () => {
     expect(hits([join(SRC, "orchestrator", "sessions-store.ts")], /this\.sessions\.delete\(/)).toHaveLength(1);
   });
 
+  // A request's signal aborts for the agent's withdrawal and for a closed
+  // connection alike: a handler handed it raw would read a crash as the
+  // agent taking its request back. Blind to the signal reached under
+  // another name than `ctx`.
+  it("a request's signal reaches a handler only as the agent's withdrawal", () => {
+    const reads = hits(filesUnder(join(SRC, "orchestrator"), /\.ts$/), /\bctx\.signal\b/);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter((line) => !line.includes("withdrawalOf(ctx.signal)"))).toEqual([]);
+  });
+
   // A page opens through one door, which hands VS Code the address as
   // built: a second caller of the opener could pass a `Uri`, and a `Uri`
   // opens re-encoded. Blind to a page opened through the `vscode.open`

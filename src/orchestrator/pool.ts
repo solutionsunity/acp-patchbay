@@ -116,19 +116,19 @@ export interface PoolHooks {
    * `answeredBefore` places it by. */
   onSessionUpdate(patchbayAgentId: PatchbayAgentId, sessionId: string, update: SessionUpdateFact, seq: number): void;
   /** The permission broker replaces this; absent → reject-by-cancel.
-   * `signal` aborts when the agent withdraws the request. */
+   * `withdrawal` aborts when the agent withdraws the request. */
   onPermissionRequest?(
     patchbayAgentId: PatchbayAgentId,
     request: PermissionRequestFact,
-    signal: AbortSignal,
+    withdrawal: AbortSignal,
   ): Promise<{ optionId: string } | { cancelled: true }>;
   /** The agent asks the user for structured input; absent → cancelled,
    * which is the honest answer when no surface exists to show it.
-   * `signal` aborts when the agent withdraws the request. */
+   * `withdrawal` aborts when the agent withdraws the request. */
   onElicitation?(
     patchbayAgentId: PatchbayAgentId,
     request: ElicitationRequestReading,
-    signal: AbortSignal,
+    withdrawal: AbortSignal,
   ): Promise<acp.CreateElicitationResponse>;
   /** The agent reports a page it sent the user to is done. */
   onElicitationComplete?(patchbayAgentId: PatchbayAgentId, elicitationId: string): void;
@@ -187,15 +187,18 @@ export interface PoolHooks {
   /** Patchbay declares fs+terminal unconditionally, so these are
    * required — a declared-but-unhandled method would be exactly the kind of
    * lie bet #2 exists to prevent. Live-buffer reads and pre-gated writes
-   * live behind these hooks so the pool itself stays vscode-free. */
+   * live behind these hooks so the pool itself stays vscode-free. A write
+   * and a command are asked before they run: `withdrawal` aborts when the
+   * agent withdraws the request. */
   onReadTextFile(patchbayAgentId: PatchbayAgentId, request: FileReadFact): Promise<acp.ReadTextFileResponse>;
-  onWriteTextFile(patchbayAgentId: PatchbayAgentId, request: FileWriteFact): Promise<acp.WriteTextFileResponse>;
+  onWriteTextFile(patchbayAgentId: PatchbayAgentId, request: FileWriteFact, withdrawal: AbortSignal): Promise<acp.WriteTextFileResponse>;
   /** `sessionCwd`: the cwd the requesting session was opened with on this
    * connection — null when this connection never opened it. */
   onCreateTerminal(
     patchbayAgentId: PatchbayAgentId,
     request: TerminalCreateFact,
     sessionCwd: string | null,
+    withdrawal: AbortSignal,
   ): Promise<acp.CreateTerminalResponse>;
   onTerminalOutput(patchbayAgentId: PatchbayAgentId, request: TerminalRefFact): Promise<acp.TerminalOutputResponse>;
   onWaitForTerminalExit(patchbayAgentId: PatchbayAgentId, request: TerminalRefFact): Promise<acp.WaitForTerminalExitResponse>;
@@ -319,6 +322,24 @@ const SHUTDOWN_STOP: StopBudget = { eofMs: 200, termMs: 700, killMs: 300 };
 
 function timeOfDay(): string {
   return new Date().toTimeString().slice(0, 5);
+}
+
+/** JSON-RPC's request-cancelled code — what the SDK aborts a request's
+ * signal with when the agent sends its cancel-request. */
+const REQUEST_CANCELLED = -32800;
+
+/** The agent's own withdrawal of a request it sent, out of the SDK's
+ * signal for the request — which also aborts when the connection closes.
+ * A closed connection withdrew nothing: the asks it leaves are stopped by
+ * patchbay's own teardown, and read so. */
+function withdrawalOf(signal: AbortSignal): AbortSignal {
+  const withdrawal = new AbortController();
+  const read = () => {
+    if (signal.reason instanceof acp.RequestError && signal.reason.code === REQUEST_CANCELLED) withdrawal.abort(signal.reason);
+  };
+  if (signal.aborted) read();
+  else signal.addEventListener("abort", read, { once: true });
+  return withdrawal.signal;
 }
 
 /** The one env merge for anything launched in an agent's environment — the
@@ -579,12 +600,9 @@ export class AgentPool {
       .client({ name: PRODUCT.name })
       .onRequest(
         ...proven(acp.methods.client.session.requestPermission, async (ctx): Promise<acp.RequestPermissionResponse> => {
-          const answer = (await this.hooks.onPermissionRequest?.(patchbayAgentId, readPermissionRequest(ctx.params), ctx.signal)) ?? {
+          const answer = (await this.hooks.onPermissionRequest?.(patchbayAgentId, readPermissionRequest(ctx.params), withdrawalOf(ctx.signal))) ?? {
             cancelled: true,
           };
-          // A request the agent took back is owed the request-cancelled
-          // error, not an answer.
-          if (ctx.signal.aborted) throw new DOMException("the agent withdrew the request", "AbortError");
           return "cancelled" in answer
             ? { outcome: { outcome: "cancelled" } }
             : { outcome: { outcome: "selected", optionId: answer.optionId } };
@@ -593,7 +611,7 @@ export class AgentPool {
       .onRequest(
         ...proven(acp.methods.client.elicitation.create, (ctx) => {
           const handler = this.hooks.onElicitation;
-          if (handler) return handler(patchbayAgentId, readElicitationRequest(ctx.params), ctx.signal);
+          if (handler) return handler(patchbayAgentId, readElicitationRequest(ctx.params), withdrawalOf(ctx.signal));
           return Promise.resolve<acp.CreateElicitationResponse>({ action: "cancel" });
         }),
       )
@@ -641,12 +659,17 @@ export class AgentPool {
       )
       .onRequest(
         ...proven(acp.methods.client.fs.writeTextFile, (ctx) =>
-          this.hooks.onWriteTextFile(patchbayAgentId, readFileWrite(ctx.params)),
+          this.hooks.onWriteTextFile(patchbayAgentId, readFileWrite(ctx.params), withdrawalOf(ctx.signal)),
         ),
       )
       .onRequest(
         ...proven(acp.methods.client.terminal.create, (ctx) =>
-          this.hooks.onCreateTerminal(patchbayAgentId, readTerminalCreate(ctx.params), entry.sessions.get(ctx.params.sessionId) ?? null),
+          this.hooks.onCreateTerminal(
+            patchbayAgentId,
+            readTerminalCreate(ctx.params),
+            entry.sessions.get(ctx.params.sessionId) ?? null,
+            withdrawalOf(ctx.signal),
+          ),
         ),
       )
       .onRequest(

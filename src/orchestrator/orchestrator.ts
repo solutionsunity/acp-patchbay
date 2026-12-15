@@ -535,7 +535,7 @@ export class Orchestrator {
       onProcessAnswered: (process) => {
         void this.spawnRegistry.trackLaunch(process).catch(this.logCatch("spawn registry"));
       },
-      onElicitation: async (patchbayAgentId, reading, signal) => {
+      onElicitation: async (patchbayAgentId, reading, withdrawal) => {
         if (reading.kind === "invalid") throw RequestError.invalidParams({ reason: reading.why });
         // A question patchbay can't present reaches no one: no user declined
         // it, so it is answered as dismissed — `decline` is the user's own no.
@@ -549,12 +549,12 @@ export class Orchestrator {
         const answer = await this.broker.askElicitation(
           at,
           { message, ask, ...(elicitationId !== undefined ? { completion: { patchbayAgentId, elicitationId } } : {}) },
-          signal,
+          withdrawal,
         );
-        return elicitationResponseOf(ask, answer, signal);
+        return elicitationResponseOf(ask, answer);
       },
       onElicitationComplete: (patchbayAgentId, elicitationId) => this.asks.completeLink(patchbayAgentId, elicitationId),
-      onPermissionRequest: async (patchbayAgentId, request, signal) => {
+      onPermissionRequest: async (patchbayAgentId, request, withdrawal) => {
         const { sessionId, call, options } = request;
         // A throwaway session — the probe's or the defaults editor's — can
         // trip real agent-side gates (Auggie's workspace-indexing question
@@ -583,7 +583,7 @@ export class Orchestrator {
         const result = await this.broker.resolveAgentPermissionRequest(
           requester,
           { title: title ?? PERMISSION_UNTITLED, call: view, options, proposals },
-          signal,
+          withdrawal,
         );
         // A rejected request marks its tool-call block denied — "blocked by
         // permission" renders distinct from "failed".

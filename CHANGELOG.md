@@ -23,6 +23,13 @@
   list and the status bar on the session you'd left. A pick now opens its
   tab once, and the session in front is the one whose tab you're in, read
   the moment you go to it. (#212)
+- **A write or command the agent takes back no longer runs.** When an
+  agent withdrew a file write or a terminal command it had asked about,
+  its card stayed open, and accepting it afterwards still wrote the file
+  or ran the command. Now the card settles as withdrawn, as a permission
+  request's already did, and nothing runs. And an agent that crashes
+  with a card open leaves it stopped, no longer "Withdrawn by the agent".
+  (#211)
 
 ## 1.4.2 — 2026-12-13
 

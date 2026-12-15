@@ -2,11 +2,12 @@
 // Copyright 2026 Solutions Unity
 
 // What an agent hears when patchbay's side of a client request (fs/*,
-// terminal/*) answers "no". One place, because the reply is part of the
-// truth: a rejected write answered with success leaves the agent believing a
-// file changed that never did, and a missing file answered as `-32603`
-// reads as the client breaking. Each outcome here gets the code that says
-// what happened, and nothing else mints these replies.
+// terminal/*, or any ask the agent withdrew) answers "no". One place,
+// because the reply is part of the truth: a rejected write answered with
+// success leaves the agent believing a file changed that never did, and a
+// missing file answered as `-32603` reads as the client breaking. Each
+// outcome here gets the code that says what happened, and nothing else
+// mints these replies.
 //
 // A refusal is distinct from a fault. A refusal is the path working — the
 // gate decided, the file system reported — so it proves the capability the
@@ -43,12 +44,21 @@ export function gateRefusal(outcome: Exclude<GateOutcome, "accepted">, what: str
   if (outcome === "cancelled") {
     return refusal(RequestError.requestCancelled(undefined, `the turn was stopped before the user decided on the ${what}`));
   }
+  if (outcome === "withdrawn") return withdrawnRefusal(what);
   if (outcome === "rejected") return refusal(new RequestError(REQUEST_FAILED, `The user rejected the ${what}`));
   const labels = [...new Set(outcome.denied.map((rule) => `\`${ruleLabel(rule)}\``))];
   if (labels.length === 0) {
     return refusal(new RequestError(REQUEST_FAILED, `No rule allows the ${what}: the user's setting refuses what no rule allows, without asking`));
   }
   return refusal(new RequestError(REQUEST_FAILED, `A rule denies the ${what} (${labels.length === 1 ? "rule" : "rules"}: ${labels.join(", ")})`));
+}
+
+/** A request the agent withdrew before anyone decided it, as the agent's
+ * reply: request-cancelled, and nothing it asked for ran. A withdrawal
+ * after the decision changes nothing — the decision is answered, since what
+ * it allowed may already have run. */
+export function withdrawnRefusal(what: string): RequestError {
+  return refusal(RequestError.requestCancelled(undefined, `the agent withdrew the ${what} before it was decided`));
 }
 
 /** A read failure as the agent's reply: a missing file is `-32002` for that

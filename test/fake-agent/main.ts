@@ -56,10 +56,12 @@ export type TurnStep =
   /** Says who the client said it was at initialize. */
   | { type: "echoClientInfo" }
   /** `as` on a client request: asked by that sub-agent (names as in
-   * `update` steps), its answer said on the sub-agent's stream. */
-  | { type: "writeFile"; path: string; content: string; as?: string }
+   * `update` steps), its answer said on the sub-agent's stream.
+   * `withdrawAfterMs` on a write or a command: takes the request back this
+   * long after asking (the spec's cancel-request), unless answered first. */
+  | { type: "writeFile"; path: string; content: string; as?: string; withdrawAfterMs?: number }
   | { type: "readFile"; path: string; as?: string }
-  | { type: "runCommand"; command: string; args?: string[]; env?: Record<string, string>; cwd?: string; as?: string }
+  | { type: "runCommand"; command: string; args?: string[]; env?: Record<string, string>; cwd?: string; as?: string; withdrawAfterMs?: number }
   | {
       type: "askPermission";
       /** Asked by this sub-agent (`$name`, see below), not the session. */
@@ -339,6 +341,15 @@ function cancelOf(id: string): { cancelled: boolean; wake: () => void } {
   return entry;
 }
 
+/** A request's cancel-request, sent this long after asking — never, when
+ * no delay is given. */
+function withdrawing(afterMs: number | undefined): AbortSignal | undefined {
+  if (afterMs === undefined) return undefined;
+  const withdraw = new AbortController();
+  setTimeout(() => withdraw.abort(), afterMs);
+  return withdraw.signal;
+}
+
 /** A client request's error reply as the agent received it — code first,
  * because the code is what tells "refused" from "not found" from "broke". */
 function replyError(err: unknown): string {
@@ -477,11 +488,11 @@ async function runTurnSteps(
       case "writeFile": {
         let result: string;
         try {
-          await cx.request(acp.methods.client.fs.writeTextFile, {
-            sessionId: asker ?? sessionId,
-            path: step.path,
-            content: step.content,
-          });
+          await cx.request(
+            acp.methods.client.fs.writeTextFile,
+            { sessionId: asker ?? sessionId, path: step.path, content: step.content },
+            { cancellationSignal: withdrawing(step.withdrawAfterMs) },
+          );
           result = "write: ok";
         } catch (err) {
           result = `write: rejected (${replyError(err)})`;
@@ -521,7 +532,9 @@ async function runTurnSteps(
               : {}),
             ...(step.cwd !== undefined ? { cwd: step.cwd } : {}),
           };
-          const created = await cx.request(acp.methods.client.terminal.create, request);
+          const created = await cx.request(acp.methods.client.terminal.create, request, {
+            cancellationSignal: withdrawing(step.withdrawAfterMs),
+          });
           const exit = await cx.request(acp.methods.client.terminal.waitForExit, {
             sessionId: asker ?? sessionId,
             terminalId: created.terminalId,
@@ -552,8 +565,6 @@ async function runTurnSteps(
         // honest broker behavior is to always ask for those (enforcement
         // happens for real at patchbay's own terminal/create gate instead).
         const locations: acp.ToolCallLocation[] = [step.subject].flat().map((path) => ({ path }));
-        const withdraw = new AbortController();
-        if (step.withdrawAfterMs !== undefined) setTimeout(() => withdraw.abort(), step.withdrawAfterMs);
         const asked = cx
           .request(
             acp.methods.client.session.requestPermission,
@@ -572,7 +583,7 @@ async function runTurnSteps(
                 { optionId: "reject_once", name: "Reject", kind: "reject_once" },
               ],
             },
-            { cancellationSignal: withdraw.signal },
+            { cancellationSignal: withdrawing(step.withdrawAfterMs) },
           )
           .then(
             (response) => (response.outcome.outcome === "cancelled" ? "cancelled" : response.outcome.optionId),

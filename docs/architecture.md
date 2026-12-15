@@ -2024,8 +2024,12 @@ supplies each agent in its own standard — and ACP carries no channel for it
   store holds only while the ask is open; the tabs close when it ends, found
   by reading the open tabs, not remembered. A request a rule allows shows its card too, settled by the rule:
   a rule changes who answers, never what is visible. Agent text on a card is masked for values patchbay handed out. A
-  request the agent takes back settles its card as withdrawn and is answered
-  request-cancelled; no later click answers it. Patchbay's own write gate
+  request the agent takes back — a permission request, a question, a write
+  or a command — settles its card as withdrawn, runs nothing it asked for,
+  and is answered request-cancelled; no later click answers it.
+  Taken back after the decision, it stays decided and is answered so: what
+  the decision allowed may already have run. A closed connection is no
+  withdrawal: the cards it leaves read stopped. Patchbay's own write gate
   diffs against what the write replaces — the open editor's buffer, unsaved
   edits included, where one holds the file.
 - **The asks store holds every ask** (`asks-store.ts`) from the moment it is

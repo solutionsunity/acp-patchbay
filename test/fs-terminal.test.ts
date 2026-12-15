@@ -519,6 +519,60 @@ describe("fs/terminal — gated by the broker, same as everything else", () => {
     await h.pool.stop("p2w" as PatchbayAgentId);
   });
 
+  it("a write the agent takes back settles its card, and a late accept writes nothing (#211)", async () => {
+    const h = harness();
+    const outside = join(dir, "withdrawn.txt");
+    await h.pool.connect(spec({ turn: [{ type: "writeFile", path: outside, content: "late\n", withdrawAfterMs: 150 }] }, "w211" as PatchbayAgentId));
+    const patchbaySessionId = await h.gates.create("w211" as PatchbayAgentId, "Fake Agent", workspaceRoot);
+    await h.gates.prompt(patchbaySessionId, { text: "go" });
+
+    const card = assertKind(h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "diff"), "diff");
+    expect(card.resolution).not.toBeNull();
+    expect(streamedText(patchbaySessionId, h.state())).toMatch(/write: rejected \(-32800 /);
+    h.asks.answerWrite(card.id, true);
+    await expect(readFile(outside, "utf8")).rejects.toThrow();
+    expect(h.events().filter((e) => e.kind === "diffResolved")).toHaveLength(1);
+    await h.pool.stop("w211" as PatchbayAgentId);
+  });
+
+  it("a command the agent takes back settles its card, and a late allow runs nothing (#211)", async () => {
+    const h = harness();
+    const marker = join(dir, "ran.txt");
+    await h.pool.connect(
+      spec(
+        { turn: [{ type: "runCommand", command: process.execPath, args: ["-e", `require("fs").writeFileSync(${JSON.stringify(marker)}, "ran")`], withdrawAfterMs: 150 }] },
+        "c211" as PatchbayAgentId,
+      ),
+    );
+    const patchbaySessionId = await h.gates.create("c211" as PatchbayAgentId, "Fake Agent", workspaceRoot);
+    await h.gates.prompt(patchbaySessionId, { text: "go" });
+
+    const card = assertKind(h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "permission"), "permission");
+    expect(card.resolution).toMatchObject({ label: "Withdrawn by the agent" });
+    expect(streamedText(patchbaySessionId, h.state())).toMatch(/command: rejected \(-32800 /);
+    h.asks.answerOption(card.id, "allow_once");
+    await expect(readFile(marker, "utf8")).rejects.toThrow();
+    await h.pool.stop("c211" as PatchbayAgentId);
+  });
+
+  it("an agent that dies with a card open leaves it stopped, never withdrawn by the agent (#211)", async () => {
+    const h = harness();
+    await h.pool.connect(
+      spec(
+        { turn: [{ type: "askPermission", title: "Run tests", kind: "execute", subject: "npm test", leaveOpen: true }, { type: "crash" }] },
+        "p211" as PatchbayAgentId,
+      ),
+    );
+    const patchbaySessionId = await h.gates.create("p211" as PatchbayAgentId, "Fake Agent", workspaceRoot);
+    await h.gates.prompt(patchbaySessionId, { text: "go" }).catch(() => undefined);
+
+    const card = await waitFor(() => {
+      const block = h.state().transcripts[patchbaySessionId]?.find((b) => b.kind === "permission");
+      return block?.kind === "permission" && block.resolution !== null ? block : undefined;
+    });
+    expect(card.resolution).toMatchObject({ label: "Cancelled — turn stopped" });
+  });
+
   it("a request the turn left open is answered cancelled when the turn ends on its own — no card stays clickable (#81)", async () => {
     const h = harness();
     await h.pool.connect(

@@ -403,17 +403,37 @@ describe("PermissionBroker.resolveAgentPermissionRequest — an edit or a read i
     await expect(pending).resolves.toEqual({ optionId: "y" });
   });
 
-  it("a request the agent takes back settles its card as withdrawn — no later click answers it (#80)", async () => {
+  it("a request the agent takes back settles its card as withdrawn, answered request-cancelled — no later click answers it (#80)", async () => {
     const { broker, asks, events, audit } = harness();
     const withdraw = new AbortController();
     const pending = broker.resolveAgentPermissionRequest({ patchbaySessionId: "s1" as PatchbaySessionId }, request("Run", "execute", [], options), withdraw.signal);
     const asked = await cardOf(events, pending);
     withdraw.abort();
-    await expect(pending).resolves.toEqual({ cancelled: true });
+    await expect(pending).rejects.toMatchObject({ code: -32800 });
     expect(events.find((e) => e.kind === "permissionResolved")).toMatchObject({ label: "Withdrawn by the agent", auto: true });
     asks.answerOption(asked.patchbayAskId, "y"); // too late: nothing moves
     expect(events.filter((e) => e.kind === "permissionResolved")).toHaveLength(1);
     expect((await audit.tail(5)).some((e) => e.kind === "withdraw")).toBe(true);
+  });
+
+  it("a command the agent takes back before anyone decides is withdrawn — no later click answers it (#211)", async () => {
+    const { broker, asks, events } = harness();
+    const withdraw = new AbortController();
+    const pending = broker.gateCommand({ patchbaySessionId: "s1" as PatchbaySessionId }, run("curl example.com"), withdraw.signal);
+    const asked = await cardOf(events, pending);
+    withdraw.abort();
+    await expect(pending).resolves.toBe("withdrawn");
+    asks.answerOption(asked.patchbayAskId, "allow_once");
+    expect(events.filter((e) => e.kind === "permissionResolved")).toHaveLength(1);
+  });
+
+  it("a command taken back after the user decided stays decided — what it allowed may already run (#211)", async () => {
+    const { broker, asks, events } = harness();
+    const withdraw = new AbortController();
+    const pending = broker.gateCommand({ patchbaySessionId: "s1" as PatchbaySessionId }, run("curl example.com"), withdraw.signal);
+    asks.answerOption((await cardOf(events, pending)).patchbayAskId, "allow_once");
+    withdraw.abort();
+    await expect(pending).resolves.toBe("accepted");
   });
 });
 
@@ -888,12 +908,12 @@ describe("PermissionBroker.askElicitation — the agent asks the user", () => {
     await other;
   });
 
-  it("a question the agent withdraws settles as withdrawn and answers cancel", async () => {
+  it("a question the agent withdraws settles as withdrawn, answered request-cancelled", async () => {
     const { broker, asks, events } = harness();
     const withdraw = new AbortController();
     const answer = broker.askElicitation({ patchbaySessionId: "s1" as PatchbaySessionId }, form, withdraw.signal);
     withdraw.abort();
-    expect(await answer).toEqual({ action: "cancel" });
+    await expect(answer).rejects.toMatchObject({ code: -32800 });
     expect(events.at(-1)).toMatchObject({ kind: "elicitationResolved", outcome: "withdrawn" });
     // the user's late click is a no-op, never a second answer
     asks.answerQuestion((events.at(-1) as { patchbayAskId: PatchbayAskId }).patchbayAskId, { action: "decline" });
@@ -989,7 +1009,7 @@ describe("PermissionBroker url asks — a page the user opens", () => {
     const withdraw = new AbortController();
     const answer = broker.askElicitation({ patchbaySessionId: "s1" as PatchbaySessionId }, signIn, withdraw.signal);
     withdraw.abort();
-    expect(await answer).toEqual({ action: "cancel" });
+    await expect(answer).rejects.toMatchObject({ code: -32800 });
     asks.completeLink("a1" as PatchbayAgentId, "e1");
     expect(events.filter((e) => e.kind === "elicitationResolved").map((e) => (e as { outcome: string }).outcome)).toEqual(
       ["withdrawn", "completed"],
