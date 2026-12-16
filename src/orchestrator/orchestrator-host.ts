@@ -494,7 +494,7 @@ export class OrchestratorHost {
    * pick can't draw the dot), the title, the agent and the last activity,
    * and the two ways to open one apart. The session the user was in before
    * this one comes first, so the first answer flips back; the rest follow
-   * as the drawer orders them, latest activity first. */
+   * as the drawer orders them. */
   private sessionPickItems(): (vscode.QuickPickItem & { patchbaySessionId: PatchbaySessionId })[] {
     const state = this.orchestrator.agentView.current;
     const windows = this.orchestrator.preferences.get().detachWindows;
@@ -505,6 +505,7 @@ export class OrchestratorHost {
         timeAgo(session.updatedAt),
         ...(mark === null ? [] : [MARK_TITLE[mark].toLowerCase()]),
         ...(session.id === state.activePatchbaySessionId ? ["in front"] : []),
+        ...(session.pinned === true ? ["pinned"] : []),
       ];
       return {
         label: session.title,
@@ -1002,6 +1003,9 @@ export class OrchestratorHost {
         break;
       case "renameSession":
         await this.orchestrator.renameSession(action.patchbaySessionId, action.title);
+        break;
+      case "pinSession":
+        await this.orchestrator.sessions.setPinned(action.patchbaySessionId, action.pinned);
         break;
       case "deleteSession":
         await this.orchestrator.deleteSession(action.patchbaySessionId);

@@ -22,12 +22,38 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+/** An icon on a session's row (`group/session`), there while the row is
+ * pointed at or the keyboard is on one of its buttons. At rest it is out of
+ * sight and takes no room, and Tab still reaches it, which shows it. */
+const ON_ROW = "sr-only group-hover/session:not-sr-only group-has-[button:focus-visible]/session:not-sr-only";
+const ROW_ICON = "mr-1 h-6 w-6 text-muted-foreground";
+
+/** A list row's text wraps, so an icon taking room from it as the pointer
+ * passes would change the row's height and move the rows below. There the
+ * icons come over the text's end instead, each drawn back over its own 28px —
+ * the tab's over the pin's too, where the pin comes with it — and the text
+ * fades out beneath them. */
+const BACK_ONE = "-ml-7";
+const BACK_TWO = "-ml-14";
+const FADE = {
+  none: "",
+  one: "group-hover/session:[mask-image:linear-gradient(to_left,transparent_12px,#000_32px)] group-has-[button:focus-visible]/session:[mask-image:linear-gradient(to_left,transparent_12px,#000_32px)]",
+  two: "group-hover/session:[mask-image:linear-gradient(to_left,transparent_40px,#000_60px)] group-has-[button:focus-visible]/session:[mask-image:linear-gradient(to_left,transparent_40px,#000_60px)]",
+};
+
+/** For a list row's text, as wide as the row leaves it. */
+export function textUnderIcons(session: SessionSummary, inTabs: boolean): string {
+  if (session.pinned === true) return inTabs ? FADE.none : FADE.one;
+  return inTabs ? FADE.one : FADE.two;
+}
+
 /** A session's actions, shared by the session row and sessions-drawer
- * rows: the two ways to open it apart from the sidebar — a tab, a window —
- * as icons beside the ellipsis menu while the row has the room (a narrow
- * row keeps its title, and the menu, which always holds both), then the
- * menu. `detach` mirrors the detachWindows preference — off hides the
- * window, never the tab: a tab is an editor like any other.
+ * rows: the ellipsis menu, which holds every one, and beside it the two
+ * done at a click — a tab for the session, and its pin, which stays on view
+ * while the session is pinned: there it says so. The pin sits next to the
+ * menu, so it doesn't move as the tab's icon comes.
+ * `detach` mirrors the detachWindows preference — off hides the window,
+ * never the tab: a tab is an editor like any other.
  * `open`/`onOpenChange` are optional: omitted, Radix manages its own state
  * (fine for the lone active-session row); a list of rows (SessionsDrawer)
  * must pass them, controlled from one shared "which id is open" state — two
@@ -41,6 +67,7 @@ export function SessionActions({
   loaded,
   detach,
   inTabs = false,
+  overText = false,
   reloading = false,
   onRename,
   open,
@@ -54,8 +81,11 @@ export function SessionActions({
   loaded: boolean;
   detach: boolean;
   /** The row's own pick opens the session's tab (the list layout): the
-   * row offers the window alone. */
+   * row offers no second way to it. */
   inTabs?: boolean;
+  /** The icons that come with the pointer lie over the row's text
+   * (`textUnderIcons`) instead of taking its room. */
+  overText?: boolean;
   /** The session is being attached (an open or a reload on its attachment
    * line) — Reload disables rather than queueing a second read behind the
    * first. */
@@ -72,19 +102,23 @@ export function SessionActions({
   // menu, closing, doesn't take focus back to its trigger.
   const renaming = useRef(false);
   const openApart = (into: "tab" | "window") => send({ kind: "detachSession", patchbaySessionId: session.id, into });
+  const pinned = session.pinned === true;
+  const pinWord = pinned ? "Unpin" : "Pin";
+  const togglePin = () => send({ kind: "pinSession", patchbaySessionId: session.id, pinned: !pinned });
   return (
-    <>
-      <span className="open-apart">
-        {!inTabs && (
-          <Button variant="ghost" size="icon" className="h-6 w-6" title="Open in tab" aria-label="Open in tab" onClick={() => openApart("tab")}>
+    // positioned: over the text its icons come over, which the fade lifts
+    <span className="relative flex flex-none items-center">
+      {!inTabs && (
+        <span className={ON_ROW}>
+          <Button variant="ghost" size="icon" className={`${ROW_ICON} ${!overText ? "" : pinned ? BACK_ONE : BACK_TWO}`} title="Open in tab" aria-label="Open in tab" onClick={() => openApart("tab")}>
             <Icon name="window" size={14} />
           </Button>
-        )}
-        {detach && (
-          <Button variant="ghost" size="icon" className="h-6 w-6" title="Open in new window" aria-label="Open in new window" onClick={() => openApart("window")}>
-            <Icon name="multiple-windows" size={14} />
-          </Button>
-        )}
+        </span>
+      )}
+      <span className={pinned ? "" : ON_ROW}>
+        <Button variant="ghost" size="icon" className={`${ROW_ICON} ${overText && !pinned ? BACK_ONE : ""}`} title={pinWord} aria-label={pinWord} onClick={togglePin}>
+          <Icon name={pinned ? "pinned" : "pin"} size={14} />
+        </Button>
       </span>
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger asChild>
@@ -103,6 +137,7 @@ export function SessionActions({
         >
           {!inTabs && <DropdownMenuItem onSelect={() => openApart("tab")}>Open in tab</DropdownMenuItem>}
           {detach && <DropdownMenuItem onSelect={() => openApart("window")}>Open in new window</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={togglePin}>{pinWord}</DropdownMenuItem>
           <DropdownMenuItem
             disabled={reloading}
             onSelect={() => send({ kind: "reloadSession", patchbaySessionId: session.id })}
@@ -144,7 +179,7 @@ export function SessionActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-    </>
+    </span>
   );
 }
 
@@ -212,7 +247,7 @@ export function SessionRow(props: {
   const renaming = renamingId === props.session.id;
   return (
     <>
-      <div className="sess-row">
+      <div className="sess-row group/session">
         {renaming ? (
           <TitleEdit session={props.session} className="h-6 min-w-0 flex-1" onDone={() => setRenamingId(null)} />
         ) : (

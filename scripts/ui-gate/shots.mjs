@@ -3064,8 +3064,8 @@ if (runs("attachments")) {
 // ── the sessions drawer finds a session (#98) and opens one apart (#133):
 // by a word of its title or — where its conversation is loaded here — of
 // what was said; narrowed to one agent's; each row saying whether it is
-// loaded; a tab or a window from the row while it has the room, and from the
-// menu always. Theme-independent. ──
+// loaded; a tab and its pin (#217) from the row while it is pointed at, and
+// those and a window from the menu always. Theme-independent. ──
 if (runs("sessions-drawer")) {
   const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
   await renderView(p, "agent-view", agentViewState({ live: false }));
@@ -3095,28 +3095,117 @@ if (runs("sessions-drawer")) {
   check("[sessions] narrowed to one agent's, only its sessions are listed", (await titles()).length === 0 && (await shownLine()) === "0 of 4 sessions · 2 loaded");
   await p.locator('.drawer [aria-label="Sessions of which agent"]').click();
   await p.locator('[role="option"]:has-text("all agents")').click();
-  // a tab or a window, from the row's own icons while it has the room
+  // the row's icons (#217): none at rest but a pinned row's pin; pointed at,
+  // or the keyboard on one of its buttons, the tab and the pin
   const row = p.locator(".drawer .s-row", { hasText: "refactor bar" });
+  // out of sight is clipped away, not gone: Tab still reaches it
+  const iconsOf = (r) =>
+    r.locator('button[aria-label]:not([aria-label="Session actions"])').evaluateAll((els) =>
+      els.filter((el) => getComputedStyle(el.parentElement).clipPath === "none").map((el) => el.getAttribute("aria-label")),
+    );
+  const is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  await p.mouse.move(0, 0);
+  const atRest = await iconsOf(row);
+  await row.hover();
+  const pointedAt = await iconsOf(row);
+  check(
+    `[sessions] a row's icons come when it is pointed at (${atRest} → ${pointedAt})`,
+    is(atRest, []) && is(pointedAt, ["Open in tab", "Pin"]),
+  );
   await row.locator('button[aria-label="Open in tab"]').click();
-  await row.locator('button[aria-label="Open in new window"]').click();
-  const opened = await p.evaluate(() => window.__actions.filter((a) => a.kind === "detachSession").map((a) => `${a.patchbaySessionId}:${a.into}`));
-  check(`[sessions] a row opens its session in a tab or in a new window (${opened})`, JSON.stringify(opened) === '["s2:tab","s2:window"]');
-  await row.locator('button[aria-label="Session actions"]').click();
-  const entries = await p.$$eval('[data-slot="dropdown-menu-content"] [role="menuitem"]', (els) => els.map((el) => el.textContent.trim()));
-  check(`[sessions] the menu holds both ways too (${entries.slice(0, 2)})`, entries[0] === "Open in tab" && entries[1] === "Open in new window");
+  await p.mouse.move(0, 0);
+  check(`[sessions] …and go when the pointer leaves, after a click too (${await iconsOf(row)})`, is(await iconsOf(row), []));
+  await find.focus();
+  const reached = [];
+  for (let i = 0; i < 12 && reached.at(-1) !== "Session actions"; i++) {
+    await p.keyboard.press("Tab");
+    const label = await row.evaluate((el) => (el.contains(document.activeElement) ? (document.activeElement.getAttribute("aria-label") ?? "row") : null));
+    if (label !== null) reached.push(label);
+  }
+  check(`[sessions] the keyboard reaches each of them, which shows them (${reached}; ${await iconsOf(row)})`, is(reached, ["row", "Open in tab", "Pin", "Session actions"]) && is(await iconsOf(row), ["Open in tab", "Pin"]));
+  await row.hover();
+  await row.locator('button[aria-label="Pin"]').click();
+  // a pinned one: first in the list, its pin on view at rest, one click from gone
+  const order = await titles();
+  await p.evaluate(() => window.__patch([{ kind: "sessionRefreshed", patchbaySessionId: "s4", pinned: true }]));
+  await p.mouse.move(0, 0);
+  const pinnedRow = p.locator(".drawer .s-row", { hasText: "write the release notes" });
+  await find.focus();
+  const pinnedOrder = await titles();
+  check(
+    `[sessions] a pinned session comes first, the rest as they were (${order} → ${pinnedOrder})`,
+    is(pinnedOrder, ["write the release notes", ...order.filter((t) => t !== "write the release notes")]),
+  );
+  check(`[sessions] …its pin on view at rest (${await iconsOf(pinnedRow)})`, is(await iconsOf(pinnedRow), ["Unpin"]) && is(await iconsOf(row), []));
+  const pinLeft = () => pinnedRow.locator('button[aria-label="Unpin"]').evaluate((el) => Math.round(el.getBoundingClientRect().left));
+  const restAt = await pinLeft();
+  await p.screenshot({ path: `${OUT}/sessions-drawer-pinned.png` });
+  await pinnedRow.hover();
+  check(`[sessions] …and where it was when the row is pointed at (${restAt}, ${await pinLeft()})`, restAt === (await pinLeft()));
+  await pinnedRow.locator('button[aria-label="Unpin"]').click();
+  await pinnedRow.locator('button[aria-label="Session actions"]').click();
+  const entriesOf = (page) => page.$$eval('[data-slot="dropdown-menu-content"] [role="menuitem"]', (els) => els.map((el) => el.textContent.trim()));
+  const pinnedEntries = await entriesOf(p);
   await p.keyboard.press("Escape");
+  await row.locator('button[aria-label="Session actions"]').click();
+  const entries = await entriesOf(p);
+  check(
+    `[sessions] the menu holds every way: tab, window, pin (${entries.slice(0, 3)}; ${pinnedEntries[2]})`,
+    is(entries.slice(0, 3), ["Open in tab", "Open in new window", "Pin"]) && pinnedEntries[2] === "Unpin",
+  );
+  await p.locator('[role="menuitem"]', { hasText: "Open in new window" }).click();
+  await row.locator('button[aria-label="Session actions"]').click();
+  await p.locator('[role="menuitem"]', { hasText: /^Pin$/ }).click();
+  const did = await p.evaluate(() => window.__actions.filter((a) => a.kind === "detachSession" || a.kind === "pinSession").map((a) => `${a.patchbaySessionId}:${a.into ?? (a.pinned ? "pin" : "unpin")}`));
+  check(`[sessions] each does what it says (${did})`, is(did, ["s2:tab", "s2:pin", "s4:unpin", "s2:window", "s2:pin"]));
+  await p.mouse.move(0, 0);
   await p.screenshot({ path: `${OUT}/sessions-drawer-find.png` });
+  // unpinned from the keyboard, the row moves down and keeps the focus
+  await pinnedRow.locator('button[aria-label="Unpin"]').focus();
+  await p.evaluate(() => window.__patch([{ kind: "sessionRefreshed", patchbaySessionId: "s4", pinned: false }]));
+  await pinnedRow.locator('button[aria-label="Pin"]').waitFor();
+  const kept = await pinnedRow.evaluate((el) => el.contains(document.activeElement) && document.activeElement.getAttribute("aria-label"));
+  check(`[sessions] unpinned, its row moves back and the keyboard stays on its pin (${(await titles()).at(-1)}; ${kept})`, (await titles()).at(-1) === "write the release notes" && kept === "Pin");
+  // beside the chat's own title too
+  await p.keyboard.press("Escape");
+  const titleRow = p.locator(".sess-row");
+  const titleRest = await iconsOf(titleRow);
+  await p.evaluate(() => window.__patch([{ kind: "sessionRefreshed", patchbaySessionId: "s1", pinned: true }]));
+  const titlePinned = await iconsOf(titleRow);
+  await titleRow.hover();
+  check(
+    `[sessions] the chat's title row shows the same (${titleRest}; pinned ${titlePinned}; pointed at ${await iconsOf(titleRow)})`,
+    is(titleRest, []) && is(titlePinned, ["Unpin"]) && is(await iconsOf(titleRow), ["Open in tab", "Unpin"]),
+  );
   await p.close();
-  // a narrow row keeps its title: the icons leave, the menu stays
+  // a narrow row too, its text wrapping: nothing of it moves as it is
+  // pointed at — the icons lie over the text's end, which fades beneath them
   const narrow = await page(browser, Object.keys(THEMES)[0], { width: 280, height: 900 });
   await renderView(narrow, "agent-view", agentViewState({ live: false }));
   await narrow.click('button[aria-label="Sessions"]');
   await narrow.waitForSelector(".drawer .s-row");
   const narrowRow = narrow.locator(".drawer .s-row", { hasText: "refactor bar" });
-  const iconsShown = await narrowRow.locator('button[aria-label="Open in tab"]').isVisible();
-  await narrowRow.locator('button[aria-label="Session actions"]').click();
-  const narrowEntries = await narrow.$$eval('[data-slot="dropdown-menu-content"] [role="menuitem"]', (els) => els.map((el) => el.textContent.trim()));
-  check(`[sessions] a narrow row leaves the icons out and keeps the menu, which holds both (${iconsShown}, ${narrowEntries.slice(0, 2)})`, !iconsShown && narrowEntries[0] === "Open in tab" && narrowEntries[1] === "Open in new window");
+  await narrow.mouse.move(0, 0);
+  await narrow.evaluate(() => window.__patch([{ kind: "sessionRefreshed", patchbaySessionId: "s2", title: "refactor bar so that every reader takes the same path" }]));
+  await narrow.locator(".drawer .nm", { hasText: "every reader" }).waitFor();
+  const narrowRest = await iconsOf(narrowRow);
+  const placed = () =>
+    narrow.$$eval(".drawer .s-row, .drawer .s-row-pick, .drawer .s-row .nm", (els) => els.map((el) => [el.getBoundingClientRect().top, el.getBoundingClientRect().width, el.getBoundingClientRect().height].map(Math.round).join()).join(" "));
+  // the drawer drops into place as it opens
+  await narrow.locator(".drawer").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const placedRest = await placed();
+  await narrowRow.hover();
+  const placedPointedAt = await placed();
+  check(`[sessions] pointing at a narrow row moves nothing in the list${placedPointedAt === placedRest ? "" : ` (${placedRest} → ${placedPointedAt})`}`, placedPointedAt === placedRest);
+  const fade = await narrowRow.locator(".nm").evaluate((el) => {
+    const text = el.parentElement.getBoundingClientRect();
+    const icon = el.closest(".s-row").querySelector('button[aria-label="Open in tab"]').getBoundingClientRect();
+    return { clear: Number(/(?:transparent|rgba\(0, 0, 0, 0\)) (\d+)px/.exec(getComputedStyle(el.parentElement).maskImage)?.[1] ?? 0), covered: Math.round(text.right - icon.left) };
+  });
+  check(`[sessions] …and its text is gone where an icon lies over it (${JSON.stringify(fade)})`, fade.covered > 0 && fade.clear >= fade.covered && fade.clear - fade.covered <= 4);
+  const menuRight = await narrowRow.locator('button[aria-label="Session actions"]').evaluate((el) => el.getBoundingClientRect().right);
+  check(`[sessions] a narrow row shows them the same way, inside it (${narrowRest} → ${await iconsOf(narrowRow)}; menu ends at ${menuRight})`, is(narrowRest, []) && is(await iconsOf(narrowRow), ["Open in tab", "Pin"]) && menuRight <= 280);
+  await narrow.screenshot({ path: `${OUT}/sessions-drawer-narrow-pointed.png` });
   await narrow.close();
 }
 
@@ -3366,10 +3455,8 @@ if (runs("layout")) {
   await row.locator(".s-row-pick").click();
   const picked = await p.evaluate(() => window.__actions.at(-1));
   check(`[layout] a pick puts the session in front — the host opens its tab (${JSON.stringify(picked)})`, picked?.kind === "switchSession" && picked.patchbaySessionId === "s2" && (await p.$(".sessions-home .s-row")) !== null);
-  check(
-    "[layout] a row offers the window, and no second way to open its tab",
-    (await row.locator('button[aria-label="Open in new window"]').count()) === 1 && (await row.locator('button[aria-label="Open in tab"]').count()) === 0,
-  );
+  const layoutIcons = await row.locator("button[aria-label]").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+  check(`[layout] a row offers its pin and the menu, and no second way to open its tab (${layoutIcons})`, JSON.stringify(layoutIcons) === JSON.stringify(["Pin", "Session actions"]));
   await row.locator('button[aria-label="Session actions"]').click();
   const entries = await p.$$eval('[data-slot="dropdown-menu-content"] [role="menuitem"]', (els) => els.map((el) => el.textContent.trim()));
   check(`[layout] …nor does its menu (${entries.slice(0, 2)})`, entries[0] === "Open in new window" && !entries.includes("Open in tab"));

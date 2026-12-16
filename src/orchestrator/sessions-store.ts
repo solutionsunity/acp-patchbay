@@ -146,6 +146,9 @@ export interface SessionsStoreHooks {
    * view and the user hasn't looked yet — the reaper must not close under
    * an unseen result (reducer-derived `unseen` on the session summary). */
   isUnseen?(patchbaySessionId: PatchbaySessionId): boolean;
+  /** Whether the view shows the session pinned — what a list read compares
+   * the saved rows with, since another window may have moved a pin. */
+  shownPinned(patchbaySessionId: PatchbaySessionId): boolean;
   /** The session's open asks (permission, file write, terminal command,
    * elicitation — the asks store holds them) are answered cancelled: a
    * session that leaves asks no one now. */
@@ -569,13 +572,17 @@ export class SessionsStore {
     if (row !== undefined) this.write(row, fields);
   }
 
+  /** A saved fact's write whose failure is only logged. */
+  private write(row: { patchbayAgentId: PatchbayAgentId; sessionId: string }, fields: SessionContinuity | null): void {
+    void this.written(row, fields).catch((err: Error) => this.log.error(`session continuity ${row.sessionId} — ${agentErrorText(err)}`));
+  }
+
   /** The one continuity write: a patch merges its fields into the row the
    * agent's id names; null forgets the row. */
-  private write(row: { patchbayAgentId: PatchbayAgentId; sessionId: string }, fields: SessionContinuity | null): void {
-    void (fields === null
+  private written(row: { patchbayAgentId: PatchbayAgentId; sessionId: string }, fields: SessionContinuity | null): Promise<void> {
+    return fields === null
       ? this.continuity.forget(row.patchbayAgentId, row.sessionId)
-      : this.continuity.patch(row.patchbayAgentId, row.sessionId, this.cwd(), fields)
-    ).catch((err: Error) => this.log.error(`session continuity ${row.sessionId} — ${agentErrorText(err)}`));
+      : this.continuity.patch(row.patchbayAgentId, row.sessionId, this.cwd(), fields);
   }
 
   /** The still-new (never-prompted) session for an agent, if one exists —
@@ -1112,6 +1119,15 @@ export class SessionsStore {
     if (kept.title !== undefined) this.hooks.emit({ kind: "sessionRefreshed", patchbaySessionId, title: kept.title });
   }
 
+  /** Pins the session, or unpins it: the user's own, no agent's part in
+   * it. A pin that wasn't saved throws, and the view keeps what it shows. */
+  async setPinned(patchbaySessionId: PatchbaySessionId, pinned: boolean): Promise<void> {
+    const row = this.known.get(patchbaySessionId);
+    if (row === undefined) return;
+    await this.written(row, { pinned: pinned ? true : undefined });
+    this.hooks.emit({ kind: "sessionRefreshed", patchbaySessionId, pinned });
+  }
+
   /** The session closes: it leaves the list, whatever it still asks is
    * cancelled, and `session/close` stops its work and frees what the agent
    * holds for it, where attached — after the session has left, so a hung
@@ -1336,9 +1352,10 @@ export class SessionsStore {
       });
       // Rows arrive read (pool's chokepoint): identity-less rows already
       // dropped, bad sort keys degraded.
+      const pinned = this.continuity.pinnedOf(patchbayAgentId);
       for (const info of response.sessions) {
         seen.add(info.sessionId);
-        this.noteListedSession(patchbayAgentId, info);
+        this.noteListedSession(patchbayAgentId, info, pinned.has(info.sessionId));
       }
       if (response.next.kind === "end") {
         complete = true;
@@ -1398,7 +1415,7 @@ export class SessionsStore {
    * — patchbay keeps no title of its own; a Rename is the agent's to store
    * (session/set_title), and an in-chat /rename round-trips through the
    * agent's own list and session_info_update. */
-  private noteListedSession(patchbayAgentId: PatchbayAgentId, info: ListedSessionFact): void {
+  private noteListedSession(patchbayAgentId: PatchbayAgentId, info: ListedSessionFact, pinned: boolean): void {
     if (this.closedDuringSync.get(patchbayAgentId)?.has(info.sessionId) === true) return;
     const existing = this.rowFor(patchbayAgentId, info.sessionId);
     const now = new Date().toISOString();
@@ -1425,7 +1442,7 @@ export class SessionsStore {
       const saved = this.saved(patchbaySessionId);
       this.hooks.emit({
         kind: "sessionListed",
-        session: { id: patchbaySessionId, patchbayAgentId, title, busy: [], updatedAt: at, hasTurns: true },
+        session: { id: patchbaySessionId, patchbayAgentId, title, busy: [], updatedAt: at, hasTurns: true, pinned },
       });
       if (info.additionalDirectories !== undefined) {
         // the view has no list for this session yet; the row may
@@ -1450,10 +1467,12 @@ export class SessionsStore {
     }
     // Only what the wire carried rides — the row's own is the truth
     // otherwise (silence is no event at all), and the reducer's newest-wins
-    // keeps a local prompt ahead of a trailing wire read.
+    // keeps a local prompt ahead of a trailing wire read. And the pin, where
+    // another window moved it.
     const meta = sessionMetaOf(info, this.notes.at(patchbayAgentId, "session/list"));
-    if (meta.title === undefined && meta.updatedAt === undefined) return;
-    this.hooks.emit({ kind: "sessionRefreshed", patchbaySessionId: existing, ...meta });
+    const repinned = pinned !== this.hooks.shownPinned(existing);
+    if (meta.title === undefined && meta.updatedAt === undefined && !repinned) return;
+    this.hooks.emit({ kind: "sessionRefreshed", patchbaySessionId: existing, ...meta, ...(repinned ? { pinned } : {}) });
   }
 
   /** The agent's own report of a session's roots, from its `session/list`

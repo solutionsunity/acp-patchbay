@@ -229,8 +229,8 @@ the pair: the session's saved row, and the last-open pointer.
   which the store reads through a hook and never copies;
 - saved — the continuity row (`stores/session-continuity.ts`, machine store):
   the knob combination, user-added roots, held words, staged chips, the
-  draft, and a fork's original (its agent id — nothing on the wire carries
-  it). It is these facts' one home: read whenever one is needed, written
+  draft, a fork's original (its agent id — nothing on the wire carries
+  it), and the user's pin. It is these facts' one home: read whenever one is needed, written
   field by field before the view hears of it, kept for every session whatever
   its agent declares. What each field carries and when the row leaves:
   [the session model](architecture.md#session-model-mode-effort); and the
@@ -479,7 +479,7 @@ left where an older window reads it) and the saved roots
 (`acpPatchbay.machineSavedRoots` → `acpPatchbay.savedRootList`, each with its
 workspaces). Two exceptions are accepted. A field added to a session's
 continuity row: an older window that rewrites the row drops it (a session's
-own MCP servers) — moving the row would split every session in two. And a
+own MCP servers, its pin) — moving the row would split every session in two. And a
 preference added to the preferences record: an older window that saves any
 preference writes back only the ones it knows, so a newer one reads as its
 default until set again — for the composer gauges' displays (0.90), as the

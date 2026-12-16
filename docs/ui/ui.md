@@ -53,8 +53,8 @@ never split panels.
 |---|---|
 | Title | click → Sessions drawer; the menu's **Rename** turns it into its field — focused, the title selected; Enter or leaving the field renames, Escape keeps the title, and a blank or unchanged title renames nothing. The same on a Sessions drawer row, where Escape leaves the drawer open and typing never picks the row |
 | Forked from | a fork's line under the title row: `Forked from ‹original›` opens the original; `Forked from a session no longer listed` once the list no longer names it |
-| Open apart | ▭ ⧉ | **Open in tab** and **Open in new window** (the window when detached windows are on) as icons beside ⋯ while the row is wide enough to keep its title; a narrow row leaves them to the menu |
-| Kebab ⋯ | open in tab · open in new window (when detached windows are on) · reload from agent (rejoin truth) · copy session ID · **Fork** where the agent declares `session/fork` — a new session carrying this one's history opens, and this one stays as it is; disabled while the session isn't loaded here or a turn is underway on it (#208) · **Rename** where the agent declares `sessionCapabilities.title` — the title is typed in place (above); the title shown after is the one the agent stored, and a refusal says why and keeps the title · **Delete…** where the agent declares `session/delete` — asks first, then the agent removes the session from its history and patchbay forgets what it kept for it; a refusal says why and keeps it · **Close** where the agent declares `session/close` — its work stops and it leaves the list, keeping everything patchbay saved for it; an agent that lists its sessions lists it again the next time the history is read. The same menu sits on every row of the Sessions drawer |
+| Open in tab · Pin | icons beside ⋯, shown while the row is pointed at or the keyboard is on one of its buttons; at rest the title has their room. **Pin** keeps the session at the top of the lists (**Unpin** on a pinned one), and stays on view while the session is pinned — there it says so |
+| Kebab ⋯ | open in tab · open in new window (when detached windows are on) · pin / unpin · reload from agent (rejoin truth) · copy session ID · **Fork** where the agent declares `session/fork` — a new session carrying this one's history opens, and this one stays as it is; disabled while the session isn't loaded here or a turn is underway on it (#208) · **Rename** where the agent declares `sessionCapabilities.title` — the title is typed in place (above); the title shown after is the one the agent stored, and a refusal says why and keeps the title · **Delete…** where the agent declares `session/delete` — asks first, then the agent removes the session from its history and patchbay forgets what it kept for it; a refusal says why and keeps it · **Close** where the agent declares `session/close` — its work stops and it leaves the list, keeping everything patchbay saved for it; an agent that lists its sessions lists it again the next time the history is read. The same menu sits on every row of the Sessions drawer |
 
 ### 3 · Read-out strip
 
@@ -280,8 +280,9 @@ loaded ("4 sessions · 2 loaded", "1 of 4 sessions · 2 loaded" while narrowed).
 session is *loaded* when its conversation is in this window: its row says so, and
 only its conversation can be searched — a match there shows a few words around it
 under the row; a session that exists only in its agent's history is found by its
-title. Then, per session: session mark (waiting on you / turn or sub-agent underway / finished unseen) · title · agent + last activity (+ "loaded") · open in tab · open in new window · kebab
-(same actions as the session row; the two open icons while the row has the room). Below the rows, one line per agent whose
+title. Then, per session: session mark (waiting on you / turn or sub-agent underway / finished unseen) · title · agent + last activity (+ "loaded") · open in tab · pin · kebab
+(the session row's own, shown the same way). The pinned ones come first, latest activity first
+within them and within the rest; there is no manual order. Below the rows, one line per agent whose
 handshake declared no `session/list`: `{agent} doesn't report its sessions —
 only the ones open in this window are listed`. Footer: `＋ New session` (the
 same smart ＋).
@@ -294,7 +295,7 @@ session's chat as an editor tab, or brings its tab to the front; New session ope
 into a tab. The session in front is the tab the user is in: its row is the one
 marked, and the status bar and "add selection" follow it. Whatever puts a session
 in front opens its tab — Switch Session, a notice's Open, the status bar. A row
-offers Open in new window, and no second way to open its tab. Switching to the list
+offers no second way to open its tab. Switching to the list
 opens the session in front as a tab, so its chat stays on screen; switching back
 leaves the tabs as they are, apart from the view again. After a window reload the
 session tabs come back where they were — group, order, split — in either layout:

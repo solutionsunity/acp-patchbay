@@ -189,6 +189,8 @@ export type Action =
   /** A composer took the edited prompt waiting for it. */
   | { kind: "takeComposerPrefill"; seq: number }
   | { kind: "renameSession"; patchbaySessionId: PatchbaySessionId; title: string }
+  /** Keep the session at the top of the lists, or no longer. */
+  | { kind: "pinSession"; patchbaySessionId: PatchbaySessionId; pinned: boolean }
   | { kind: "deleteSession"; patchbaySessionId: PatchbaySessionId }
   | { kind: "closeSession"; patchbaySessionId: PatchbaySessionId }
   /** Copy the agent's own id for the session — the one its own tools know
@@ -522,6 +524,8 @@ export interface SessionContinuity {
   /** The agent's own id for the session this one was forked from — no
    * list or session info carries it, so it is kept from the fork on. */
   forkedFrom?: string;
+  /** The user keeps the session at the top of the lists. */
+  pinned?: true;
 }
 
 /** One positional piece of a composed prompt (sendPrompt `parts`). */
@@ -1188,6 +1192,9 @@ export interface SessionSummary {
    * absent when it is no fork. A row no longer in the list leaves the
    * view nothing to open. */
   forkedFrom?: PatchbaySessionId;
+  /** The user keeps it at the top of the lists (session-list.ts) — the
+   * saved row's fact, as the view shows it. */
+  pinned?: boolean;
 }
 
 /** What a session's lines can hold: the turn line's prompt — which reads
@@ -2351,13 +2358,15 @@ export type AgentViewEvent =
    * first-prompt title. Each field rides only when its witness said
    * something: an absent title or stamp is silence, never a clear. The
    * agent's title wins; the stamp only moves forward. `forkedFrom` names
-   * the row its original has in this window, once the list has named it. */
+   * the row its original has in this window, once the list has named it;
+   * `pinned` is the user's, set here or in another window. */
   | {
       kind: "sessionRefreshed";
       patchbaySessionId: PatchbaySessionId;
       title?: string;
       updatedAt?: string;
       forkedFrom?: PatchbaySessionId;
+      pinned?: boolean;
       /** The session's first prompt was sent. */
       hasTurns?: true;
     }
@@ -2870,6 +2879,7 @@ export function reduceAgentView(
                 ...s,
                 title: event.title ?? s.title,
                 ...(event.forkedFrom !== undefined ? { forkedFrom: event.forkedFrom } : {}),
+                ...(event.pinned !== undefined ? { pinned: event.pinned } : {}),
                 ...(event.hasTurns === true ? { hasTurns: true } : {}),
                 updatedAt:
                   event.updatedAt !== undefined && event.updatedAt > s.updatedAt

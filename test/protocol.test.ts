@@ -445,6 +445,13 @@ describe("session activity + unseen (drawer ordering / dots)", () => {
     expect(s.sessions.find((x) => x.id === "a")!.forkedFrom).toBeUndefined();
   });
 
+  it("sessionRefreshed pins and unpins, and a refresh that doesn't mention the pin keeps it", () => {
+    const pin = (pinned: boolean) => ({ kind: "sessionRefreshed" as const, patchbaySessionId: "a" as PatchbaySessionId, pinned });
+    const pinned = replay(initialAgentViewState, [mk("a"), pin(true), { kind: "sessionRefreshed", patchbaySessionId: "a" as PatchbaySessionId, title: "renamed" }]);
+    expect(pinned.sessions[0]).toMatchObject({ title: "renamed", pinned: true });
+    expect(replay(pinned, [pin(false)]).sessions[0]!.pinned).toBe(false);
+  });
+
   it("sessionRefreshed without a stamp is the wire saying nothing — the row keeps its own", () => {
     const s = replay(initialAgentViewState, [
       mk("a"),

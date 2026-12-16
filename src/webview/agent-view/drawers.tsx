@@ -17,7 +17,7 @@ import { timeAgo } from "../../shared/time";
 import { MarkDot } from "./attention";
 import { unlistedAgents } from "./drawer-notes";
 import { Dot } from "../shared/dot";
-import { inTitleEdit, SessionActions, TitleEdit } from "./session-row";
+import { inTitleEdit, SessionActions, textUnderIcons, TitleEdit } from "./session-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -180,8 +180,8 @@ export function SessionsList(props: {
   }, [shown, reads, read]);
   // The filter's agent, while that agent is still one of them.
   const of = props.agents.some((a) => a.id === filter.agent) ? filter.agent : "all";
-  // Latest activity on top — ordered in the view (session-list.ts), so the
-  // reducer stays append-only and wire-merge arrival order stops mattering.
+  // Ordered in the view (session-list.ts), so the reducer stays append-only
+  // and wire-merge arrival order stops mattering.
   const held = { sessions: props.sessions, transcripts: props.transcripts };
   const rows = listSessions(held, { ...filter, agent: of });
   const all = listSessions(held);
@@ -245,7 +245,7 @@ export function SessionsList(props: {
         const body = (
           <>
             <MarkDot mark={props.markOf(s)} />
-            <div className={renaming ? "min-w-0 flex-1" : "min-w-0"}>
+            <div className={`min-w-0 flex-1 ${renaming ? "" : textUnderIcons(s, props.inTabs === true)}`}>
               {renaming ? (
                 <TitleEdit session={s} className="h-6" onDone={() => setRenamingId(null)} />
               ) : (
@@ -260,7 +260,7 @@ export function SessionsList(props: {
           </>
         );
         return (
-          <div className={`s-row relative${isActive ? " active" : ""}`} key={s.id}>
+          <div className={`s-row group/session relative${isActive ? " active" : ""}`} key={s.id}>
             {/* While its title is typed, the row is no button: a key or a
                 click in the field must not pick the session. */}
             {renaming ? (
@@ -285,6 +285,7 @@ export function SessionsList(props: {
                 loaded={here}
                 detach={props.detach}
                 inTabs={props.inTabs === true}
+                overText
                 onRename={() => setRenamingId(s.id)}
                 open={openMenuId === s.id}
                 // Radix's DismissableLayer defers an outside-pointerdown

@@ -674,6 +674,8 @@ export class Orchestrator {
           this.ports.pinnedSessions().includes(patchbaySessionId),
         isUnseen: (patchbaySessionId) =>
           this.agentView.current.sessions.find((s) => s.id === patchbaySessionId)?.unseen === true,
+        shownPinned: (patchbaySessionId) =>
+          this.agentView.current.sessions.find((s) => s.id === patchbaySessionId)?.pinned === true,
         cancelAsks: (patchbaySessionId) => this.asks.stopSession(patchbaySessionId),
         endTurnAsks: (patchbaySessionId, turn, stopped) => this.asks.endTurn(patchbaySessionId, turn, stopped),
         cancelSubagentAsks: (patchbaySessionId, subagent) => this.asks.cancelSubagent(patchbaySessionId, subagent),

@@ -61,11 +61,16 @@ function foundIn(blocks: readonly ChatBlock[], text: string): string | null {
   return null;
 }
 
-/** The sessions a list shows, latest activity first. */
+/** The order of every list: the pinned ones first, latest activity first
+ * within them and within the rest. */
+const byPlace = (a: SessionSummary, b: SessionSummary) =>
+  Number(b.pinned === true) - Number(a.pinned === true) || b.updatedAt.localeCompare(a.updatedAt);
+
+/** The sessions a list shows, in their order. */
 export function listSessions(state: Held, filter: SessionFilter = NO_SESSION_FILTER): SessionListRow[] {
   const text = filter.text.trim().toLowerCase();
   return [...state.sessions]
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .sort(byPlace)
     .flatMap((session): SessionListRow[] => {
       if (filter.agent !== "all" && session.patchbayAgentId !== filter.agent) return [];
       const loaded = loadedHere(state, session.id);

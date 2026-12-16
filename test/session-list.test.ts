@@ -40,6 +40,15 @@ describe("the sessions list", () => {
     expect(listSessions(state).map((r) => [r.session.id, r.loaded, r.found])).toEqual([["new", false, null], ["mid", true, null], ["old", true, null]]);
   });
 
+  it("lists the pinned ones first, latest activity first within them and within the rest — a search and the flip back too", () => {
+    const pinnedState = { ...state, sessions: [...state.sessions.map((s) => (s.id === "new" ? s : { ...s, pinned: true })), session("last", "Tidy the migration", "claude", "2026-11-04T10:00:00Z")] };
+    expect(ids(listSessions(pinnedState))).toEqual(["mid", "old", "last", "new"]);
+    expect(ids(listSessions(pinnedState, { text: "", agent: "claude" as PatchbayAgentId }))).toEqual(["old", "last", "new"]);
+    expect(ids(withFirst(listSessions(pinnedState), "new" as PatchbaySessionId))).toEqual(["new", "mid", "old", "last"]);
+    // unpinned is as never pinned
+    expect(ids(listSessions({ ...state, sessions: state.sessions.map((s) => ({ ...s, pinned: false })) }))).toEqual(["new", "mid", "old"]);
+  });
+
   it("finds by title, whatever its case — loaded or not", () => {
     expect(ids(listSessions(state, { text: " MIGRATION ", agent: "all" }))).toEqual(["new"]);
   });

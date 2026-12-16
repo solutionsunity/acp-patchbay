@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Pin a session to the top.** A session you keep coming back to no longer
+  sinks under newer ones: **Pin** on its row or in its ⋯ menu keeps it first in
+  the Sessions drawer, the sessions list and Switch Session, until you unpin it.
+  A row's icons, Open in tab and Pin, now show while you point at it or reach it
+  by keyboard, so at rest the title has the room; a pinned session's pin always
+  shows. Open in new window is in the ⋯ menu. (#217)
 - **A request waiting on you stays in sight.** When its card is scrolled away,
   or you are in a sub-agent's chat, a strip above the composer shows what is
   asked, and **Go to** takes you to the card. Where its one line is all the card

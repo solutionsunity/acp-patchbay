@@ -3353,6 +3353,60 @@ describe("session history (list / resume / delete)", () => {
     await h2.pool.stop(agent);
   });
 
+  it("a pin is saved, comes back with the agent's list, and one moved in another window shows after the next read", async () => {
+    const kv = new MemoryKV();
+    const store = new SessionContinuityStore(kv);
+    const agent = "pin1" as PatchbayAgentId;
+    const script: FakeAgentScript = {
+      declare: { loadSession: true, sessionCapabilities: { fork: {}, list: {}, close: {} } },
+      turn: [{ type: "chunk", text: "an answer" }],
+    };
+    const h1 = harness({ machineKV: kv });
+    await h1.connect(spec(script, "pin1"));
+    const id = await h1.gates.create(agent, "Fake Agent", cwd);
+    await h1.gates.prompt(id, { text: "the first question" });
+    const sessionId = h1.sessions.sessionIdOf(id)!;
+    const shown = (h: typeof h1, of = sessionId) => h.state().sessions.find((s) => s.id === h.sessions.rowFor(agent, of))?.pinned === true;
+    await h1.sessions.setPinned(id, true);
+    expect([shown(h1), store.read(agent, sessionId)?.pinned]).toEqual([true, true]);
+    // a fork starts unpinned
+    const fork = await h1.gates.fork(id, "first", "end");
+    expect(shown(h1, h1.sessions.sessionIdOf(fork)!)).toBe(false);
+
+    // unpinned in another window, whose write this one's next list read meets
+    await store.patch(agent, sessionId, cwd, { pinned: undefined });
+    expect(shown(h1)).toBe(true);
+    await h1.sessions.syncAgentSessions(agent);
+    expect(shown(h1)).toBe(false);
+
+    // closed, it keeps its pin: listed again, it is back at the top
+    await h1.sessions.setPinned(id, true);
+    await h1.gates.close(id);
+    await h1.sessions.syncAgentSessions(agent);
+    expect(shown(h1)).toBe(true);
+    await h1.pool.stop(agent);
+
+    // a later window lists it pinned at once
+    const h2 = harness({ machineKV: kv });
+    await h2.connect(spec(script, "pin1"));
+    await h2.sessions.syncAgentSessions(agent);
+    expect(shown(h2)).toBe(true);
+    await h2.pool.stop(agent);
+  });
+
+  it("a pin that can't be saved throws, and the view keeps what it shows", async () => {
+    const kv = new MemoryKV();
+    const h = harness({ machineKV: kv });
+    const agent = "pin2" as PatchbayAgentId;
+    await h.connect(spec({}, "pin2"));
+    const id = await h.gates.create(agent, "Fake Agent", cwd);
+    const write = vi.spyOn(kv, "update").mockRejectedValue(new Error("disk full"));
+    await expect(h.sessions.setPinned(id, true)).rejects.toThrow("disk full");
+    expect(h.state().sessions.find((s) => s.id === id)?.pinned).not.toBe(true);
+    write.mockRestore();
+    await h.pool.stop(agent);
+  });
+
   it("a fork is refused while a turn is underway, and never ends it", async () => {
     const h = harness();
     const agent = "sf2" as PatchbayAgentId;

@@ -155,6 +155,13 @@ deliverable.
   row says whether it is loaded, and the drawer how many are: a search of
   conversations reaches exactly those, since patchbay keeps no transcripts
   (#98).
+- A session the user keeps coming back to can be pinned, from its row or its
+  menu: pinned sessions are first in every list of them — the Sessions drawer,
+  the sessions list, Switch Session after the one that flips back — latest
+  activity first within them and within the rest. The pin is patchbay's own
+  record, on this machine: it outlasts a reload, shows in the other windows
+  when they next read the list, stays with a session that is closed and
+  listed again, and goes when the session does (#217).
 - A session can be forked from its menu where the agent offers it
   (`session/fork`): a new session carrying the original's history opens, and
   the original stays as it is. The fork takes what the window shows: it is

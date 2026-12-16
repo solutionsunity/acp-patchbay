@@ -5,8 +5,8 @@
 // in one row: the last agent-confirmed knob combination, user-added context
 // roots and MCP servers given to the session alone, the held prompt queue, staged context chips (an
 // image's or a dropped file's bytes live in the session's own folder,
-// stores/session-files.ts; the row carries the path), and the composer
-// draft. None of it is a cache of readable reality: agents
+// stores/session-files.ts; the row carries the path), the composer draft,
+// and whether the user pinned it. None of it is a cache of readable reality: agents
 // reset knob state on session/load; the roots are the list this client
 // intends to send at the next open (a session/list row may report the list
 // the last writer set, and a reported list replaces the intended one, but
@@ -105,6 +105,7 @@ const sessionContinuityEntrySchema = z.object({
   chips: z.array(persistedChipSchema).optional(),
   draft: z.string().optional(),
   forkedFrom: z.string().min(1).optional(),
+  pinned: z.literal(true).optional(),
 });
 export type SessionContinuityEntry = z.infer<typeof sessionContinuityEntrySchema>;
 
@@ -121,6 +122,7 @@ const SAVED: Record<keyof SessionContinuity, true> = {
   chips: true,
   draft: true,
   forkedFrom: true,
+  pinned: true,
 };
 const FIELDS = Object.keys(SAVED) as (keyof SessionContinuity)[];
 
@@ -231,6 +233,12 @@ export class SessionContinuityStore extends RecordStore<SessionContinuityEntry> 
     if (entry === undefined) return undefined;
     const { patchbayAgentId: _a, sessionId: _s, cwd: _c, ...fields } = entry;
     return fields;
+  }
+
+  /** The agent's sessions the user pinned, by its own ids — one read for a
+   * whole list. */
+  pinnedOf(patchbayAgentId: PatchbayAgentId): ReadonlySet<string> {
+    return new Set(this.list().flatMap((row) => (row.patchbayAgentId === patchbayAgentId && row.pinned === true ? [row.sessionId] : [])));
   }
 
   /** Merge one or more fields into the session's row. Empty values (empty

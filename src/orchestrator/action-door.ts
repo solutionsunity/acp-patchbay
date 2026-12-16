@@ -51,6 +51,7 @@ export const ACTION_FAILURE: Readonly<Record<Action["kind"], string | null>> = {
   reloadSession: "The session wasn't reloaded",
   detachSession: "The session didn't open apart from the sidebar",
   copySessionId: "The session id wasn't copied",
+  pinSession: "The pin wasn't saved",
   sendHeldPrompt: "The held prompt wasn't sent",
   removeQueuedPrompt: "The held prompt wasn't removed",
   reclaimQueuedPrompt: "The held prompt wasn't taken back",

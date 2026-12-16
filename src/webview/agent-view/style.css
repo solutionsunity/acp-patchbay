@@ -1622,39 +1622,6 @@ body {
   align-items: center;
 }
 
-/* A session's row measures itself: the two open-apart icons show while it
- * is wide enough to keep its title beside them, and leave a narrow one to
- * the title and the menu, which holds both. By the row's width, never on
- * hover — shown, they are there for the keyboard too. */
-.s-row,
-.sess-row {
-  container-type: inline-size;
-}
-
-.open-apart {
-  display: none;
-  gap: 2px;
-  align-items: center;
-}
-
-/* Quieter than the title they sit beside, and the menu after them: a
- * shortcut for what the menu holds, at full strength once pointed at or
- * focused. */
-.open-apart button {
-  opacity: 0.55;
-}
-
-.open-apart button:hover,
-.open-apart button:focus-visible {
-  opacity: 1;
-}
-
-@container (min-width: 340px) {
-  .open-apart {
-    display: inline-flex;
-  }
-}
-
 /* The sessions list as the view itself: it takes the view's height and
  * scrolls within it, the header above it staying put. */
 .sessions-home {
