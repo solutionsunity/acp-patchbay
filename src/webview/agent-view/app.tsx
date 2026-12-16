@@ -44,7 +44,7 @@ const NO_PLANS: readonly PlanView[] = [];
 
 export function App({
   state,
-  pinnedPatchbaySessionId,
+  ownPatchbaySessionId,
   surface,
 }: {
   state: AgentViewState;
@@ -53,7 +53,7 @@ export function App({
   /** Detached session panel: render exactly this session, ignore the shared
    * active-session pointer, and drop the shell furniture (header, drawers,
    * new-chat) — those belong to the full view. */
-  pinnedPatchbaySessionId?: PatchbaySessionId;
+  ownPatchbaySessionId?: PatchbaySessionId;
 }) {
   const send = useActions();
   const [drawer, setDrawer] = useState<Drawer>(null);
@@ -79,15 +79,15 @@ export function App({
   // session's own — a view of this pane only, gone with a session switch.
   const [viewing, setViewing] = useState<{ session: PatchbaySessionId; subagent: PatchbaySessionId } | null>(null);
 
-  const pinned = pinnedPatchbaySessionId !== undefined;
+  const apart = ownPatchbaySessionId !== undefined;
   // A new chat in flight leaves no session active: the pane is the connect
   // state and the composer locks with it — nothing typed can land in the
   // session that was open before the click. The agent is the one being
   // started.
-  const incoming = !pinned && newChatInFlight(state.chatConnect);
+  const incoming = !apart && newChatInFlight(state.chatConnect);
   const active = incoming
     ? null
-    : (state.sessions.find((s) => s.id === (pinned ? pinnedPatchbaySessionId : state.activePatchbaySessionId)) ??
+    : (state.sessions.find((s) => s.id === (apart ? ownPatchbaySessionId : state.activePatchbaySessionId)) ??
       null);
   const activePatchbayAgentId = active?.patchbayAgentId ?? (incoming ? state.chatConnect?.patchbayAgentId : undefined);
   const activeAgent = state.agents.find((a) => a.id === activePatchbayAgentId) ?? null;
@@ -155,16 +155,16 @@ export function App({
   // The view as the sessions list, each chat in a tab — never a session's
   // own panel, which is the chat whatever the view is.
   const layout = state.preferences?.sessionsLayout ?? "chat";
-  const listLayout = !pinned && layout === "list";
+  const listLayout = !apart && layout === "list";
   const onView = surface !== null && state.screen.shown.includes(surface);
   // The durable draft is empty — the only state a held prompt is taken back
   // into, or an earlier one reused into.
   const composerEmpty = active === null || (state.drafts[active.id] ?? "") === "";
 
-  // A pinned panel whose session closed is about to be disposed by the host
+  // A session's own panel whose session closed is about to be disposed by the host
   // (AgentPanelHost follows the sessions list) — say so for the render or
   // two it exists.
-  if (pinned && active === null) {
+  if (apart && active === null) {
     return (
       <div className="sidebar">
         <div className="p-4 text-sm opacity-70">This session is closed.</div>
@@ -249,15 +249,15 @@ export function App({
     // chat and its composer alike: a failure reported from either names it.
     <FailuresOfAgent.Provider value={active?.patchbayAgentId}>
       <div className="sidebar">
-        {!pinned && header}
+        {!apart && header}
         {active !== null && (
           <SessionRow
             session={active}
             agent={activeAgent ?? undefined}
             original={active.forkedFrom === undefined ? undefined : state.sessions.find((s) => s.id === active.forkedFrom)}
-            onTitle={pinned ? () => {} : openSessions}
+            onTitle={apart ? () => {} : openSessions}
             loaded={loadedHere(state, active.id)}
-            detach={detach && !pinned}
+            detach={detach && !apart}
             reloading={attaching(active)}
           />
         )}

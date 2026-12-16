@@ -91,7 +91,7 @@ suite("sessions layout: the list, each chat in a tab", () => {
       assert.ok(name !== undefined);
 
       await kept({ kind: "session", name }, "an older title");
-      await waitFor(() => agentPanelHost.pinnedPatchbaySessionIds().includes(gamma), WINDOW_SETTLE, "the returned tab is its session's panel");
+      await waitFor(() => agentPanelHost.sessionsInPanels().includes(gamma), WINDOW_SETTLE, "the returned tab is its session's panel");
       await waitFor(() => titles().join() === "gamma", WINDOW_SETTLE, "titled as the session is now");
       // the one tab of the session: asking for its tab brings this one forward
       await vscode.commands.executeCommand("acpPatchbay.detachSession", gamma, "tab");

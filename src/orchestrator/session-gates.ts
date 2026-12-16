@@ -94,11 +94,11 @@ export class SessionGates {
 
   /** The user opened a session — drawer click, palette pick, "Open in new
    * window", a notification's Open. One ceremony, whatever the entrance:
-   * the pointer moves (unless the session is pinned to its own window,
-   * which renders it without the pointer), the session attaches, and an
+   * the pointer moves (unless the session opens apart, in a panel
+   * of its own, which renders it without the pointer), the session attaches, and an
    * off agent is asked for. */
-  open(patchbaySessionId: PatchbaySessionId, opts: { pin?: boolean } = {}): void {
-    if (opts.pin !== true) this.sessions.point(patchbaySessionId);
+  open(patchbaySessionId: PatchbaySessionId, opts: { apart?: boolean } = {}): void {
+    if (opts.apart !== true) this.sessions.point(patchbaySessionId);
     void this.attachToView(patchbaySessionId).catch(() => {});
     this.asks.connect(patchbaySessionId);
   }

@@ -136,8 +136,8 @@ export interface SessionsStoreHooks {
   /** The agent's capability matrix as it reads now — its declared column
    * is what the session menu offers (session-offers.ts). */
   capabilities(patchbayAgentId: PatchbayAgentId): CapabilityMatrix | undefined;
-  /** Whether this session is on view — the sidebar's active one or a
-   * pinned window's. The idle sweep exempts it (the visible chat's state
+  /** Whether this session is on view — the sidebar's active one, or one
+   * in a panel of its own. The idle sweep exempts it (the visible chat's state
    * never changes under the user, and the composer, whose draft must block
    * a close, only exists for a viewed session), and it attaches again when
    * its agent comes up — one on-view set, both readers. */
@@ -1044,7 +1044,7 @@ export class SessionsStore {
     this.hooks.emit({ kind: "sessionActivated", patchbaySessionId });
   }
 
-  /** An agent's sessions on view right now — active or pinned, the reaper's
+  /** An agent's sessions on view right now — active, or in a panel of its own: the reaper's
    * exemption set, read through the same hook. When the agent comes up,
    * these attach again: they sat blank, with nothing to attach to. */
   viewed(patchbayAgentId: PatchbayAgentId): PatchbaySessionId[] {

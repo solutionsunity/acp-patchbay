@@ -3489,7 +3489,7 @@ if (runs("layout")) {
     seen.push(await reads());
     await t.clock.runFor(1_000);
     seen.push(await reads());
-    const screen = (shown) => t.evaluate((s) => window.__patch([{ kind: "screenChanged", pointer: s.length > 0, pinned: [], shown: s }]), shown);
+    const screen = (shown) => t.evaluate((s) => window.__patch([{ kind: "screenChanged", pointer: s.length > 0, own: [], shown: s }]), shown);
     await screen([]);
     await t.clock.runFor(180_000);
     seen.push(await reads());

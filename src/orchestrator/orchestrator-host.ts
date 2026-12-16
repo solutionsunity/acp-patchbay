@@ -130,7 +130,7 @@ export class OrchestratorHost {
   /** Sessions shown in their own detached panels (AgentPanelHost, assigned
    * in extension.ts) — reaper-exempt like the active-in-view session: a
    * session in its own window is being looked at. */
-  pinnedSessions: () => readonly string[] = () => [];
+  sessionsInPanels: () => readonly string[] = () => [];
   private statusBarItem!: vscode.StatusBarItem;
   private wireChannel: vscode.OutputChannel | null = null;
   private wireStatusItem: vscode.StatusBarItem | null = null;
@@ -220,7 +220,7 @@ export class OrchestratorHost {
           return this.wireChannel;
         },
         onWireLogStateChanged: (active, until) => this.onWireLogStateChanged(active, until),
-        pinnedSessions: () => this.pinnedSessions(),
+        sessionsInPanels: () => this.sessionsInPanels(),
         readTextFileLive: (path) => this.readTextFileLive(path),
         writeTextFileLive: (path, content) => this.writeTextFileLive(path, content),
         closeAskDiffs: (patchbayAskId) => this.closeAskDiffs(patchbayAskId),
@@ -521,12 +521,12 @@ export class OrchestratorHost {
    * is preference-gated at the source of truth, not only in the menu that
    * hid itself (render-only webviews don't get to be the gate). The panel
    * host lives in extension.ts (like Settings) — reached by command. Then
-   * the one open ceremony, pinned: the panel renders this session by id, so
+   * the one open ceremony, apart: the panel renders this session by id, so
    * the active pointer stays where it is. */
   private async openApart(patchbaySessionId: PatchbaySessionId, into: "tab" | "window"): Promise<void> {
     if (into === "window" && !this.orchestrator.preferences.get().detachWindows) return;
     const panel = vscode.commands.executeCommand("acpPatchbay.detachSession", patchbaySessionId, into);
-    this.orchestrator.sessionGates.open(patchbaySessionId, { pin: true });
+    this.orchestrator.sessionGates.open(patchbaySessionId, { apart: true });
     await panel;
   }
 

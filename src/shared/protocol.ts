@@ -2177,7 +2177,7 @@ export interface AgentViewState {
   preferences: PreferencesView;
   /** What the visible surfaces are rendering right now — the one input to
    * "on screen" (onScreen). `pointer`: a visible surface follows
-   * activePatchbaySessionId (the sidebar, the full agent-view panel); `pinned`:
+   * activePatchbaySessionId (the sidebar, the full agent-view panel); `own`:
    * sessions shown by visible panels of their own; `shown`: the ids the
    * hosts gave the visible surfaces, so a page knows whether it is itself
    * on view — a hidden view's page is not told by the browser. Reported by
@@ -2200,7 +2200,7 @@ export interface ChimeView {
 
 export interface ScreenView {
   pointer: boolean;
-  pinned: readonly string[];
+  own: readonly string[];
   shown: readonly string[];
 }
 
@@ -2208,7 +2208,7 @@ export interface ScreenView {
  * it" means for the unseen mark, the attention indicators, and the native
  * notification alike. */
 export function onScreen(state: AgentViewState): ReadonlySet<string> {
-  const shown = new Set(state.screen.pinned);
+  const shown = new Set(state.screen.own);
   if (state.screen.pointer && state.activePatchbaySessionId !== null) shown.add(state.activePatchbaySessionId);
   return shown;
 }
@@ -2324,7 +2324,7 @@ export const initialAgentViewState: AgentViewState = {
   openEditors: [],
   workspaceFiles: { query: "", files: [], dirs: [] },
   preferences: DEFAULT_PREFERENCES,
-  screen: { pointer: false, pinned: [], shown: [] },
+  screen: { pointer: false, own: [], shown: [] },
   chime: null,
 };
 
@@ -2906,7 +2906,7 @@ export function reduceAgentView(
         ? markSeen({ ...state, activePatchbaySessionId: event.patchbaySessionId })
         : state;
     case "screenChanged":
-      return markSeen({ ...state, screen: { pointer: event.pointer, pinned: event.pinned, shown: event.shown } });
+      return markSeen({ ...state, screen: { pointer: event.pointer, own: event.own, shown: event.shown } });
     case "chimed":
       return { ...state, chime: { seq: (state.chime?.seq ?? 0) + 1, surface: event.surface } };
     case "sessionClosed": {

@@ -27,7 +27,7 @@ export class ChannelHost<S, E> {
   private state: S;
   private rev = 0;
   /** Every attached webview mirrors the same canonical state — the sidebar
-   * view, a detached editor panel, pinned session panels. Patches broadcast;
+   * view, a detached editor panel, the sessions' own panels. Patches broadcast;
    * a snapshot also broadcasts (it discards the shared patch buffer, so a
    * one-view snapshot would silently starve the others). */
   private views = new Set<WebviewLike>();

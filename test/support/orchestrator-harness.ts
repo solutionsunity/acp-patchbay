@@ -49,7 +49,7 @@ export interface OrchestratorHarness {
   /** The open workspace's folders — mutable, to play a folder change. */
   workspaceRoots: string[];
   /** Sessions shown in their own panels — mutable. */
-  pinned: Set<string>;
+  inPanels: Set<string>;
   /** Where the orchestrator keeps what it stores on disk. */
   paths: { globalStorage: string; workspaceStorage: string };
   /** The machine's stored facts as its storage holds them — what was there
@@ -140,7 +140,7 @@ export function orchestratorHarness(cwd: string, opts: OrchestratorHarnessOption
   const paths = { globalStorage: join(cwd, ".patchbay-global"), workspaceStorage: join(cwd, ".patchbay-workspace") };
   const workspace = opts.workspace ?? cwd;
   const workspaceRoots = [...(opts.workspaceRoots ?? [workspace])];
-  const pinned = new Set<string>();
+  const inPanels = new Set<string>();
   const note = <K extends keyof OrchestratorPorts>(port: K, ...args: unknown[]) => asked.push({ port, args });
   const ports: OrchestratorPorts = {
     handleAction: (action) => note("handleAction", action),
@@ -156,7 +156,7 @@ export function orchestratorHarness(cwd: string, opts: OrchestratorHarnessOption
     announceUpdates: async () => {},
     wireSink: () => ({ appendLine: () => {} }),
     onWireLogStateChanged: () => {},
-    pinnedSessions: () => [...pinned],
+    sessionsInPanels: () => [...inPanels],
     // No editor holds a file here: what VS Code would fall back to, disk.
     readTextFileLive: (path) => readFile(path, "utf8"),
     writeTextFileLive: (path, content) => applyFileWrite(path, content),
@@ -249,7 +249,7 @@ export function orchestratorHarness(cwd: string, opts: OrchestratorHarnessOption
     started,
     asked,
     workspaceRoots,
-    pinned,
+    inPanels,
     paths,
     stores,
     probes,

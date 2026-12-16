@@ -54,8 +54,8 @@ function webviewHtml(
   webview: vscode.Webview,
   extensionUri: vscode.Uri,
   bundle: Bundle,
-  /** An agent surface's id and the session it pins, if any (a detached
-   * session panel) — each rides in as a meta tag, the session URI-encoded
+  /** An agent surface's id and the session of its own, if any (a
+   * session's panel) — each rides in as a meta tag, the session URI-encoded
    * (session ids are agent-authored). */
   surface?: AgentSurface,
 ): string {
@@ -89,8 +89,8 @@ function webviewHtml(
   <meta name="patchbay-attachments-base" content="${attachmentsBase}/">${
     surface !== undefined ? `\n  <meta name="patchbay-surface" content="${surface.id}">` : ""
   }${
-    surface?.pinned !== undefined
-      ? `\n  <meta name="patchbay-pin-session" content="${encodeURIComponent(surface.pinned)}">`
+    surface?.own !== undefined
+      ? `\n  <meta name="patchbay-own-session" content="${encodeURIComponent(surface.own)}">`
       : ""
   }
   <link rel="stylesheet" href="${codiconStyle}">
@@ -105,10 +105,10 @@ function webviewHtml(
 
 /** An agent surface as its page knows it: the id its host minted for it
  * (the orchestrator's name for it when picking who plays a chime), and the
- * session it pins, if any. */
+ * session of its own it shows, if any. */
 interface AgentSurface {
   id: string;
-  pinned?: PatchbaySessionId;
+  own?: PatchbaySessionId;
 }
 
 /** Wire one webview to its channel host for the webview's lifetime. */
@@ -156,8 +156,8 @@ export class AgentViewProvider implements vscode.WebviewViewProvider {
     bind(webview, this.channel, this.extensionUri, "agent-view", disposables, { id: surface });
     this.view = view;
     this.applyBadge();
-    this.reportSurface(surface, { visible: view.visible, pinned: null });
-    disposables.push(view.onDidChangeVisibility(() => this.reportSurface(surface, { visible: view.visible, pinned: null })));
+    this.reportSurface(surface, { visible: view.visible, own: null });
+    disposables.push(view.onDidChangeVisibility(() => this.reportSurface(surface, { visible: view.visible, own: null })));
     view.onDidDispose(() => {
       if (this.view === view) this.view = null;
       this.reportSurface(surface, null);
@@ -261,7 +261,7 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
   static readonly VIEW_TYPE = "acpPatchbay.agentTab";
 
   private main: vscode.WebviewPanel | null = null;
-  private pinned = new Map<PatchbaySessionId, vscode.WebviewPanel>();
+  private sessionPanels = new Map<PatchbaySessionId, vscode.WebviewPanel>();
   /** The session panels moved out to a window of their own. */
   private floated = new Set<vscode.WebviewPanel>();
   /** What each loaded panel's resource names. */
@@ -308,8 +308,8 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
     // The tab loading now holds the place it has: one loaded earlier for
     // the same session gives way — a tab kept under the session's earlier
     // name, or the one it was opened again to replace.
-    const opened = this.pinned.get(session.id);
-    this.pinned.set(session.id, panel);
+    const opened = this.sessionPanels.get(session.id);
+    this.sessionPanels.set(session.id, panel);
     // in the window the one giving way was moved out to, it is that window's tab now
     if (opened !== undefined && opened !== panel && this.floated.has(opened) && opened.viewColumn === panel.viewColumn) this.floated.add(panel);
     if (opened !== panel) opened?.dispose();
@@ -349,8 +349,8 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
 
   /** The reaper-exemption surface: a session shown in its own window is
    * being looked at, active-pointer or not. */
-  pinnedPatchbaySessionIds(): readonly string[] {
-    return [...this.pinned.keys()];
+  sessionsInPanels(): readonly string[] {
+    return [...this.sessionPanels.keys()];
   }
 
   /** The whole agent view as an editor tab, floated into a new window — or
@@ -369,9 +369,9 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
    * window of its own. A session already open is brought to the front
    * where it is — and moved out if it was a tab and a window is asked for;
    * one already in its window is never moved again. */
-  async openPinned(patchbaySessionId: PatchbaySessionId, title: string, into: "tab" | "window"): Promise<void> {
+  async openSession(patchbaySessionId: PatchbaySessionId, title: string, into: "tab" | "window"): Promise<void> {
     await this.bringForward(patchbaySessionId, title);
-    const panel = this.pinned.get(patchbaySessionId);
+    const panel = this.sessionPanels.get(patchbaySessionId);
     if (into === "window" && panel !== undefined && !this.floated.has(panel)) {
       this.floated.add(panel);
       await this.floatActiveEditor();
@@ -384,7 +384,7 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
    * a second open of it lands when it lands, and pulls the tab back over
    * wherever the user went meanwhile. */
   private bringForward(patchbaySessionId: PatchbaySessionId, title: string): Promise<void> {
-    const loaded = this.pinned.get(patchbaySessionId);
+    const loaded = this.sessionPanels.get(patchbaySessionId);
     if (loaded !== undefined) {
       loaded.reveal();
       return Promise.resolve();
@@ -412,7 +412,7 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
    * session the agent gave a new id opens again under it, in its place, so
    * a later window finds it by its name. */
   syncSessions(sessions: ReadonlyArray<{ id: PatchbaySessionId; title: string }>): void {
-    for (const [patchbaySessionId, panel] of [...this.pinned]) {
+    for (const [patchbaySessionId, panel] of [...this.sessionPanels]) {
       const session = sessions.find((s) => s.id === patchbaySessionId);
       if (session === undefined) {
         panel.dispose();
@@ -456,20 +456,20 @@ export class AgentPanelHost implements vscode.CustomReadonlyEditorProvider {
 
   /** A panel made an agent surface: bound to the channel, reported, and
    * forgotten when it goes. */
-  private adopt(panel: vscode.WebviewPanel, tab: SessionTab, pinPatchbaySessionId: PatchbaySessionId | undefined): void {
+  private adopt(panel: vscode.WebviewPanel, tab: SessionTab, ownPatchbaySessionId: PatchbaySessionId | undefined): void {
     const surface = nonce();
-    const pinned = pinPatchbaySessionId ?? null;
+    const own = ownPatchbaySessionId ?? null;
     this.tabOf.set(panel, tab);
-    bindPanel(panel, this.channel, this.extensionUri, "agent-view", { id: surface, pinned: pinPatchbaySessionId });
-    this.reportSurface(surface, { visible: panel.visible, pinned });
-    panel.onDidChangeViewState(() => this.reportSurface(surface, { visible: panel.visible, pinned }));
+    bindPanel(panel, this.channel, this.extensionUri, "agent-view", { id: surface, own: ownPatchbaySessionId });
+    this.reportSurface(surface, { visible: panel.visible, own });
+    panel.onDidChangeViewState(() => this.reportSurface(surface, { visible: panel.visible, own }));
     // Forgotten first, then reported gone: the report reaches every
     // listener of the view's state, this host among them (syncSessions),
     // which must not find a panel that no longer exists among its own.
     panel.onDidDispose(() => {
       this.floated.delete(panel);
       if (this.main === panel) this.main = null;
-      if (pinned !== null && this.pinned.get(pinned) === panel) this.pinned.delete(pinned);
+      if (own !== null && this.sessionPanels.get(own) === panel) this.sessionPanels.delete(own);
       this.reportSurface(surface, null);
     });
   }

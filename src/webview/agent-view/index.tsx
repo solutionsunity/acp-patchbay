@@ -28,16 +28,16 @@ installErrorCollector((message) =>
 );
 syncDarkClass();
 
-// Same bundle, two hostings: the sidebar/full panel, or a detached panel
-// pinned to one session; each surface also carries the id its host gave it
+// Same bundle, two hostings: the sidebar/full panel, or a session's own
+// panel; each surface also carries the id its host gave it
 // (meta tags authored by webview-host.ts).
 const meta = (name: string) => document.querySelector(`meta[name="${name}"]`)?.getAttribute("content") ?? null;
-const pinMeta = meta("patchbay-pin-session");
-const pinnedPatchbaySessionId = pinMeta !== null ? (decodeURIComponent(pinMeta) as PatchbaySessionId) : undefined;
+const ownMeta = meta("patchbay-own-session");
+const ownPatchbaySessionId = ownMeta !== null ? (decodeURIComponent(ownMeta) as PatchbaySessionId) : undefined;
 const surface = meta("patchbay-surface");
-const PinnableApp = ({ state }: { state: AgentViewState }) => (
+const SurfaceApp = ({ state }: { state: AgentViewState }) => (
   <ChimeSurface surface={surface} chime={state.chime}>
-    <App state={state} pinnedPatchbaySessionId={pinnedPatchbaySessionId} surface={surface} />
+    <App state={state} ownPatchbaySessionId={ownPatchbaySessionId} surface={surface} />
   </ChimeSurface>
 );
-mount(channel, PinnableApp, document.getElementById("root")!);
+mount(channel, SurfaceApp, document.getElementById("root")!);

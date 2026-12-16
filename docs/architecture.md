@@ -467,9 +467,9 @@ flowchart TD
 ```
 - **Session lifecycle**: opening a session — drawer click, palette pick, or
   "Open in new window" — is one ceremony (`SessionGates.open`): the
-  pointer moves unless the session is pinned to its own window, the ladder
+  pointer moves unless the session opens apart, in a panel of its own, the ladder
   above runs, and an off agent is spawned (connect-on-demand); when an agent
-  comes up, every session on view (active or pinned — the reaper's same
+  comes up, every session on view (active, or in a panel of its own — the reaper's same
   exemption set) re-runs the ladder. The drawer's order is last activity,
   one fact with one home: the reducer's row stamp (`updatedAt`), moved by
   prompt send, turn end, and the wire's own stamp — newest wins, judged
@@ -2104,10 +2104,10 @@ supplies each agent in its own standard — and ACP carries no channel for it
   no buttons, so it would drop Open and the inline answers. An ask
   never outlives its connection: when the process it was asked on stops,
   crashes or reconnects, every ask still open on it settles as cancelled —
-  otherwise a dead card would pin its session as waiting forever. "On
+  otherwise a dead card would hold its session as waiting forever. "On
   screen" is one fact too: the view hosts report each surface's visibility (the
-  sidebar and the full-view panel follow the active-session pointer; a pinned
-  panel shows its own session), and the unseen mark follows it — a turn that
+  sidebar and the full-view panel follow the active-session pointer; a
+  session's own panel shows that session), and the unseen mark follows it — a turn that
   ends, or an answer that lands with no turn open, where no visible surface
   shows it is unseen until one does.
 

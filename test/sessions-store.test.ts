@@ -53,14 +53,14 @@ const placing = (text: string, ...chipIds: string[]) => ({
 });
 
 /** The window's orchestrator, its sessions side under the names these
- * tests read. `machineKV` is shared to play a window reload; `pinned` are
+ * tests read. `machineKV` is shared to play a window reload; `inPanels` are
  * the sessions shown in their own panels. */
 function harness(opts: Pick<OrchestratorHarnessOptions, "machineKV" | "workspaceRoots" | "ports"> = {}) {
   const h = orchestratorHarness(cwd, opts);
   const o = h.orchestrator;
   // the chat view open, following the active session: a turn finished
   // anywhere else is unseen
-  o.noteSurface("chat-view", { visible: true, pinned: null });
+  o.noteSurface("chat-view", { visible: true, own: null });
   const told = vi.spyOn(o.ipcHost, "notifyRootsChanged");
   // Every event the view's state took, in order — patched, or in a
   // replay's window folded in silently and closed by one resync. Wrapped by
@@ -89,7 +89,7 @@ function harness(opts: Pick<OrchestratorHarnessOptions, "machineKV" | "workspace
     settings: h.settings,
     workspaceRoots: h.workspaceRoots,
     saveAgent: h.saveAgent,
-    pinned: h.pinned,
+    inPanels: h.inPanels,
     /** The free-check probes the window opened — sessions of its own. */
     probes: h.probes,
     /** The attach tokens whose servers were told their roots moved, in order. */
@@ -4051,7 +4051,7 @@ describe("open — one ceremony for every entrance", () => {
   const connectsAsked = (h: Harness) =>
     h.events().flatMap((e) => (e.kind === "chatConnectStarted" ? [e.forPatchbaySessionId] : []));
 
-  it("pinned open hydrates the session without moving the pointer, and asks for its agent", async () => {
+  it("an open apart hydrates the session without moving the pointer, and asks for its agent", async () => {
     const h = harness();
     await h.saveAgent(fakeConfig("op1" as PatchbayAgentId, LOAD));
     await h.connect(spec(LOAD, "op1"));
@@ -4061,8 +4061,8 @@ describe("open — one ceremony for every entrance", () => {
     expect(h.state().activePatchbaySessionId).toBe(current);
     await h.pool.stop("op1" as PatchbayAgentId); // nothing to attach to but its Connect
 
-    h.pinned.add(older);
-    h.gates.open(older, { pin: true }); // "Open in new window"
+    h.inPanels.add(older);
+    h.gates.open(older, { apart: true }); // "Open in new window"
     await untilLive(h, older);
     expect(h.state().activePatchbaySessionId).toBe(current); // the sidebar didn't move
     expect(connectsAsked(h)).toEqual([older]);
@@ -4086,7 +4086,7 @@ describe("open — one ceremony for every entrance", () => {
     await h.pool.stop("op2" as PatchbayAgentId);
   });
 
-  it("an agent coming up hydrates every session on view — pinned included, not only the pointer", async () => {
+  it("an agent coming up hydrates every session on view — one in a panel of its own included, not only the pointer", async () => {
     const h = harness();
     await h.connect(spec(LOAD, "op3"));
     const shown = await h.gates.create("op3" as PatchbayAgentId, "Fake Agent", cwd);
@@ -4094,17 +4094,17 @@ describe("open — one ceremony for every entrance", () => {
     const other = await h.gates.create("op3" as PatchbayAgentId, "Fake Agent", cwd);
     await h.gates.prompt(other, { text: "second" });
     expect(h.state().activePatchbaySessionId).toBe(other);
-    // The agent goes down; the pinned window opens while it's off — nothing
+    // The agent goes down; the session's window opens while it's off — nothing
     // to attach to yet, so open can only ask for the connect.
     await h.pool.stop("op3" as PatchbayAgentId);
     h.sessions.invalidateAgent("op3" as PatchbayAgentId);
-    h.pinned.add(shown);
-    h.gates.open(shown, { pin: true });
+    h.inPanels.add(shown);
+    h.gates.open(shown, { apart: true });
     expect(h.sessions.isLive(shown)).toBe(false);
 
     await h.connect(spec(LOAD, "op3"));
     await h.gates.reattachViewed("op3" as PatchbayAgentId); // what the status-running hook runs after its list sync
-    expect(h.sessions.isLive(shown)).toBe(true); // pinned
+    expect(h.sessions.isLive(shown)).toBe(true); // in its panel
     expect(h.sessions.isLive(other)).toBe(true); // the pointer
     expect(h.state().activePatchbaySessionId).toBe(other);
 

@@ -48,7 +48,7 @@ export function activate(context: vscode.ExtensionContext): {
     orchestrator.settings,
   );
   // Detached agent-view surfaces (editor panels floated to aux windows) —
-  // same channel as the sidebar; pinned panels follow the sessions list
+  // same channel as the sidebar; sessions' own panels follow the sessions list
   // (dispose on close, retitle on rename) and are idle-reaper exempt.
   const reportSurface: SurfaceReporter = (surface, report) => orchestrator.noteSurface(surface, report);
   const agentPanelHost = new AgentPanelHost(context.extensionUri, orchestrator.agentView, reportSurface, {
@@ -57,7 +57,7 @@ export function activate(context: vscode.ExtensionContext): {
     nameOf: (patchbaySessionId) => orchestrator.sessions.pairOf(patchbaySessionId),
     show: (name) => host.showNamed(name),
   });
-  host.pinnedSessions = () => agentPanelHost.pinnedPatchbaySessionIds();
+  host.sessionsInPanels = () => agentPanelHost.sessionsInPanels();
   const agentViewProvider = new AgentViewProvider(context.extensionUri, orchestrator.agentView, reportSurface);
   const unsubscribeViewSync = orchestrator.agentView.onChange(() => {
     agentPanelHost.syncSessions(orchestrator.agentView.current.sessions);
@@ -95,7 +95,7 @@ export function activate(context: vscode.ExtensionContext): {
       if (session === undefined) return;
       // Returned, not dropped: a caller waiting on the command finds the tab open.
       return agentPanelHost
-        .openPinned(session.id, session.title, into)
+        .openSession(session.id, session.title, into)
         .catch(host.warnCatch(`detach session ${session.id}`, `The session didn't open in its own ${into}`));
     }),
     vscode.commands.registerCommand("acpPatchbay.newSession", () => host.newSessionCommand()),

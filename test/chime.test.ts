@@ -71,7 +71,7 @@ describe("a turn's chime", () => {
     const h = orchestratorHarness(cwd);
     const o = h.orchestrator;
     for (const [surface, { visible, activated }] of opts.surfaces) {
-      o.noteSurface(surface, { visible, pinned: null });
+      o.noteSurface(surface, { visible, own: null });
       o.noteSurfaceActivation(surface, activated);
     }
     for (const surface of opts.closed ?? []) {
@@ -149,13 +149,13 @@ describe("the screen fact", () => {
   it("names the surfaces on view, by the ids their hosts gave them", async () => {
     const o = orchestratorHarness(await tempDir("patchbay-screen-")).orchestrator;
     const shown = () => o.agentView.current.screen.shown;
-    o.noteSurface("sidebar", { visible: true, pinned: null });
-    o.noteSurface("panel", { visible: false, pinned: null });
-    o.noteSurface("tab", { visible: true, pinned: "s1" });
+    o.noteSurface("sidebar", { visible: true, own: null });
+    o.noteSurface("panel", { visible: false, own: null });
+    o.noteSurface("tab", { visible: true, own: "s1" });
     expect(shown()).toEqual(["sidebar", "tab"]);
-    o.noteSurface("sidebar", { visible: false, pinned: null });
+    o.noteSurface("sidebar", { visible: false, own: null });
     expect(shown()).toEqual(["tab"]);
-    o.noteSurface("panel", { visible: true, pinned: null });
+    o.noteSurface("panel", { visible: true, own: null });
     expect(shown()).toEqual(["panel", "tab"]);
     o.noteSurface("tab", null);
     expect(shown()).toEqual(["panel"]);

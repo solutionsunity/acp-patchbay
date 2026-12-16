@@ -182,7 +182,7 @@ export interface OrchestratorPorts {
   announceUpdates(): Promise<void>;
   wireSink(): WireLogSink;
   onWireLogStateChanged(active: boolean, until: string | null): void;
-  pinnedSessions(): readonly string[];
+  sessionsInPanels(): readonly string[];
   readTextFileLive(path: string): Promise<string>;
   writeTextFileLive(path: string, content: string): Promise<void>;
   closeAskDiffs(patchbayAskId: PatchbayAskId): Promise<void>;
@@ -196,8 +196,9 @@ export interface OrchestratorPorts {
 /** What a view host says of an open agent surface. */
 export interface SurfaceReport {
   visible: boolean;
-  /** The session it shows; null = it follows the active-session pointer. */
-  pinned: string | null;
+  /** The session of its own it shows; null = it follows the active-session
+   * pointer. */
+  own: string | null;
 }
 
 export class Orchestrator {
@@ -294,11 +295,11 @@ export class Orchestrator {
   configImport: { id: number; fileName: string; read: ConfigurationRead } | null = null;
   private importCount = 0;
   /** Live agent-view surfaces, by the id their host gave them, in the
-   * order they opened: whether each is visible, the session it pins (null
+   * order they opened: whether each is visible, the session of its own (null
    * = follows the active-session pointer), and whether the user has
    * touched it since its page loaded. The view hosts report visibility
    * and closing through noteSurface; the page reports its touch. */
-  private readonly surfaces = new Map<string, SurfaceFacts & { pinned: string | null }>();
+  private readonly surfaces = new Map<string, SurfaceFacts & { own: string | null }>();
   /** Open asks already accounted for by the native notification — each
    * new one is judged once, as it arrives. */
   private knownAsks = new Set<string>();
@@ -671,7 +672,7 @@ export class Orchestrator {
         capabilities: (patchbayAgentId) => this.agents.matrix(patchbayAgentId),
         isActiveSession: (patchbaySessionId) =>
           this.agentView.current.activePatchbaySessionId === patchbaySessionId ||
-          this.ports.pinnedSessions().includes(patchbaySessionId),
+          this.ports.sessionsInPanels().includes(patchbaySessionId),
         isUnseen: (patchbaySessionId) =>
           this.agentView.current.sessions.find((s) => s.id === patchbaySessionId)?.unseen === true,
         shownPinned: (patchbaySessionId) =>
@@ -1275,20 +1276,20 @@ export class Orchestrator {
 
   /** A surface opened, became visible or hidden, or closed (`report`
    * null): the view hosts report here, and the screen fact follows —
-   * emitted only on a real change. `pinned` is the session the surface
-   * shows; null = it follows the active-session pointer. */
+   * emitted only on a real change. `own` is the session of its own the
+   * surface shows; null = it follows the active-session pointer. */
   noteSurface(surface: string, report: SurfaceReport | null): void {
     if (report === null) this.surfaces.delete(surface);
     else this.surfaces.set(surface, { activated: this.surfaces.get(surface)?.activated ?? false, ...report });
     const visible = [...this.surfaces].filter(([, s]) => s.visible);
-    const shows = visible.map(([, s]) => s.pinned);
+    const shows = visible.map(([, s]) => s.own);
     const pointer = shows.includes(null);
-    const pinnedIds = [...new Set(shows.filter((id): id is string => id !== null))].sort();
+    const own = [...new Set(shows.filter((id): id is string => id !== null))].sort();
     const shown = visible.map(([id]) => id).sort();
     const current = this.agentView.current.screen;
     const same = (a: readonly string[], b: readonly string[]) => a.join("\n") === b.join("\n");
-    if (current.pointer === pointer && same(current.pinned, pinnedIds) && same(current.shown, shown)) return;
-    this.agentView.emit({ kind: "screenChanged", pointer, pinned: pinnedIds, shown });
+    if (current.pointer === pointer && same(current.own, own) && same(current.shown, shown)) return;
+    this.agentView.emit({ kind: "screenChanged", pointer, own, shown });
   }
 
   /** A surface's page says whether the user has touched it since it
