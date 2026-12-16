@@ -25,7 +25,7 @@ import { promptEdit } from "../../../shared/prompt-edit";
 import { loadedHere } from "../../../shared/session-list";
 import { forkRefusal, sessionOffers } from "../../../shared/session-offers";
 import { formatDuration, itemId, rowHolding, type TranscriptView, type TurnRollup } from "./view-model";
-import { itemLook, subagentDoing } from "./step-state";
+import { itemLook, itemSmall, subagentDoing } from "./step-state";
 import { Step } from "./step";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
 import { useAsksOutOfView } from "./asks-out-of-view";
@@ -747,7 +747,7 @@ export function Chat(props: {
             {place === undefined || item.kind === "toolRun" ? (
               shown
             ) : (
-              <Step look={itemLook(item)} {...place}>
+              <Step look={itemLook(item)} small={itemSmall(item)} {...place}>
                 {shown}
               </Step>
             )}

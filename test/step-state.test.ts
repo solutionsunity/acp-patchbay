@@ -19,13 +19,14 @@ import {
   compactionState,
   delegationLook,
   itemLook,
+  itemSmall,
   noticeLook,
   questionLook,
   runState,
   settlementLook,
   terminalState,
 } from "../src/webview/agent-view/chat/step-state";
-import { deriveTranscript, itemId } from "../src/webview/agent-view/chat/view-model";
+import { deriveTranscript, itemId, type TranscriptItem } from "../src/webview/agent-view/chat/view-model";
 
 const call = (id: string, over: Partial<ToolCallBlock> = {}): ToolCallBlock => ({
   kind: "toolCall",
@@ -58,16 +59,22 @@ describe("how a step stands", () => {
       expect(callState(call("c", { status, denied: true }))).toEqual({ look: "warn", words: "blocked by permission" });
   });
 
-  it("a folded run reads from its calls: going, never ended, held back, failed, done", () => {
+  it("a folded run says all that went wrong in it, each counted, and its dot the worst", () => {
     const going = call("a", { status: "in_progress" });
     const stalled = call("b", { status: "in_progress", interrupted: true });
     const blocked = call("c", { status: "failed", denied: true });
     const failed = call("d", { status: "failed" });
-    expect(runState([failed, blocked, stalled, going])).toEqual({ look: "running", words: null });
-    expect(runState([failed, blocked, stalled])).toEqual({ look: "void", words: "interrupted" });
-    expect(runState([failed, blocked, call("e")])).toEqual({ look: "warn", words: "1 blocked" });
-    expect(runState([failed, call("e")])).toEqual({ look: "err", words: "1 failed" });
-    expect(runState([call("e"), call("f")])).toEqual({ look: "ok", words: null });
+    const err = { look: "err", words: "1 failed" };
+    const warn = { look: "warn", words: "1 blocked" };
+    const cut = { look: "void", words: "1 interrupted" };
+    // at work while any is, and what already went wrong said meanwhile
+    expect(runState([going, blocked, stalled, failed])).toEqual({ look: "running", wrong: [err, warn, cut] });
+    expect(runState([stalled, blocked, failed])).toEqual({ look: "err", wrong: [err, warn, cut] });
+    expect(runState([stalled, blocked, call("e")])).toEqual({ look: "warn", wrong: [warn, cut] });
+    expect(runState([stalled, call("e")])).toEqual({ look: "void", wrong: [cut] });
+    expect(runState([failed, failed, call("e")])).toEqual({ look: "err", wrong: [{ look: "err", words: "2 failed" }] });
+    expect(runState([going, call("f")])).toEqual({ look: "running", wrong: [] });
+    expect(runState([call("e"), call("f")])).toEqual({ look: "ok", wrong: [] });
   });
 
   // The defect: a call just rejected, its status still open, read "blocked by
@@ -75,7 +82,7 @@ describe("how a step stands", () => {
   // agent never closed it, read "interrupted" for good.
   it("a run never disagrees with the call it holds", () => {
     for (const interrupted of [false, true])
-      expect(runState([call("a"), call("b", { status: "pending", denied: true, interrupted }), call("c")])).toEqual({ look: "warn", words: "1 blocked" });
+      expect(runState([call("a"), call("b", { status: "pending", denied: true, interrupted }), call("c")])).toEqual({ look: "warn", wrong: [{ look: "warn", words: "1 blocked" }] });
   });
 
   it("a command, by how it exited", () => {
@@ -173,6 +180,17 @@ describe("how a step stands", () => {
     ];
     expect(quiet.map(look)).toEqual(quiet.map(() => "quiet"));
     expect([user("u"), turnEnd("e"), ownNotice("n")].map(look)).toEqual([null, null, null]);
+  });
+
+  it("calls, commands and thoughts are the small steps; what the agent says, asks and hands over the main ones", () => {
+    const small = (block: ChatBlock) => itemSmall({ kind: "single", block });
+    const part = (thought: boolean) => ({ kind: "agentPart", id: "p", part: { kind: "text", text: "x" }, thought }) as ChatBlock;
+    const way: ChatBlock[] = [call("c"), { kind: "carried", id: "car" } as ChatBlock, { kind: "terminal", id: "x" } as ChatBlock, { kind: "thought", id: "th", text: "…" }, part(true)];
+    expect(way.map(small)).toEqual(way.map(() => true));
+    expect(itemSmall({ kind: "toolRun", id: "run-a", calls: [call("a"), call("b"), call("c")] })).toBe(true);
+    const main: ChatBlock[] = [text("t"), part(false), ...["permission", "diff", "elicitation", "sessionMessage", "notice"].map((kind) => ({ kind, id: kind }) as unknown as ChatBlock)];
+    expect(main.map(small)).toEqual(main.map(() => false));
+    expect(itemSmall({ kind: "subagentCard" } as TranscriptItem)).toBe(false);
   });
 });
 

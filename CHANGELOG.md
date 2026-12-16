@@ -31,12 +31,16 @@
   They came as a code block once the command ended, with no exit code; they now
   show as Codex's do. (#214)
 - **A turn reads as a timeline.** One line joins the steps of a turn, each
-  with a dot that shows how it stands: pulsing blue while running, pulsing
+  with a dot that shows how it stands: pulsing green while running, pulsing
   amber waiting on you, red failed, amber blocked, rejected or cancelled, a
-  hollow ring for what ended with no verdict, plain grey done, small grey
-  for the agent's own words. Cards drop their ✓, ✗ and spinner and keep their
+  hollow ring for what ended with no verdict, plain grey for the rest. What the
+  agent says, asks and hands to a sub-agent has a big dot, its tool calls and
+  thoughts a small one. Cards drop their ✓, ✗ and spinner and keep their
   words. A folded run of tool calls has one dot; opened, each call has its
-  own. (#213)
+  own. (#213, #221)
+- **A folded run says all that went wrong in it.** Its line counts the calls
+  that failed, were blocked and were interrupted, each in its color, also while
+  others still run. It used to name only one of them. (#221)
 - **A question nobody answered no longer reads "cancelled".** One cut off by
   the turn, the session or the agent ending now says "stopped before anyone
   answered"; "cancelled" is kept for your own Cancel. An ending other than

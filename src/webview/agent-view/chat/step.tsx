@@ -11,15 +11,16 @@ import type { LinePlace } from "./view-model";
 /** The looks the dot alone tells; every other one is in the card's words. */
 const LOOK_TITLE: Partial<Record<StepLook, string>> = { running: "Running", waiting: MARK_TITLE.waiting, ok: "Done" };
 
-/** `look` null: no step of its own, the line passing by. */
-export function Step({ look, up, down, children }: { look: StepLook | null; children: ReactNode } & LinePlace) {
+/** `look` null: no step of its own, the line passing by. `small`: the way to a
+ * result, not a main entry of the turn. */
+export function Step({ look, small = false, up, down, children }: { look: StepLook | null; small?: boolean; children: ReactNode } & LinePlace) {
   const title = look === null ? undefined : LOOK_TITLE[look];
   return (
     <div className="step">
       <span className={`step-mark${up ? " up" : ""}${down ? " down" : ""}`}>
         {look !== null && (
           <span
-            className={`step-dot ${look}`}
+            className={`step-dot ${look}${small ? " small" : ""}`}
             {...(title === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": title, title })}
           />
         )}

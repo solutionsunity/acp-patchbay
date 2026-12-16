@@ -45,16 +45,23 @@ export function callState(call: Pick<ToolCallBlock, "status" | "denied" | "inter
   return { look: "running", words: call.status === "pending" ? "pending" : "running" };
 }
 
-/** A folded run of tool calls, read from its calls' own states: what is
- * still going, then what never ended, then what was held back or failed. */
-export function runState(calls: readonly Pick<ToolCallBlock, "status" | "denied" | "interrupted">[]): StepState {
+/** What went other than through, worst first, as a run counts it. */
+const WENT_WRONG = [
+  ["err", "failed"],
+  ["warn", "blocked"],
+  ["void", "interrupted"],
+] as const;
+
+/** A folded run of tool calls, read from its calls' own states: all that went
+ * wrong in it, each counted — said while others still run, too — and one look
+ * for its dot: at work while any call is, else the worst of them. */
+export function runState(calls: readonly Pick<ToolCallBlock, "status" | "denied" | "interrupted">[]): { look: StepLook; wrong: readonly StepState[] } {
   const looks = calls.map((call) => callState(call).look);
-  const tally = (look: StepLook) => looks.filter((l) => l === look).length;
-  if (tally("running") > 0) return { look: "running", words: null };
-  if (tally("void") > 0) return { look: "void", words: "interrupted" };
-  if (tally("warn") > 0) return { look: "warn", words: `${tally("warn")} blocked` };
-  if (tally("err") > 0) return { look: "err", words: `${tally("err")} failed` };
-  return { look: "ok", words: null };
+  const wrong = WENT_WRONG.flatMap(([look, word]) => {
+    const n = looks.filter((l) => l === look).length;
+    return n > 0 ? [{ look, words: `${n} ${word}` }] : [];
+  });
+  return { look: looks.includes("running") ? "running" : (wrong[0]?.look ?? "ok"), wrong };
 }
 
 /** A command, by how it exited: one ended by a signal was stopped, not
@@ -194,5 +201,33 @@ export function itemLook(item: TranscriptItem): StepLook | null {
       return runState(item.calls).look;
     case "subagentCard":
       return delegationLook(item);
+  }
+}
+
+/** Whether a step is the way to a result rather than a main entry of its turn:
+ * a tool call, a command, a thought. What the agent says, asks and hands over
+ * is what the user reads for. */
+export function itemSmall(item: TranscriptItem): boolean {
+  if (item.kind !== "single") return item.kind === "toolRun";
+  const { block } = item;
+  switch (block.kind) {
+    case "toolCall":
+    case "terminal":
+    case "thought":
+    case "carried":
+      return true;
+    case "agentPart":
+      return block.thought;
+    case "text":
+    case "sessionMessage":
+    case "permission":
+    case "diff":
+    case "elicitation":
+    case "compaction":
+    case "notice":
+    case "user":
+    case "turnEnd":
+    case "patchbayNotice":
+      return false;
   }
 }

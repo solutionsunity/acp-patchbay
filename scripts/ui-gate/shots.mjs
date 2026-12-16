@@ -11,7 +11,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { webviewCsp } from "../../src/orchestrator/webview-csp.ts";
-import { agentViewState, CAPABILITY_ROWS, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState, timelineRoster, timelineTranscript, toolBodiesTranscript } from "./fixtures.mjs";
+import { agentViewState, CAPABILITY_ROWS, crowdedRun, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState, timelineRoster, timelineTranscript, toolBodiesTranscript } from "./fixtures.mjs";
 import { bodyClass, THEMES } from "./themes.mjs";
 
 const OUT = "out/ui-gate";
@@ -1534,10 +1534,14 @@ for (const theme of themesOf("timeline")) {
   await p.waitForSelector(".chat .step");
   await settled(p);
   await p.screenshot({ path: `${OUT}/timeline-${theme}.png`, fullPage: true });
-  const dots = () => p.$$eval(".chat .step-mark", (marks) => marks.map((m) => (m.firstElementChild === null ? "-" : m.firstElementChild.className.replace("step-dot ", ""))).join(" "));
-  const folded = "quiet quiet warn ok ok err warn warn ok warn ok ok quiet quiet quiet - err void void quiet running waiting";
+  // a small dot, for a call, a command or a thought, reads with a "." before it
+  const dots = () => p.$$eval(".chat .step-mark", (marks) => marks.map((m) => (m.firstElementChild === null ? "-" : m.firstElementChild.className.replace(/^step-dot (\w+)( small)?$/, (_, look, small) => (small ? `.${look}` : look)))).join(" "));
+  const folded = ".quiet quiet .err ok .ok .err .warn warn ok warn ok ok .quiet quiet quiet - err void .void quiet .running waiting";
   check(`[${theme}] each step's dot says how it stands (${await dots()})`, (await dots()) === folded);
-  check(`[${theme}] a run's words agree with its calls: the one blocked, though the agent still calls it open`, (await p.locator(".tool-hd", { hasText: "4 tool calls" }).locator(".st").textContent()) === "1 blocked");
+  const went = await p.locator(".tool-hd", { hasText: "4 tool calls" }).locator(".st").evaluateAll((els) => els.map((el) => [el.textContent, getComputedStyle(el).color]));
+  check(`[${theme}] a run says all that went wrong in it, each in its color: one failed, and one blocked though the agent still calls it open (${JSON.stringify(went)})`, went.map(([words]) => words).join("|") === "1 failed|1 blocked" && went[0][1] !== went[1][1]);
+  const sizes = await p.evaluate(() => [".small", ":not(.small)"].map((of) => [...new Set([...document.querySelectorAll(`.step-dot${of}`)].map((el) => el.getBoundingClientRect().width))]));
+  check(`[${theme}] the way to a result has the small dot, a main entry the big one (${JSON.stringify(sizes)})`, sizes.every((s) => s.length === 1) && sizes[0][0] < sizes[1][0]);
   check(`[${theme}] a question no one answered doesn't say the user cancelled`, (await p.locator(".chat-row", { hasText: "Tag the release?" }).locator(".text-muted-foreground").textContent()) === "stopped before anyone answered");
   // The pieces two neighbors draw meet at their shared edge, so a gap between
   // the boxes is a gap in the line; a dot sits on the first line of its
@@ -1566,15 +1570,15 @@ for (const theme of themesOf("timeline")) {
   check(`[${theme}] each dot sits on its step's first line (off by ${whole.off.toFixed(1)}px at most)`, whole.off <= 1.5);
   // color is kept for a step to look at: one that went through takes none
   const shades = await p.evaluate(() => Object.fromEntries(["ok", "quiet", "running", "waiting", "err", "warn"].map((look) => [look, getComputedStyle(document.querySelector(`.step-dot.${look}`)).backgroundColor])));
-  check(`[${theme}] done is plain, and running, failed and held back each have a color of their own (${JSON.stringify(shades)})`, new Set([shades.ok, shades.running, shades.err, shades.warn]).size === 4 && shades.waiting === shades.warn);
-  const moving = await p.$$eval(".step-dot", (els) => [...new Set(els.filter((el) => el.getAnimations().length > 0).map((el) => el.className.replace("step-dot ", "")))].sort().join(" "));
+  check(`[${theme}] done is plain, and running, failed and held back each have a color of their own (${JSON.stringify(shades)})`, new Set([shades.ok, shades.running, shades.err, shades.warn]).size === 4 && shades.waiting === shades.warn && shades.quiet === shades.ok);
+  const moving = await p.$$eval(".step-dot", (els) => [...new Set(els.filter((el) => el.getAnimations().length > 0).map((el) => el.classList.item(1)))].sort().join(" "));
   check(`[${theme}] only a step at work or waiting moves (${moving})`, moving === "running waiting");
   const left = await p.$$eval(".chat .card :is(.codicon-check, .codicon-close, .codicon-circle-slash, .spin)", (els) => els.length);
   check(`[${theme}] no card repeats its dot's mark (${left})`, left === 0);
   const inset = await p.$eval(".settled-line .subject", (el) => el.getBoundingClientRect().left - el.closest(".card").getBoundingClientRect().left);
   check(`[${theme}] a folded card's words stand in from its edge like any card's (${inset}px)`, inset === 11);
   await p.click('.tool-hd button[aria-label="Show each tool call"]');
-  const opened = folded.replace("warn", "warn ok ok warn err");
+  const opened = folded.replace(".err", ".err .ok .ok .warn .err");
   check(`[${theme}] an opened run keeps its dot and gives each call its own (${await dots()})`, (await dots()) === opened);
   const openedLine = await drawn();
   check(`[${theme}] the turn's line runs on past it, its calls on one of their own (${openedLine.broken} broken, ${openedLine.ends} lines)`, openedLine.broken === 0 && openedLine.ends === 3 && openedLine.off <= 1.5);
@@ -1583,6 +1587,31 @@ for (const theme of themesOf("timeline")) {
   await p.mouse.move(0, 0);
   await p.screenshot({ path: `${OUT}/timeline-opened-${theme}.png`, fullPage: true });
   await p.close();
+
+  // every kind of wrong at once, in a narrow panel, while a call still runs
+  const n = await page(browser, theme, { width: 280, height: 600 });
+  await renderView(n, "agent-view", { ...state, transcripts: { ...state.transcripts, s1: crowdedRun } });
+  await n.waitForSelector(".chat .tool-hd");
+  await settled(n);
+  await n.screenshot({ path: `${OUT}/timeline-narrow-${theme}.png`, fullPage: true });
+  const line = await n.locator(".tool-hd", { hasText: "tool calls" }).evaluate((el) => {
+    const title = el.querySelector(".title");
+    const count = document.createRange();
+    count.selectNodeContents(title.firstChild); // "19", the words after it their own
+    return {
+      said: [...el.querySelectorAll(".st")].map((st) => st.textContent).join("|"),
+      height: el.getBoundingClientRect().height,
+      over: el.scrollWidth - el.clientWidth,
+      count: title.firstChild.data,
+      whole: count.getBoundingClientRect().right <= title.getBoundingClientRect().right,
+    };
+  });
+  check(`[${theme}] a narrow panel keeps a run on one line: how many calls, and all that went wrong (${JSON.stringify(line)})`, line.said === "12 failed|2 blocked|1 interrupted" && line.height < 24 && line.over <= 0 && line.count === "19" && line.whole);
+  await renderView(n, "agent-view", { ...state, transcripts: { ...state.transcripts, s1: timelineTranscript } });
+  const title = n.locator(".tool-hd .title", { hasText: "4 tool calls" });
+  await title.waitFor();
+  check(`[${theme}] two kinds of wrong leave room for its whole title`, await title.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await n.close();
 }
 
 for (const theme of themesOf("live-run")) {

@@ -164,6 +164,18 @@ const commandAsk = (id, detail, resolution) => ({
   resolution,
 });
 const command = (id, text, exit) => ({ kind: "terminal", id, command: text, output: "", running: false, exitCode: null, ...exit });
+/** A run folded while one of its calls still runs, with every kind of wrong in it. */
+export const crowdedRun = [
+  { kind: "user", id: "u1", parts: [{ kind: "text", text: "fix the failing suite" }] },
+  ...Array.from({ length: 12 }, (_, i) => tool(`f${i}`, { title: `Read ${i}.ts`, toolKind: "read", status: "failed" })),
+  tool("b1", { title: "rm -rf ./cache", toolKind: "execute", denied: true }),
+  tool("b2", { title: "rm -rf ./dist", toolKind: "execute", denied: true }),
+  tool("i1", { title: "Read a.ts", toolKind: "read", status: "pending", interrupted: true }),
+  tool("g1", { title: "npm run dev", toolKind: "execute", status: "in_progress" }),
+  ...["Read b.ts", "Read c.ts", "Read d.ts"].map((title, i) => tool(`d${i}`, { title, toolKind: "read" })),
+  { kind: "text", id: "t1", text: "The server is still up." },
+];
+
 /** Two turns whose steps stand every way a step can, led by every kind of
  * line: an ended one, then one at work and waiting on the user. */
 export const timelineTranscript = [

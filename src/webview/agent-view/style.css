@@ -768,22 +768,29 @@ body {
   vertical-align: middle;
 }
 
-/* How a step stands — the line's own marks, apart from the sessions' dots
- * and the agents'. Most steps go through, so one that did is plain: a color
- * on the line is a step to look at. */
+/* How a step stands, by color, and what it is, by size: a main entry of the
+ * turn, or the small way to one. Most steps go through, so one that did is
+ * plain, as one with no state to show is: a color on the line is a step to
+ * look at, or the green of work, as on every other dot. */
 .step-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
 }
 
+.step-dot.small {
+  width: 5px;
+  height: 5px;
+}
+
 /* toward the page: a theme's dim text can be near black, louder than its red */
-.step-dot.ok {
+.step-dot.ok,
+.step-dot.quiet {
   background: color-mix(in srgb, var(--pb-text-dim) 70%, var(--pb-bg));
 }
 
 .step-dot.running {
-  background: var(--pb-accent);
+  background: var(--pb-ok);
 }
 
 .step-dot.err {
@@ -802,13 +809,7 @@ body {
 
 /* ended with no verdict, or not known */
 .step-dot.void {
-  border: 1.5px solid var(--pb-text-faint);
-}
-
-.step-dot.quiet {
-  width: 5px;
-  height: 5px;
-  background: var(--pb-text-faint);
+  border: 1px solid var(--pb-text-faint);
 }
 
 /* Jump-to-latest control (chat.tsx): sticks to the scrollport's bottom

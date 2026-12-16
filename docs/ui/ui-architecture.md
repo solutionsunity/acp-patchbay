@@ -339,7 +339,9 @@ A turn's steps hang on one line, each with a dot that says how it stands
   state. The dot and the card's words read the same judgement, so they cannot
   disagree. A folded run is judged from its calls' own states, never from their
   statuses again: read apart, a call just rejected showed as blocked on its card
-  while the run around it still spun.
+  while the run around it still spun. Its line counts every kind of wrong in it
+  *(decided 2026-12-16, #221)*, also while others still run: one state for the
+  whole run would hide the rest.
 - **Where the line runs** is derived in the transcript's one pass
   (`view-model.ts`): from a turn's first step to its last, past what is no step,
   never across a prompt or a turn's end. It is derived over the whole
@@ -358,9 +360,16 @@ The dots are a vocabulary of their own, apart from the session marks and the
 agents' status dots. Color means "look here" *(decided 2026-12-16, #213,
 superseding green for done and a spinner for running)*: most steps succeed, and
 a line of green hid the one that failed. Done is plain; running is a pulsing dot,
-not a spinner — the turn's own spinner, below the line, says the turn is live,
-and the dot says which step is. A title is given to the dots that alone carry a state
+green as a running session's mark is *(#221)*, and not a spinner — the turn's
+own spinner, below the line, says the turn is live, and the dot says which step
+is. A title is given to the dots that alone carry a state
 (running, waiting on you, done); every other state is in the card's words.
+
+Size says what a step is *(decided 2026-12-16, #221)*: a main entry of the turn
+has the big dot, and the work on the way to it — a tool call, a command, a
+thought, a folded run — the small one. `step-state.ts` decides it, kind by kind,
+so a new kind of block has to be given one. Size never carries state, and color
+never carries rank.
 
 #### Tool call card design
 

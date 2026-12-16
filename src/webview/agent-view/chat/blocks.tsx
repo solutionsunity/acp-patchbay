@@ -1000,10 +1000,10 @@ export function ToolRunCard({
   roots: readonly string[];
 } & LinePlace) {
   const [open, setOpen] = useState(false);
-  const state = runState(calls);
+  const { look, wrong } = runState(calls);
   const running = calls.find((c) => callState(c).look === "running");
   return (
-    <Step look={state.look} up={up} down={down}>
+    <Step look={look} small up={up} down={down}>
       <div className="tool-hd cursor-pointer" onClick={headerClick(() => setOpen(!open))}>
         <span className={WEIGHT_CLASS[heaviestWeight(calls)]}>
           <Icon name="tools" />
@@ -1012,13 +1012,15 @@ export function ToolRunCard({
           {calls.length} tool calls{running !== undefined ? ` — ${running.title}` : ""}
         </span>
         <Disclosure open={open} onToggle={() => setOpen(!open)} label={open ? "Collapse the tool calls" : "Show each tool call"} />
-        <StateTag {...state} />
+        {wrong.map((state) => (
+          <StateTag key={state.look} {...state} />
+        ))}
       </div>
       {open && (
         <KeepCall.Provider value={inRun}>
           <div className="run-calls">
             {calls.map((c, i) => (
-              <Step key={c.id} look={callState(c).look} up={i > 0} down={i < calls.length - 1}>
+              <Step key={c.id} look={callState(c).look} small up={i > 0} down={i < calls.length - 1}>
                 <ToolCallCard block={c} latest={false} patchbaySessionId={patchbaySessionId} roots={roots} />
               </Step>
             ))}
