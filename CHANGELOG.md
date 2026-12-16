@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **A turn reads as a timeline.** One line joins the steps of a turn, each
+  with a dot that shows how it stands: a spinner while running, pulsing
+  amber waiting on you, green done, red failed, amber blocked, rejected or
+  cancelled, a hollow ring for what ended with no verdict, small grey for
+  the agent's own words. Cards drop their ✓, ✗ and spinner and keep their
+  words. A folded run of tool calls has one dot; opened, each call has its
+  own. (#213)
+- **A question nobody answered no longer reads "cancelled".** One cut off by
+  the turn, the session or the agent ending now says "stopped before anyone
+  answered"; "cancelled" is kept for your own Cancel. An ending other than
+  an answer is no longer shown in green. (#213)
+- **A folded run agrees with its calls.** After you rejected a call, the run
+  around it kept spinning, or read "interrupted", while the call itself read
+  "blocked by permission". (#213)
+
 ## 1.4.3 — 2026-12-16
 
 Answered decision cards fold to one line, and a window reopens on the chat

@@ -18,7 +18,6 @@ import {
   terminalBlockId,
   type AgentViewState,
   type ChatBlock,
-  type CompactionBlock,
   type DiffStat,
   type PreferencesView,
   type SessionMessageBlock,
@@ -29,6 +28,7 @@ import {
 } from "../../../shared/protocol";
 import { joinsRuns, toolCallDisplay, type ToolDisplayPreference } from "../../../shared/tool-display";
 import type { PatchbaySessionId } from "../../../shared/ids";
+import { itemLook } from "./step-state";
 
 /** One delegation to a sub-agent, where it was handed over: what went there
  * and what came back. The wire links neither, so a reply goes by who sent it
@@ -50,6 +50,13 @@ export type TranscriptItem =
 /** An item's identity: its row's key, and what a reading position names. */
 export function itemId(item: TranscriptItem): string {
   return item.kind === "single" ? item.block.id : item.id;
+}
+
+/** Where an item sits on its turn's line: whether the line runs on from it
+ * to the step before, and to the step after. */
+export interface LinePlace {
+  up: boolean;
+  down: boolean;
 }
 
 export interface TurnRollup {
@@ -80,6 +87,10 @@ export interface SessionTotals {
 
 export interface TranscriptView {
   items: readonly TranscriptItem[];
+  /** Each item beside its turn's line — the line joins the turn's steps,
+   * first to last. A prompt and a turn's end have no place: they stand off
+   * it, and it never crosses them. */
+  line: ReadonlyMap<string, LinePlace>;
   /** Per-turn rollup, keyed by the turnEnd block that closes the turn. */
   rollups: ReadonlyMap<string, TurnRollup>;
   /** The trailing open segment's rollup — the same accumulator the next
@@ -98,6 +109,7 @@ export interface TranscriptView {
  * re-derives (and consumers can rely on reference equality). */
 export const EMPTY_TRANSCRIPT: TranscriptView = {
   items: [],
+  line: new Map(),
   rollups: new Map(),
   liveRollup: { toolCalls: 0, filesTouched: 0, byKind: {} },
   totals: { prompts: [], toolCalls: 0, files: [] },
@@ -176,13 +188,39 @@ export function deriveTranscript(
   const items: TranscriptItem[] = [];
   const rollups = new Map<string, TurnRollup>();
 
+  // the turn's line: it runs between two steps, past what stands between
+  // them without being one
+  const line = new Map<string, LinePlace>();
+  let step: LinePlace | null = null;
+  let passed: LinePlace[] = [];
+  const push = (item: TranscriptItem) => {
+    items.push(item);
+    if (item.kind === "single" && (item.block.kind === "user" || item.block.kind === "turnEnd")) {
+      step = null;
+      passed = [];
+      return;
+    }
+    const place: LinePlace = { up: false, down: false };
+    line.set(itemId(item), place);
+    if (itemLook(item) === null) {
+      passed.push(place);
+      return;
+    }
+    if (step !== null) {
+      step.down = place.up = true;
+      for (const p of passed) p.up = p.down = true;
+    }
+    step = place;
+    passed = [];
+  };
+
   // current run of back-to-back tool calls (render arrangement)
   let run: ToolCallBlock[] = [];
   const flushRun = () => {
     if (run.length >= TOOL_RUN_MIN) {
-      items.push({ kind: "toolRun", id: `run-${run[0]!.id}`, calls: run });
+      push({ kind: "toolRun", id: `run-${run[0]!.id}`, calls: run });
     } else {
-      for (const block of run) items.push({ kind: "single", block });
+      for (const block of run) push({ kind: "single", block });
     }
     run = [];
   };
@@ -227,7 +265,7 @@ export function deriveTranscript(
         const card: SubagentCardItem = { kind: "subagentCard", id: `card-${block.id}`, subagent, messages: [block], current: true };
         cards.set(subagent.id, card);
         flushRun();
-        items.push(card);
+        push(card);
         continue;
       }
     }
@@ -247,7 +285,7 @@ export function deriveTranscript(
       }
     }
     flushRun();
-    items.push({ kind: "single", block });
+    push({ kind: "single", block });
     if (block.kind === "diff") {
       // the fs/write gate's own card: an agent file write even when no
       // tool_call named the path — counted only once actually written
@@ -275,44 +313,12 @@ export function deriveTranscript(
 
   return {
     items,
+    line,
     rollups,
     liveRollup: { toolCalls, filesTouched: files.size, byKind },
     totals: { prompts, toolCalls: totalCalls, files: [...allFiles] },
     liveBlockId,
   };
-}
-
-/** A notice's look, by the agent's severity hint: a warning and an error
- * read as their verdicts; info, and a hint the spec leaves open, stay
- * quiet. */
-export function noticeLook(severity: string): { icon: "info" | "warning" | "error"; tone: "quiet" | "warn" | "err" } {
-  if (severity === "warning") return { icon: "warning", tone: "warn" };
-  if (severity === "error") return { icon: "error", tone: "err" };
-  return { icon: "info", tone: "quiet" };
-}
-
-/** A compaction divider's words and tone, from what the agent said of it:
- * running spins; failed and cancelled read as their verdicts; a status the
- * spec leaves open is shown as sent; none said yet names only the event. */
-export function compactionLine(block: Pick<CompactionBlock, "status" | "interrupted">): {
-  text: string;
-  tone: "running" | "quiet" | "err" | "warn";
-} {
-  if (block.status === "in_progress") {
-    return block.interrupted ? { text: "Context compaction interrupted", tone: "quiet" } : { text: "Compacting context", tone: "running" };
-  }
-  switch (block.status) {
-    case "completed":
-      return { text: "Context compacted", tone: "quiet" };
-    case "failed":
-      return { text: "Context compaction failed", tone: "err" };
-    case "cancelled":
-      return { text: "Context compaction cancelled", tone: "warn" };
-    case null:
-      return { text: "Context compaction", tone: "quiet" };
-    default:
-      return { text: `Context compaction · ${block.status}`, tone: "quiet" };
-  }
 }
 
 /** A streaming thought's newest line, as its collapsed header shows it: the

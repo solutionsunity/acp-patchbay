@@ -154,6 +154,60 @@ export const chatTranscript = [
   },
 ];
 
+const question = (id, message, resolution) => ({ kind: "elicitation", id, message, mode: "form", fields: [], resolution });
+const commandAsk = (id, detail, resolution) => ({
+  kind: "permission", id, title: "Terminal", detail, facts: [],
+  options: [
+    { optionId: "allow_once", label: "Allow once", kind: "allow_once" },
+    { optionId: "reject_once", label: "Reject", kind: "reject_once" },
+  ],
+  resolution,
+});
+const command = (id, text, exit) => ({ kind: "terminal", id, command: text, output: "", running: false, exitCode: null, ...exit });
+/** Two turns whose steps stand every way a step can, led by every kind of
+ * line: an ended one, then one at work and waiting on the user. */
+export const timelineTranscript = [
+  { kind: "user", id: "u1", parts: [{ kind: "text", text: "fix the failing suite" }] },
+  { kind: "thought", id: "th", text: "run it first" },
+  { kind: "text", id: "t1", text: "I'll run the suite, then fix what fails." },
+  tool("r1", { title: "Read a.ts", toolKind: "read" }),
+  tool("r2", { title: "Read b.ts", toolKind: "read" }),
+  // blocked by permission while the agent still calls it open
+  tool("r3", { title: "rm -rf ./cache", toolKind: "execute", status: "pending", denied: true }),
+  tool("r4", { title: "Read gone.ts", toolKind: "read", status: "failed" }),
+  commandAsk("ask-ok", "npm test", { status: "decided", by: "user", choice: { optionId: "allow_once", label: "Allow once", kind: "allow_once" } }),
+  command("cmd-ok", "npm test", { exitCode: 0 }),
+  command("cmd-err", "npm run lint", { exitCode: 1 }),
+  command("cmd-killed", "npm run watch", { signal: "SIGTERM" }),
+  {
+    kind: "diff", id: "d-no", file: "/ws/src/api.ts", additions: 2, deletions: 1, preview: [],
+    resolution: { status: "decided", by: "user", choice: { accepted: false } },
+  },
+  question("q-ok", "Which branch?", { outcome: "accepted" }),
+  question("q-no", "Push it too?", { outcome: "cancelled" }),
+  { kind: "compaction", id: "compaction-t", status: "completed", summary: [], error: null, interrupted: false },
+  // a delegation finished, and what no surface shows yet
+  { kind: "sessionMessage", id: "m-to", direction: "to", peer: "s1/a", parts: [{ kind: "text", text: "Count the lines." }] },
+  { kind: "carried", id: "car", updateKind: "future_update", payload: "{}" },
+  { kind: "sessionMessage", id: "m-other", direction: "from", peer: null, parts: [{ kind: "text", text: "Done here." }] },
+  { kind: "notice", id: "n-info", severity: "info", title: "Fast mode turned off", description: null },
+  { kind: "patchbayNotice", id: "own", text: "Resumed here: what came before is this window's copy." },
+  { kind: "notice", id: "n-err", severity: "error", title: "Hook failed", description: "pre-commit exited with code 1" },
+  question("q-stopped", "Tag the release?", { outcome: "stopped" }),
+  tool("cut", { title: "Write the changelog", toolKind: "edit", status: "in_progress", interrupted: true }),
+  { kind: "turnEnd", id: "e1", startedAt: "2026-07-07T10:00:00Z", endedAt: "2026-07-07T10:01:29Z", stopReason: "cancelled", usage: null },
+  { kind: "user", id: "u2", parts: [{ kind: "text", text: "go on" }] },
+  { kind: "text", id: "t2", text: "Picking it up where it stopped." },
+  tool("going", { title: "Run tests", toolKind: "execute", status: "in_progress" }),
+  { ...commandAsk("ask-open", "git push", null), subagent: { id: "s1/a", title: "Count lines" } },
+];
+export const timelineRoster = [
+  {
+    id: "s1/a", parentId: "s1", title: "Count lines", description: null, conversationTitle: null,
+    state: { state: "idle", stopReason: "end_turn" }, lastKnown: { state: "idle", stopReason: "end_turn" }, cancel: false, config: [],
+  },
+];
+
 /** A transcript far longer than the chat's mounted window, each row taller
  * than a line — reading back grows the window, and coming back to a row far
  * back must grow it again. */

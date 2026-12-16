@@ -25,6 +25,8 @@ import { promptEdit } from "../../../shared/prompt-edit";
 import { loadedHere } from "../../../shared/session-list";
 import { forkRefusal, sessionOffers } from "../../../shared/session-offers";
 import { formatDuration, itemId, type TranscriptView, type TurnRollup } from "./view-model";
+import { itemLook } from "./step-state";
+import { Step } from "./step";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
 import { Disclosure } from "../../shared/disclosure";
 import {
@@ -244,6 +246,8 @@ const MemoToolRun = memo(
   (a, b) =>
     a.patchbaySessionId === b.patchbaySessionId &&
     a.roots === b.roots &&
+    a.up === b.up &&
+    a.down === b.down &&
     a.calls.length === b.calls.length &&
     a.calls.every((c, i) => c === b.calls[i]),
 );
@@ -625,7 +629,7 @@ export function Chat(props: {
     );
   }
 
-  const { items, rollups, liveRollup, liveBlockId } = derived;
+  const { items, line, rollups, liveRollup, liveBlockId } = derived;
   // Replay in flight with nothing to show — cold open, or an explicit
   // reload (which resets the transcript upfront: shown-but-untrusted
   // content doesn't stay up while reality is re-read). One route, one
@@ -683,10 +687,12 @@ export function Chat(props: {
       )}
       {/* One row per item, named by it: what a reading position records
           and a landing finds. */}
-      {visible.map((item) => (
-        <div key={itemId(item)} className="chat-row" data-item={itemId(item)}>
-          {item.kind === "toolRun" ? (
-            <MemoToolRun calls={item.calls} patchbaySessionId={transcriptId} roots={props.state.workspaceRoots} />
+      {visible.map((item) => {
+        const id = itemId(item);
+        const place = line.get(id);
+        const shown =
+          item.kind === "toolRun" ? (
+            <MemoToolRun calls={item.calls} patchbaySessionId={transcriptId} roots={props.state.workspaceRoots} {...place!} />
           ) : item.kind === "subagentCard" ? (
             <MemoSubagentCard subagent={item.subagent} messages={item.messages} current={item.current} root={active.id} />
           ) : item.block.kind === "turnEnd" ? (
@@ -708,9 +714,20 @@ export function Chat(props: {
               agentName={agentName}
               roots={props.state.workspaceRoots}
             />
-          )}
-        </div>
-      ))}
+          );
+        return (
+          <div key={id} className={`chat-row${place?.up ? " joined" : ""}`} data-item={id}>
+            {/* A run draws its own steps: one folded, one per call opened. */}
+            {place === undefined || item.kind === "toolRun" ? (
+              shown
+            ) : (
+              <Step look={itemLook(item)} {...place}>
+                {shown}
+              </Step>
+            )}
+          </div>
+        );
+      })}
       {activeTurnStartedAt !== undefined && (
         <TurnLine
           live

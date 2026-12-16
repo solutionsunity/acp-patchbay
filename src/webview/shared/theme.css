@@ -119,7 +119,7 @@
    * saturated, at the scan entry point). editorInfo is the one token whose
    * semantics already say "annotation, not a problem"; cold, themed by
    * every theme (squiggles, Problems panel), and collision-free with the
-   * row's verdict colors (ok/warn/err stay owned by the status tag).
+   * row's verdict colors (ok/warn/err belong to the step's dot and words).
    * Observing kinds stay chrome-dim — the noise floor. Fallback is VS
    * Code's dark+ default for the token. */
   --pb-mutate: color-mix(in srgb, var(--vscode-editorInfo-foreground, #3794ff) 55%, transparent);

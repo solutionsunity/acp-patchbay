@@ -1475,11 +1475,11 @@ export interface ToolCallBlock {
    * session/request_permission — "blocked by permission" and "command
    * failed" are different facts, told apart at a glance. */
   denied: boolean;
-  /** True once the orchestrator has observed the owning turn end (any
-   * stopReason but end_turn, or an error) while this call was still
-   * pending/in_progress — set once, at that real event, never re-derived
-   * from "is some turn active right now" (a later turn in the same session
-   * must not resurrect an old turn's stalled call). A trailing
+  /** True once the orchestrator has observed the owning turn end, for any
+   * reason, while this call was still pending/in_progress — set once, at
+   * that real event, never re-derived from "is some turn active right now"
+   * (a later turn in the same session must not resurrect an old turn's
+   * stalled call). A trailing
    * tool_call_update always wins: any fresh upsert clears it, since the
    * wire is still talking about this call after all. */
   interrupted: boolean;
@@ -1706,10 +1706,12 @@ export interface ElicitationField {
 }
 
 /** How a card was settled: the user's three answers as the wire names
- * them, or the agent's doing before the user chose — "withdrawn" (it took
- * the question back) or "completed" (the page's flow finished without the
- * user). */
-export type ElicitationOutcome = "accepted" | "declined" | "cancelled" | "withdrawn" | "completed";
+ * them; the agent's doing before the user chose — "withdrawn" (it took the
+ * question back) or "completed" (the page's flow finished without the
+ * user); or "stopped" — no one answered before the turn, session or agent
+ * it waited on ended. The agent is told `cancel` then, the wire having no
+ * word of its own for it; the card never says the user cancelled. */
+export type ElicitationOutcome = "accepted" | "declined" | "cancelled" | "withdrawn" | "completed" | "stopped";
 
 /** Why a link deserves a second look before opening: an encoded
  * international host that can imitate another site, a user name placed
@@ -1761,7 +1763,7 @@ export type ElicitationBlock = {
  *  - `opened`: opened, and the session stopped waiting on it;
  *  - `completed`: the agent reported the page done — whether or not the
  *    user ever clicked, since the agent can finish another way;
- *  - `settled`: declined, cancelled, or withdrawn. */
+ *  - `settled`: declined, cancelled, withdrawn, or stopped. */
 export type LinkCardPhase = "ask" | "waiting" | "opened" | "completed" | "settled";
 
 export function linkCardPhase(block: Pick<ElicitationBlock, "resolution" | "linkState">): LinkCardPhase {

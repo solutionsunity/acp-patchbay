@@ -11,7 +11,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { webviewCsp } from "../../src/orchestrator/webview-csp.ts";
-import { agentViewState, CAPABILITY_ROWS, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState } from "./fixtures.mjs";
+import { agentViewState, CAPABILITY_ROWS, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState, timelineRoster, timelineTranscript } from "./fixtures.mjs";
 import { bodyClass, THEMES } from "./themes.mjs";
 
 const OUT = "out/ui-gate";
@@ -1101,6 +1101,8 @@ for (const theme of themesOf("themed")) {
   check(`[${theme}] narrow: prose text stays inside the panel (${narrow.textRight} ≤ ${narrow.width})`, narrow.textRight <= narrow.width);
   check(`[${theme}] narrow: a settled card's folded line stays inside the panel (${narrow.settledRight} ≤ ${narrow.width})`, narrow.settledRight > 0 && narrow.settledRight <= narrow.width);
   check(`[${theme}] narrow: the queue row's × and a staged selection's token stay inside the panel (${narrow.removers} found, ${narrow.xRight} ≤ ${narrow.width})`, narrow.removers === 2 && narrow.xRight <= narrow.width);
+  const rawRow = await p.locator(".perm button[title='Show the raw wire payload']").boundingBox();
+  check(`[${theme}] narrow: a request's raw input stays one row (${rawRow?.height}px)`, rawRow !== null && rawRow.height < 24);
   check(`[${theme}] narrow: the token reads as the file's name and lines`, (await p.textContent(".input-shell .chip-token")) === "@form_controller.scss:12-40");
   await p.screenshot({ path: `${OUT}/chat-narrow-${theme}.png`, fullPage: true });
   await p.close();
@@ -1522,6 +1524,57 @@ for (const theme of themesOf("themed")) {
 // ── the composer takes the keyboard (#55): when a chat opens for typing,
 // and on a session switch in the view the user is in — never pulling focus
 // into a view that doesn't have it. Theme-independent: run once. ──
+for (const theme of themesOf("timeline")) {
+  // ── #213: a turn's steps on one line — a dot for each saying how it
+  // stands, the cards keeping only their words ──
+  const p = await page(browser, theme, { width: 420, height: 2000 });
+  const state = agentViewState({ live: true });
+  await renderView(p, "agent-view", { ...state, subagents: { s1: timelineRoster }, transcripts: { ...state.transcripts, s1: timelineTranscript } });
+  await p.waitForSelector(".chat .step");
+  await settled(p);
+  await p.screenshot({ path: `${OUT}/timeline-${theme}.png`, fullPage: true });
+  const dots = () => p.$$eval(".chat .step-mark", (marks) => marks.map((m) => (m.firstElementChild === null ? "-" : m.querySelector(".spin") ? "running" : m.firstElementChild.className.replace("step-dot ", ""))).join(" "));
+  const folded = "quiet quiet warn ok ok err warn warn ok warn ok ok quiet quiet quiet - err void void quiet running waiting";
+  check(`[${theme}] each step's dot says how it stands (${await dots()})`, (await dots()) === folded);
+  check(`[${theme}] a run's words agree with its calls: the one blocked, though the agent still calls it open`, (await p.locator(".tool-hd", { hasText: "4 tool calls" }).locator(".st").textContent()) === "1 blocked");
+  check(`[${theme}] a question no one answered doesn't say the user cancelled`, (await p.locator(".chat-row", { hasText: "Tag the release?" }).locator(".text-muted-foreground").textContent()) === "stopped before anyone answered");
+  // The pieces two neighbors draw meet at their shared edge, so a gap between
+  // the boxes is a gap in the line; a dot sits on the first line of its
+  // step's words; a prompt and a turn's end break the line.
+  const drawn = () =>
+    p.evaluate(() => {
+      const steps = [...document.querySelectorAll(".chat .step")].map((el) => {
+        const mark = el.querySelector(".step-mark");
+        const walker = document.createTreeWalker(el.querySelector(".step-body"), NodeFilter.SHOW_TEXT, (n) => (n.data.trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT));
+        const range = document.createRange();
+        range.selectNodeContents(walker.nextNode());
+        const words = range.getClientRects()[0];
+        const dot = mark.firstElementChild?.getBoundingClientRect();
+        return { top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom, up: mark.classList.contains("up"), down: mark.classList.contains("down"), off: dot === undefined ? 0 : Math.abs((dot.top + dot.bottom) / 2 - (words.top + words.bottom) / 2) };
+      });
+      return {
+        broken: steps.filter((s, i) => (s.down && (steps[i + 1]?.up !== true || Math.abs(steps[i + 1].top - s.bottom) > 0.5)) || (s.up && steps[i - 1]?.down !== true)).length,
+        ends: steps.filter((s) => !s.up).length,
+        off: Math.max(...steps.map((s) => s.off)),
+      };
+    });
+  const whole = await drawn();
+  check(`[${theme}] one unbroken line per turn (${whole.broken} broken, ${whole.ends} lines)`, whole.broken === 0 && whole.ends === 2);
+  check(`[${theme}] each dot sits on its step's first line (off by ${whole.off.toFixed(1)}px at most)`, whole.off <= 1.5);
+  const left = await p.$$eval(".chat .card :is(.codicon-check, .codicon-close, .codicon-circle-slash, .spin)", (els) => els.length);
+  check(`[${theme}] no card repeats its dot's mark (${left})`, left === 0);
+  const inset = await p.$eval(".settled-line .subject", (el) => el.getBoundingClientRect().left - el.closest(".card").getBoundingClientRect().left);
+  check(`[${theme}] a folded card's words stand in from its edge like any card's (${inset}px)`, inset === 11);
+  await p.click('.tool-hd button[aria-label="Show each tool call"]');
+  const opened = folded.replace("warn", "- ok ok warn err");
+  check(`[${theme}] an opened run gives each call its own dot (${await dots()})`, (await dots()) === opened);
+  const openedLine = await drawn();
+  check(`[${theme}] and the line runs on through it (${openedLine.broken} broken, ${openedLine.ends} lines)`, openedLine.broken === 0 && openedLine.ends === 2);
+  await p.mouse.move(0, 0);
+  await p.screenshot({ path: `${OUT}/timeline-opened-${theme}.png`, fullPage: true });
+  await p.close();
+}
+
 if (runs("composer-keyboard")) {
   const inComposer = (p) => p.evaluate(() => document.activeElement?.classList.contains("prompt-editor") === true);
   const blur = (p) => p.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
@@ -4351,7 +4404,7 @@ if (runs("subagents")) {
   const nameColor = (el) => getComputedStyle(el).color;
   const linkColor = await p.$eval(".chat .asked-by .session-link", nameColor);
   check("[sub-agents] a card's name reads as the link it is, like every link to a session", (await firstCard.locator(".name").evaluate(nameColor)) === linkColor);
-  check("[sub-agents] the reply sits in its card, not where it arrived", (await firstCard.locator(".session-message").count()) === 2 && (await p.locator(".chat-row > .session-message").count()) === 0);
+  check("[sub-agents] the reply sits in its card, not where it arrived", (await firstCard.locator(".session-message").count()) === 2 && (await p.locator(".chat-row .session-message:not(.card *)").count()) === 0);
   check("[sub-agents] what they said stays collapsed in the card", (await p.locator(".chat", { hasText: "a.txt has" }).count()) === 0);
   await firstCard.locator(".session-message", { hasText: "From" }).locator("button").click();
   const reply = await firstCard.locator(".session-message", { hasText: "From" }).locator(".body").innerText();

@@ -908,7 +908,8 @@ describe("PermissionBroker.askElicitation — the agent asks the user", () => {
     const other = broker.askElicitation({ patchbaySessionId: "s2" as PatchbaySessionId }, form);
     asks.stopSession("s1" as PatchbaySessionId);
     expect(await answer).toEqual({ action: "cancel" });
-    expect(events.some((e) => e.kind === "elicitationResolved" && e.patchbaySessionId === "s1")).toBe(true);
+    // the agent hears cancel; the card never says the user cancelled
+    expect(events.filter((e) => e.kind === "elicitationResolved")).toMatchObject([{ patchbaySessionId: "s1", outcome: "stopped" }]);
     // s2's ask belongs to another session's turn and stays open
     let settled = false;
     void other.then(() => (settled = true));

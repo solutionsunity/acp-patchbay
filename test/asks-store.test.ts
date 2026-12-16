@@ -202,7 +202,7 @@ describe("AsksStore — an ask ends with its owner", () => {
     expect(await settledYet(ending)).toBe(false);
     asks.stopAgent(agent);
     expect(await ending).toEqual({ end: "stop" });
-    expect(agentEvents.at(-1)).toEqual({ patchbayAgentId: agent, event: { kind: "elicitationResolved", patchbayAskId: id, outcome: "cancelled" } });
+    expect(agentEvents.at(-1)).toEqual({ patchbayAgentId: agent, event: { kind: "elicitationResolved", patchbayAskId: id, outcome: "stopped" } });
   });
 });
 

@@ -578,7 +578,7 @@ function settlementOf<C>(move: Move, pick: (choice: AskChoice) => C | null): Set
 
 function outcomeOf(move: Move): ElicitationOutcome {
   if ("choice" in move && move.choice.kind === "answer") return OUTCOME_OF[move.choice.answer.action];
-  return move.end === "withdraw" ? "withdrawn" : move.end === "complete" ? "completed" : "cancelled";
+  return move.end === "withdraw" ? "withdrawn" : move.end === "complete" ? "completed" : "stopped";
 }
 
 /** What the record calls an end — the names it has always used, so older

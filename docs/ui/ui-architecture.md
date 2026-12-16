@@ -330,6 +330,30 @@ Rules for appending vs. updating:
   the tool resolves and text resumes. This visually confirms "the agent paused to
   act," rather than implying the prose and the tool call happened simultaneously.
 
+#### The turn's line
+
+A turn's steps hang on one line, each with a dot that says how it stands
+*(decided 2026-12-15, #213)*. Three parts, each with one job:
+
+- **How a step stands** is judged once, in `step-state.ts` — pure, tested state by
+  state. The dot and the card's words read the same judgement, so they cannot
+  disagree. A folded run is judged from its calls' own states, never from their
+  statuses again: read apart, a call just rejected showed as blocked on its card
+  while the run around it still spun.
+- **Where the line runs** is derived in the transcript's one pass
+  (`view-model.ts`): from a turn's first step to its last, past what is no step,
+  never across a prompt or a turn's end. It is derived over the whole
+  transcript, so mounting a window of it changes nothing.
+- **Drawing** is `step.tsx` and its styles. A row paints nothing outside its own
+  box (`content-visibility`), so a row the line reaches takes the gap above into
+  itself and neighbors' pieces meet at the shared edge. The dot is placed by
+  baseline alignment with the step's first line of words — no offset per kind of
+  card.
+
+The dots are a vocabulary of their own, apart from the session marks and the
+agents' status dots. A title is given to the dots that alone carry a state
+(running, waiting on you, done); every other state is in the card's words.
+
 #### Tool call card design
 
 - **Icon by `kind`** (ACP's own taxonomy: read, edit, delete, move, search,
@@ -345,23 +369,23 @@ Rules for appending vs. updating:
   saturated glyph at the row's scan entry point would light nearly every row and
   out-shout the content it annotates; a referential note must rank below the row
   text, and the alpha step doubles as the salience reducer. Weight, not verdict:
-  the status tag keeps ok/warn/err, so a full-ink trash icon on a successful delete
+  the step's dot and words keep ok/warn/err, so a full-ink trash icon on a successful delete
   marks the kind's gravity, not an error. Never a color per kind (decoration, and
   it collides with status colors on the same row), and never a whole-line tint —
   card-vs-prose shape already says "tool call", and full-width tints fight the theme
   bridge across light/dark. A grouped run's header takes the heaviest weight present
-  (destroy > mutate > observe), the same precedence idea as its status tag.
+  (destroy > mutate > observe).
 - **Collapsed by default**, showing only title + status. A tool call's `output` can
   be arbitrarily large (a full file read, a long command's stdout) and shouldn't
   dominate the transcript unless the user asks to see it. Expand reveals input args
   and output/content — route file diffs specifically to VS Code's native diff
   editor rather than an inline diff view, consistent with the
   fs-ops-through-client design.
-- **Status treatment**: spinner while `pending`/`in_progress`, checkmark on
-  `completed`, distinct red state on `failed`. A **permission-denied** tool call
-  (blocked by the permission broker) needs its own visually distinct state from a
-  genuine execution failure — "blocked by permission" and "command failed" are
-  different facts the user needs to tell apart at a glance, not the same red icon.
+- **Status treatment**: the step's dot carries it, the card only the words. A
+  **permission-denied** tool call (blocked by the permission broker) has its own
+  state, distinct from a genuine execution failure — "blocked by permission" and
+  "command failed" are different facts the user needs to tell apart at a glance,
+  not the same red dot.
 - **Auto-group runs of sequential tool calls.** When an agent fires several small
   tool calls back-to-back with no intervening text (common during search/glob-heavy
   work), collapse them into a single "3 tool calls" summary row, expandable to the

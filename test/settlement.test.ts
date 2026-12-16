@@ -3,11 +3,9 @@
 
 import { describe, expect, it } from "vitest";
 import type { PermissionOptionView, Settlement, WriteChoice } from "../src/shared/protocol";
-import { optionAllows } from "../src/shared/protocol";
-import { optionWords, settledTone, settledWords, writeAllows, writeWords } from "../src/webview/agent-view/chat/settlement";
+import { optionWords, settledWords, writeWords } from "../src/webview/agent-view/chat/settlement";
 
 const allowOnce: PermissionOptionView = { optionId: "allow_once", label: "Allow once", kind: "allow_once" };
-const reject: PermissionOptionView = { optionId: "reject_once", label: "Reject", kind: "reject_once" };
 
 describe("a settled card's words", () => {
   it("say what was picked and who picked it — the user, or each rule by name", () => {
@@ -30,12 +28,5 @@ describe("a settled card's words", () => {
     expect(settledWords(stopped, optionWords)).toBe("Cancelled — stopped before anyone answered");
     expect(settledWords(withdrawn, optionWords)).toBe("Withdrawn by the agent");
     expect(settledWords<WriteChoice>({ status: "withdrawn" }, writeWords)).not.toMatch(/rule|Rejected/);
-  });
-
-  it("mark what went through, what was refused, and what no one decided", () => {
-    expect(settledTone<PermissionOptionView>({ status: "decided", by: "rule", choice: allowOnce, why: [] }, optionAllows)).toBe("allowed");
-    expect(settledTone<PermissionOptionView>({ status: "decided", by: "user", choice: reject }, optionAllows)).toBe("refused");
-    expect(settledTone<WriteChoice>({ status: "decided", by: "user", choice: { accepted: false } }, writeAllows)).toBe("refused");
-    expect(settledTone<WriteChoice>({ status: "stopped" }, writeAllows)).toBe("undecided");
   });
 });

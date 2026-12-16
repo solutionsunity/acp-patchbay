@@ -15,12 +15,11 @@ import { useActions } from "../../shared/actions";
 import { Disclosure } from "../../shared/disclosure";
 import { CallDetails, TerminalView } from "./blocks";
 import { DiffStatText } from "./diff-stat";
-import { optionWords, settledTone, settledWords, writeAllows, writeWords, type SettledTone } from "./settlement";
+import { optionWords, settledWords, writeAllows, writeWords } from "./settlement";
+import { settlementLook, type StepLook } from "./step-state";
 import { toolFileRows } from "./view-model";
 import { Icon } from "../../shared/icon";
 import { Button } from "@/components/ui/button";
-
-const TONE_ICON: Readonly<Record<SettledTone, string>> = { allowed: "check", refused: "close", undecided: "circle-slash" };
 
 /** A settled card's fold: folded until opened, and foldable again. A card
  * still waiting on the user never folds. */
@@ -30,11 +29,10 @@ function useFold(settled: boolean): { folded: boolean; toggle(): void } {
 }
 
 /** A settled card, folded: its subject and how it ended, on one line. */
-function SettledLine({ subject, words, tone, onOpen }: { subject: ReactNode; words: string; tone: SettledTone; onOpen(): void }) {
+function SettledLine({ subject, words, look, onOpen }: { subject: ReactNode; words: string; look: StepLook; onOpen(): void }) {
   return (
     <div className="card settled">
-      <Disclosure open={false} onToggle={onOpen} label="Show the whole card" className={`settled-line ${tone}`}>
-        <Icon name={TONE_ICON[tone]} />
+      <Disclosure open={false} onToggle={onOpen} label="Show the whole card" className={`settled-line gap-2 px-2.5 py-1.5 ${look}`}>
         <span className="subject">{subject}</span>
         <span className="how">{words}</span>
       </Disclosure>
@@ -84,7 +82,7 @@ export function PermissionCard({
       <SettledLine
         subject={block.detail !== "" ? <code>{block.detail}</code> : block.title}
         words={settledWords(resolution, optionWords)}
-        tone={settledTone(resolution, optionAllows)}
+        look={settlementLook(resolution, optionAllows)}
         onOpen={fold.toggle}
       />
     );
@@ -126,9 +124,7 @@ export function PermissionCard({
           <div className="acts">{options}</div>
         )
       ) : (
-        <div className={`resolved ${settledTone(resolution, optionAllows)}`}>
-          <Icon name={TONE_ICON[settledTone(resolution, optionAllows)]} /> {settledWords(resolution, optionWords)} · written to decision audit
-        </div>
+        <div className={`resolved ${settlementLook(resolution, optionAllows)}`}>{settledWords(resolution, optionWords)} · written to decision audit</div>
       )}
     </div>
   );
@@ -147,7 +143,7 @@ export function DiffCard({ block }: { block: Extract<ChatBlock, { kind: "diff" }
           </>
         }
         words={settledWords(resolution, writeWords)}
-        tone={settledTone(resolution, writeAllows)}
+        look={settlementLook(resolution, writeAllows)}
         onOpen={fold.toggle}
       />
     );
@@ -177,10 +173,10 @@ export function DiffCard({ block }: { block: Extract<ChatBlock, { kind: "diff" }
 /** How a settled write ended, under its change — the same line a
  * permission card ends on, and whether the disk was touched. */
 function WriteOutcome({ resolution }: { resolution: Settlement<WriteChoice> }) {
-  const tone = settledTone(resolution, writeAllows);
+  const look = settlementLook(resolution, writeAllows);
   return (
-    <div className={`resolved ${tone}`}>
-      <Icon name={TONE_ICON[tone]} /> {settledWords(resolution, writeWords)} · {tone === "allowed" ? "written to disk" : "disk untouched"}
+    <div className={`resolved ${look}`}>
+      {settledWords(resolution, writeWords)} · {look === "ok" ? "written to disk" : "disk untouched"}
     </div>
   );
 }

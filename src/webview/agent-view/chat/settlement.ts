@@ -5,10 +5,6 @@
 // folded line and on the whole card.
 import type { PermissionOptionView, Settlement, WriteChoice } from "../../../shared/protocol";
 
-/** Whether the ask went through, was refused, or ended with no one
- * deciding — what the line's mark and colour show. */
-export type SettledTone = "allowed" | "refused" | "undecided";
-
 /** What was picked and who picked it — the user, or each rule that decided,
  * by name — or how it ended with no one deciding. */
 export function settledWords<C>(settlement: Settlement<C>, said: (choice: C) => string): string {
@@ -21,11 +17,6 @@ export function settledWords<C>(settlement: Settlement<C>, said: (choice: C) => 
       if (settlement.by === "user") return `${said(settlement.choice)} — by you`;
       return settlement.why.length === 0 ? `${said(settlement.choice)} — by rule` : `${said(settlement.choice)} — by rule: ${settlement.why.join("; ")}`;
   }
-}
-
-export function settledTone<C>(settlement: Settlement<C>, allows: (choice: C) => boolean): SettledTone {
-  if (settlement.status !== "decided") return "undecided";
-  return allows(settlement.choice) ? "allowed" : "refused";
 }
 
 /** A permission card's option, as its line names it: the label it was

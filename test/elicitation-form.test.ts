@@ -98,7 +98,7 @@ describe("answerOf — what Send carries, and what blocks it", () => {
 });
 
 describe("linkCardPhase — every state a link card can be in", () => {
-  const phase = (resolution: "accepted" | "declined" | "cancelled" | "withdrawn" | "completed" | null, linkState?: "waiting" | "completed" | "ended") =>
+  const phase = (resolution: "accepted" | "declined" | "cancelled" | "withdrawn" | "completed" | "stopped" | null, linkState?: "waiting" | "completed" | "ended") =>
     linkCardPhase({ resolution: resolution === null ? null : { outcome: resolution }, linkState });
 
   it("maps the user's answer and the agent's follow-up to one phase", () => {
@@ -106,7 +106,7 @@ describe("linkCardPhase — every state a link card can be in", () => {
     expect(phase("accepted", "waiting")).toBe("waiting");
     expect(phase("accepted", "ended")).toBe("opened");
     expect(phase("accepted", "completed")).toBe("completed");
-    for (const outcome of ["declined", "cancelled", "withdrawn"] as const) expect(phase(outcome)).toBe("settled");
+    for (const outcome of ["declined", "cancelled", "withdrawn", "stopped"] as const) expect(phase(outcome)).toBe("settled");
   });
 
   it("a link the agent finished before anyone answered reads as completed", () => {

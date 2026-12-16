@@ -8,7 +8,6 @@ import { ReportFailure } from "../../shared/report-failure";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   DEFAULT_PREFERENCES,
-  isToolCallOpen,
   userPartsText,
   terminalBlockId,
   unrenderedLabel,
@@ -39,7 +38,9 @@ import { AgentMarkdown } from "./markdown";
 import { DiffStatText } from "./diff-stat";
 import { MENTION_LINK } from "./prompt-pieces";
 import { SubagentHead } from "../subagent-head";
-import { compactionLine, diffTotal, noticeLook, thoughtTail, toolFileRows, type ToolFileRow } from "./view-model";
+import { diffTotal, thoughtTail, toolFileRows, type LinePlace, type ToolFileRow } from "./view-model";
+import { callState, compactionState, noticeLook, runState, terminalState, type StepLook, type StepState } from "./step-state";
+import { Step } from "./step";
 import type { PatchbaySessionId } from "../../../shared/ids";
 
 /** Literal prompt prose, with agent-flattened mention links recovered as
@@ -409,22 +410,20 @@ export function CarriedUpdate({ updateKind, payload }: { updateKind: string; pay
   return <DimLine kind="carried" icon="info" label={unrenderedLabel(updateKind)} what="what the agent sent" body={payload} />;
 }
 
-const TONE_CLASS: Record<ReturnType<typeof compactionLine>["tone"], string> = {
-  running: "",
-  quiet: "",
-  err: "text-err",
-  warn: "text-warn",
-};
+/** A card's words about its step, in the color of their verdict — plain
+ * where there is none. */
+const LOOK_TEXT: Partial<Record<StepLook, string>> = { ok: "text-ok", err: "text-err", warn: "text-warn" };
 
 /** A context compaction (CompactionBlock): a rule across the transcript —
  * what sits above it, the agent now holds only as its summary. The summary
  * opens on a click; a failure says why beneath the rule. */
 export function CompactionDivider({ block }: { block: CompactionBlock }) {
   const [open, setOpen] = useState(false);
-  const line = compactionLine(block);
+  const { look, words } = compactionState(block);
   const label = (
-    <span className={`inline-flex items-center gap-1 ${TONE_CLASS[line.tone]}`}>
-      {line.tone === "running" ? <span className="spin" /> : <Icon name="fold" />} {line.text}
+    // one that went through is the rule's own quiet, like the line it draws
+    <span className={`inline-flex items-center gap-1 self-baseline ${look === "ok" ? "" : (LOOK_TEXT[look] ?? "")}`}>
+      <Icon name="fold" /> {words}
     </span>
   );
   return (
@@ -457,15 +456,17 @@ export function CompactionDivider({ block }: { block: CompactionBlock }) {
   );
 }
 
+const NOTICE_ICON: Record<ReturnType<typeof noticeLook>, string> = { quiet: "info", warn: "warning", err: "error" };
+
 /** A notice from the agent (NoticeBlock): one line where it arrived,
  * named as the agent's and set apart from its answer — plain text, the
  * severity in its color, the description beneath. */
 export function NoticeLine({ block, agentName }: { block: NoticeBlock; agentName: string }) {
   const look = noticeLook(block.severity);
   return (
-    <div className={`notice py-1 text-[11px] ${TONE_CLASS[look.tone]}`}>
+    <div className={`notice py-1 text-[11px] ${LOOK_TEXT[look] ?? ""}`}>
       <div className="flex items-baseline gap-1">
-        <Icon name={look.icon} />
+        <Icon name={NOTICE_ICON[look]} />
         <span className="text-muted-foreground">{agentName}:</span>
         <span className="font-medium whitespace-pre-line">{block.title}</span>
         {block.severity === "error" && (
@@ -510,7 +511,7 @@ const TOOL_ICON: Record<ToolCallBlock["toolKind"], string> = {
 /** The one semantic color axis on tool-call icons: did this call change
  * reality or observe it? (theme.css tool-call weight accents — one cold
  * info-blue hue at two intensity steps; the axis is ordinal, so it's a
- * ramp, not a hue pair.) Weight, not verdict: the status tag owns
+ * ramp, not a hue pair.) Weight, not verdict: the step's dot and words own
  * ok/warn/err. Observing kinds stay chrome-dim — the noise floor. Never a
  * color per kind: that's decoration, and it collides with the status
  * colors on the same row. */
@@ -533,10 +534,8 @@ const WEIGHT_CLASS: Record<ToolWeight, string> = {
   destroy: "text-destroy",
 };
 
-/** A run's heaviest weight — destructive > mutating > observing, the same
- * precedence idea as the run status tag below (running > interrupted >
- * denied > failed > ok): the collapsed header summarizes, expansion shows
- * each card's own color. */
+/** A run's heaviest weight — destructive > mutating > observing: the
+ * collapsed header summarizes, expansion shows each card's own color. */
 function heaviestWeight(calls: readonly ToolCallBlock[]): ToolWeight {
   let heaviest: ToolWeight = "observe";
   for (const c of calls) {
@@ -547,45 +546,10 @@ function heaviestWeight(calls: readonly ToolCallBlock[]): ToolWeight {
   return heaviest;
 }
 
-/** Right-side status: blocked-by-permission is its own state, visually
- * distinct from a genuine execution failure — different facts. */
-function ToolCallStatusTag({ block }: { block: ToolCallBlock }) {
-  if (block.denied) {
-    return (
-      <span className="st text-warn">
-        <Icon name="shield" /> blocked by permission
-      </span>
-    );
-  }
-  if (block.status === "failed") {
-    return (
-      <span className="st text-err">
-        <Icon name="close" /> failed
-      </span>
-    );
-  }
-  if (block.status === "completed") {
-    return (
-      <span className="st text-ok">
-        <Icon name="check" />
-      </span>
-    );
-  }
-  // Set once by the orchestrator's turn-end sweep (sessions-store.ts),
-  // never re-derived from "is some turn active right now" — a later turn
-  // in the same session must not resurrect an old turn's stalled call.
-  if (block.interrupted) {
-    return (
-      <span className="st text-muted-foreground">
-        <Icon name="circle-slash" /> interrupted
-      </span>
-    );
-  }
-  return (
-    <span className="st">
-      <span className="spin" /> {block.status === "pending" ? "pending" : "running"}
-    </span>
-  );
+/** A card's words about its step, at its header's end — none where its dot
+ * alone tells. */
+function StateTag({ look, words }: StepState) {
+  return words === null ? null : <span className={`st ${LOOK_TEXT[look] ?? ""}`}>{words}</span>;
 }
 
 /** A link that reads as text until hovered — files in a tool call. */
@@ -715,7 +679,7 @@ export function ToolCallCard({
         {expandable && (
           <Disclosure open={open} onToggle={() => setManual(!open)} label={open ? "Hide details" : "Show details"} />
         )}
-        <ToolCallStatusTag block={block} />
+        <StateTag {...callState(block)} />
       </div>
       {open && (
         <CallDetails
@@ -863,7 +827,7 @@ function RawSection({ input, output, preview }: { input: string | null; output: 
         label={open ? "Hide the raw wire payload" : "Show the raw wire payload"}
         className={`min-w-0 max-w-full ${SECTION_LABEL}`}
       >
-        raw
+        <span className="shrink-0">raw</span>
         {line !== "" && <span className="raw-preview min-w-0 truncate font-mono normal-case tracking-normal">{line}</span>}
       </Disclosure>
       {open && (
@@ -919,21 +883,20 @@ function EmbeddedTerminal({ terminalId }: { terminalId: string }) {
 /** A run of back-to-back tool calls, collapsed to one summary row so a
  * search-heavy turn doesn't bury the prose — expandable to the individual
  * cards, order intact. The in-flight call's title stays visible on the
- * summary so a live run never reads as a stall. */
+ * summary so a live run never reads as a stall. Folded it is one step of
+ * its turn; opened, each call is its own, under a header that is none. */
 export function ToolRunCard({
   calls,
   patchbaySessionId,
   roots,
+  up,
+  down,
 }: {
   calls: readonly ToolCallBlock[];
   patchbaySessionId: PatchbaySessionId;
   roots: readonly string[];
-}) {
+} & LinePlace) {
   const [open, setOpen] = useState(false);
-  const running = calls.find((c) => isToolCallOpen(c.status) && !c.interrupted);
-  const interrupted = calls.find((c) => isToolCallOpen(c.status) && c.interrupted);
-  const denied = calls.filter((c) => c.denied).length;
-  const failed = calls.filter((c) => c.status === "failed" && !c.denied).length;
   const weightedIcon = (
     <span className={WEIGHT_CLASS[heaviestWeight(calls)]}>
       <Icon name="tools" />
@@ -942,47 +905,35 @@ export function ToolRunCard({
   if (open) {
     return (
       <>
-        <div className="card-hd tool-hd cursor-pointer" onClick={headerClick(() => setOpen(false))}>
-          {weightedIcon} {calls.length} tool calls{" "}
-          <Disclosure open={true} onToggle={() => setOpen(false)} label="Collapse the tool calls" />
-        </div>
-        {calls.map((c) => (
-          <ToolCallCard key={c.id} block={c} patchbaySessionId={patchbaySessionId} roots={roots} />
+        <Step look={null} up={up} down={up}>
+          <div className="card-hd tool-hd cursor-pointer" onClick={headerClick(() => setOpen(false))}>
+            {weightedIcon} {calls.length} tool calls{" "}
+            <Disclosure open={true} onToggle={() => setOpen(false)} label="Collapse the tool calls" />
+          </div>
+        </Step>
+        {calls.map((c, i) => (
+          <Step key={c.id} look={callState(c).look} up={up || i > 0} down={down || i < calls.length - 1}>
+            <ToolCallCard block={c} patchbaySessionId={patchbaySessionId} roots={roots} />
+          </Step>
         ))}
       </>
     );
   }
+  const state = runState(calls);
+  const running = calls.find((c) => callState(c).look === "running");
   return (
-    <div className="card">
-      <div className="card-hd tool-hd cursor-pointer" onClick={headerClick(() => setOpen(true))}>
-        {weightedIcon}
-        <span className="min-w-0 flex-1 truncate" title={calls.map((c) => c.title).join("\n")}>
-          {calls.length} tool calls{running !== undefined ? ` — ${running.title}` : ""}
-        </span>
-        <Disclosure open={false} onToggle={() => setOpen(true)} label="Show each tool call" />
-        <span className="st">
-          {running !== undefined ? (
-            <span className="spin" />
-          ) : interrupted !== undefined ? (
-            <span className="text-muted-foreground">
-              <Icon name="circle-slash" /> interrupted
-            </span>
-          ) : denied > 0 ? (
-            <span className="text-warn">
-              <Icon name="shield" /> {denied} blocked
-            </span>
-          ) : failed > 0 ? (
-            <span className="text-err">
-              <Icon name="close" /> {failed} failed
-            </span>
-          ) : (
-            <span className="text-ok">
-              <Icon name="check" />
-            </span>
-          )}
-        </span>
+    <Step look={state.look} up={up} down={down}>
+      <div className="card">
+        <div className="card-hd tool-hd cursor-pointer" onClick={headerClick(() => setOpen(true))}>
+          {weightedIcon}
+          <span className="min-w-0 flex-1 truncate" title={calls.map((c) => c.title).join("\n")}>
+            {calls.length} tool calls{running !== undefined ? ` — ${running.title}` : ""}
+          </span>
+          <Disclosure open={false} onToggle={() => setOpen(true)} label="Show each tool call" />
+          <StateTag {...state} />
+        </div>
       </div>
-    </div>
+    </Step>
   );
 }
 
@@ -993,28 +944,7 @@ export function TerminalView({ block }: { block: TerminalBlock }) {
     <>
       <div className="card-hd">
         <Icon name="terminal" /> {block.command}
-        <span className="st">
-          {block.running ? (
-            <>
-              <span className="spin" /> live
-            </>
-          ) : block.exitCode === 0 ? (
-            <span className="text-ok">
-              <Icon name="check" /> exit 0
-            </span>
-          ) : block.exitCode != null ? (
-            <span className="text-err">
-              <Icon name="close" /> exit {block.exitCode}
-            </span>
-          ) : block.signal !== undefined ? (
-            <span className="text-warn">
-              <Icon name="circle-slash" /> {block.signal}
-            </span>
-          ) : (
-            // exit code unknown — no verdict, no verdict color
-            <>exit ?</>
-          )}
-        </span>
+        <StateTag {...terminalState(block)} />
       </div>
       <div className="term">{block.output || " "}</div>
     </>

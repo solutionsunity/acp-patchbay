@@ -6,7 +6,7 @@
 // transcript, or an agent's card in Settings for a question no session
 // owns (a login's page). It resolves itself through useActions, naming its
 // own ask id.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { PatchbayAskId } from "../../shared/ids";
 import { linkCardPhase, type ElicitationBlock, type LinkWarning } from "../../shared/protocol";
 import { useActions } from "./actions";
@@ -18,13 +18,14 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 /** What the resolved card says happened — the wire's three answers in the
- * user's words, or the agent taking its question back. */
+ * user's words, the agent's doing, or no one's. */
 const RESOLVED_LABEL = {
   accepted: "answered",
   declined: "declined",
   cancelled: "cancelled",
   withdrawn: "withdrawn by the agent",
   completed: "completed",
+  stopped: "stopped before anyone answered",
 } as const;
 
 /** The card's frame, in the broker cards' language — a warn-tinted edge
@@ -32,7 +33,11 @@ const RESOLVED_LABEL = {
 const CARD = "overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--pb-warn)_30%,var(--pb-bg))] bg-[var(--pb-panel)]";
 const HEAD = "flex items-center gap-2 px-2.5 py-[7px] text-[12.5px]";
 const ACTS = "flex flex-wrap gap-[7px] px-2.5 pb-2.5";
-const RESOLVED = "px-2.5 pb-[9px] text-[12px] text-ok";
+
+/** How the question ended, under it — in color only where it was answered. */
+function ResolvedLine({ answered, children }: { answered: boolean; children: ReactNode }) {
+  return <div className={`px-2.5 pb-[9px] text-[12px] ${answered ? "text-ok" : "text-muted-foreground"}`}>{children}</div>;
+}
 
 /** Why a link deserves a second look, said to the user. */
 const LINK_WARNING_TEXT: Record<LinkWarning, string> = {
@@ -130,15 +135,14 @@ function LinkQuestion({
         <Icon name="link-external" /> {agentName} asked you to open a page: {block.message}
       </div>
       {phase === "waiting" && address}
-      <div className={RESOLVED}>
-        <Icon name={settled === null ? "check" : "close"} />{" "}
+      <ResolvedLine answered={settled === null}>
         {settled ??
           (phase === "completed"
             ? "completed"
             : phase === "waiting"
               ? `opened in your browser — waiting for ${agentName} to finish`
               : "opened in your browser")}
-      </div>
+      </ResolvedLine>
       {phase === "waiting" && (
         <div className={ACTS}>
           <Button variant="outline" size="sm" onClick={() => send({ kind: "reopenElicitationLink", patchbayAskId: block.id })}>
@@ -176,10 +180,7 @@ function FormQuestion({
         <div className={HEAD}>
           <Icon name="question" /> {agentName} asked: {block.message}
         </div>
-        <div className={RESOLVED}>
-          <Icon name={block.resolution.outcome === "accepted" ? "check" : "close"} />{" "}
-          {RESOLVED_LABEL[block.resolution.outcome]}
-        </div>
+        <ResolvedLine answered={block.resolution.outcome === "accepted"}>{RESOLVED_LABEL[block.resolution.outcome]}</ResolvedLine>
       </div>
     );
   }

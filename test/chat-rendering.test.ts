@@ -4,9 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { assertKind } from "./support/assert-kind";
 import {
-  compactionLine,
   deriveTranscript,
-  noticeLook,
   formatDuration,
   TOOL_RUN_MIN,
   diffTotal,
@@ -380,16 +378,6 @@ describe("compaction (#101)", () => {
     );
     expect(resumed[0]).toMatchObject({ status: "completed", interrupted: false });
   });
-
-  it("the divider's words: running spins, verdicts read as verdicts, an open status shows as sent", () => {
-    expect(compactionLine({ status: "in_progress", interrupted: false })).toEqual({ text: "Compacting context", tone: "running" });
-    expect(compactionLine({ status: "in_progress", interrupted: true })).toEqual({ text: "Context compaction interrupted", tone: "quiet" });
-    expect(compactionLine({ status: "completed", interrupted: false })).toEqual({ text: "Context compacted", tone: "quiet" });
-    expect(compactionLine({ status: "failed", interrupted: false })).toEqual({ text: "Context compaction failed", tone: "err" });
-    expect(compactionLine({ status: "cancelled", interrupted: false })).toEqual({ text: "Context compaction cancelled", tone: "warn" });
-    expect(compactionLine({ status: null, interrupted: false })).toEqual({ text: "Context compaction", tone: "quiet" });
-    expect(compactionLine({ status: "paused", interrupted: false })).toEqual({ text: "Context compaction · paused", tone: "quiet" });
-  });
 });
 
 describe("notices (#100)", () => {
@@ -401,13 +389,6 @@ describe("notices (#100)", () => {
     ].reduce(reduceAgentView, initialAgentViewState);
     expect(state.transcripts[S]!.map((b) => b.kind)).toEqual(["text", "notice"]);
     expect(state.transcripts[S]![1]).toEqual({ kind: "notice", id: "notice-1", severity: "warning", title: "Model fallback", description: null });
-  });
-
-  it("a warning and an error read as verdicts; info and an open hint stay quiet", () => {
-    expect(noticeLook("warning")).toEqual({ icon: "warning", tone: "warn" });
-    expect(noticeLook("error")).toEqual({ icon: "error", tone: "err" });
-    expect(noticeLook("info")).toEqual({ icon: "info", tone: "quiet" });
-    expect(noticeLook("debug")).toEqual({ icon: "info", tone: "quiet" });
   });
 });
 
