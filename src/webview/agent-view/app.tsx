@@ -56,7 +56,8 @@ export function App({
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [toast, setToast] = useState<{ msg: string; kind: "info" | "warning" } | null>(null);
   // A prompt the prompts chip asked for — brought into view in the
-  // transcript, or put back in the composer. A new `seq` is the request.
+  // transcript, or put back in the composer — or a sub-agent's request its
+  // card points to. A new `seq` is the request.
   const [goTo, setGoTo] = useState<{ seq: number; id: string } | null>(null);
   const [reuse, setReuse] = useState<{ seq: number; prompt: UserBlock; from?: PatchbaySessionId } | null>(null);
   // An edited prompt's words, waiting for the session its edit opened: put
@@ -120,6 +121,11 @@ export function App({
     () => (viewedBlocks.length > 0 ? deriveTranscript(viewedBlocks, viewedLive, state.preferences, ownSubagent(roster, viewed?.id), kept) : EMPTY_TRANSCRIPT),
     [viewedBlocks, viewedLive, state.preferences, roster, viewed?.id, kept],
   );
+  // To an item of the session's own chat, from a sub-agent's too.
+  const bring = useCallback((id: string) => {
+    setViewing(null);
+    setGoTo((g) => ({ seq: (g?.seq ?? 0) + 1, id }));
+  }, []);
   // Inside the transcript, the session and its sub-agents are links: each
   // opens its own transcript here, the session's its own again.
   const links = useMemo(
@@ -130,8 +136,9 @@ export function App({
         return subagent === undefined ? null : subagentName(subagent);
       },
       open: (id: PatchbaySessionId) => setViewing(active === null || id === active.id ? null : { session: active.id, subagent: id }),
+      ask: bring,
     }),
-    [active, roster],
+    [active, roster, bring],
   );
   const detach = state.preferences?.detachWindows ?? true;
   // The view as the sessions list, each chat in a tab — never a session's
@@ -288,10 +295,7 @@ export function App({
             onOpenSubagent={(subagent) => setViewing({ session: active.id, subagent })}
             prompts={derived.totals.prompts}
             composerEmpty={composerEmpty}
-            onGoTo={(prompt) => {
-              setViewing(null);
-              setGoTo((g) => ({ seq: (g?.seq ?? 0) + 1, id: prompt.id }));
-            }}
+            onGoTo={(prompt) => bring(prompt.id)}
             onReuse={(prompt) => setReuse((r) => ({ seq: (r?.seq ?? 0) + 1, prompt }))}
             files={derived.totals.files}
             openEditors={state.openEditors}

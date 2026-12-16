@@ -3371,7 +3371,7 @@ if (runs("narrow")) {
       fields: [{ name: "pick", type: "select", required: true, default: "long", options: [{ value: "long", label: `Option ${LONG}` }, { value: "short", label: "Short" }] }],
     },
     {
-      kind: "permission", id: "p-narrow", title: "Run the deploy", detail: "", facts: [], resolution: null,
+      kind: "permission", id: "p-narrow", title: `Run ${LONG}`, detail: "", facts: [], resolution: null, subagent: { id: "s1/a", title: `Explore ${LONG}` },
       options: [
         { optionId: "allow", label: `Allow ${LONG} for this session`, kind: "allow_always" },
         { optionId: "deny", label: "Deny", kind: "reject_once" },
@@ -3381,8 +3381,10 @@ if (runs("narrow")) {
   ];
   av.transcripts = {
     ...av.transcripts,
-    s1: [...av.transcripts.s1, ...narrowAsks, { kind: "sessionMessage", id: "message:narrow", direction: "to", peer: "s1/a", parts: [{ kind: "text", text: "Explore." }] }],
-    "s1/a": [{ kind: "sessionMessage", id: "message:narrowin", direction: "from", peer: "s1", parts: [{ kind: "text", text: "Explore." }] }],
+    s1: [...av.transcripts.s1, ...narrowAsks, { kind: "sessionMessage", id: "message:narrow", direction: "to", peer: "s1/a", parts: [{ kind: "text", text: `Explore ${LONG}` }] }],
+    "s1/a": [{ kind: "sessionMessage", id: "message:narrowin", direction: "from", peer: "s1", parts: [{ kind: "text", text: "Explore." }] },
+      { kind: "toolCall", id: "narrow-open", title: `Read ${LONG}`, status: "in_progress", toolKind: "read", locations: [], content: [], diffs: {}, denied: false, interrupted: false, input: null, output: null },
+    ],
   };
   av.sessionKnobs = {
     s1: [
@@ -3436,6 +3438,14 @@ if (runs("narrow")) {
   await sweep(p, "a sub-agent's card");
   const stateWhole = await p.$eval(".chat .subagent-card .state", (el) => el.scrollWidth <= el.clientWidth);
   check("[narrow] a long-named sub-agent's card still says how it stands, whole", stateWhole);
+  const rows = await p.$eval(".chat .subagent-card", (card) => {
+    const right = card.getBoundingClientRect().right;
+    return [".doing", ".subagent-ask", ".session-message .head"].map((of) => {
+      const box = card.querySelector(of)?.getBoundingClientRect();
+      return box !== undefined && box.height > 0 && box.height < 24 && box.right <= right;
+    });
+  });
+  check(`[narrow] what it is on, what it asks and what it was told keep to a line each, inside its card (${JSON.stringify(rows)})`, rows.every(Boolean));
   await p.locator(".chat .subagent-card").screenshot({ path: `${OUT}/narrow-subagent-card.png` });
   await p.click(".chat .subagent-card button.open");
   await p.waitForSelector(".subagent-bar");
@@ -4481,6 +4491,8 @@ if (runs("subagents")) {
       { kind: "sessionMessage", id: "message:m2", direction: "to", peer: "s1/d", parts: [{ kind: "text", text: "Read b.txt too." }] },
       { kind: "sessionMessage", id: "message:m2r", direction: "from", peer: "s1/d", parts: [{ kind: "text", text: "Read it." }] },
       { kind: "sessionMessage", id: "message:m3", direction: "to", peer: "s1/d", parts: [{ kind: "text", text: "And c.txt." }] },
+      { kind: "sessionMessage", id: "message:m4", direction: "to", peer: "s1/b", parts: [{ kind: "text", text: "Create c.txt with one line." }] },
+      ...Array.from({ length: 12 }, (_, i) => ({ kind: "text", id: `fill${i}`, text: "The session goes on." })),
       {
         kind: "permission", id: "perm-sub", subagent: { id: "s1/b", title: "Create c.txt" }, title: "Write c.txt", detail: "", facts: [],
         options: [{ optionId: "y", label: "Allow once", kind: "allow_once" }, { optionId: "n", label: "Reject", kind: "reject_once" }], resolution: null,
@@ -4489,6 +4501,7 @@ if (runs("subagents")) {
     "s1/a": [
       { kind: "sessionMessage", id: "message:m1in", direction: "from", peer: "s1", parts: [{ kind: "text", text: "Count the lines in /ws/a.txt." }] },
       { kind: "text", id: "text-sub-1", text: "Reading it now." },
+      { kind: "toolCall", id: "sub-call", title: "Read a.txt", status: "in_progress", toolKind: "read", locations: [], content: [], diffs: {}, denied: false, interrupted: false, input: null, output: null },
       { kind: "sessionMessage", id: "message:n1", direction: "to", peer: "s1/a1", parts: [{ kind: "text", text: "Read the first line." }] },
     ],
     "s1/a1": [
@@ -4574,17 +4587,22 @@ if (runs("subagents")) {
   await p.click('.subagent-bar .session-link:has-text("find foo")');
   check("[sub-agents] its first segment is the session's chat again", await p.waitForSelector(".subagent-bar", { state: "detached", timeout: 3000 }).then(() => true, () => false));
   const heads = await p.$$eval(".chat .subagent-card", (els) => els.map((el) => el.querySelector(".subagent-head").textContent));
-  check(`[sub-agents] one card per delegation, in the chat where it happened (${JSON.stringify(heads)})`, heads.length === 3 && heads[0].includes("Count lines in a.txt"));
+  check(`[sub-agents] one card per delegation, in the chat where it happened (${JSON.stringify(heads)})`, heads.length === 4 && heads[0].includes("Count lines in a.txt"));
   check("[sub-agents] a card says how it stands, from the roster", heads[0].includes("running") && (await p.locator(".chat .subagent-card").first().locator(".live-dot").count()) === 1);
   const firstCard = p.locator(".chat .subagent-card").first();
   const nameColor = (el) => getComputedStyle(el).color;
   const linkColor = await p.$eval(".chat .asked-by .session-link", nameColor);
   check("[sub-agents] a card's name reads as the link it is, like every link to a session", (await firstCard.locator(".name").evaluate(nameColor)) === linkColor);
   check("[sub-agents] the reply sits in its card, not where it arrived", (await firstCard.locator(".session-message").count()) === 2 && (await p.locator(".chat-row .session-message:not(.card *)").count()) === 0);
-  check("[sub-agents] what they said stays collapsed in the card", (await p.locator(".chat", { hasText: "a.txt has" }).count()) === 0);
+  const begins = await firstCard.locator(".session-message").allInnerTexts();
+  check(`[sub-agents] what they said is one row each, showing how it begins (${JSON.stringify(begins)})`, (await firstCard.locator(".session-message .body").count()) === 0 && begins[0].includes("Count the lines in /ws/a.txt.") && begins[1].includes("a.txt has 4 lines."));
+  const tall = await firstCard.evaluate((el) => el.getBoundingClientRect().height);
+  check(`[sub-agents] so a card stays three lines (${tall}px)`, tall < 80);
+  check("[sub-agents] one running says what it is on", (await firstCard.locator(".doing").innerText()) === "· Read a.txt" && (await p.locator(".chat .subagent-card .doing").count()) === 1);
   await firstCard.locator(".session-message", { hasText: "From" }).locator("button").click();
   const reply = await firstCard.locator(".session-message", { hasText: "From" }).locator(".body").innerText();
   check(`[sub-agents] a reply opens rendered as an agent's prose (${JSON.stringify(reply)})`, reply.includes("a.txt has 4 lines.") && !reply.includes("**"));
+  check("[sub-agents] and its row stops repeating how it begins", (await firstCard.locator(".session-message .begins").count()) === 1);
   const old = p.locator(".chat .subagent-card").nth(1);
   const latest = p.locator(".chat .subagent-card").nth(2);
   check("[sub-agents] a resume opens a new card: the older says only who", (await old.locator(".state").count()) === 0 && (await old.locator(".name", { hasText: "Done one" }).count()) === 1 && (await old.locator(".session-message").count()) === 2);
@@ -4593,6 +4611,23 @@ if (runs("subagents")) {
   const cancelledInCard = await p.evaluate(() => window.__actions.at(-1));
   check("[sub-agents] Cancel in a card goes through the session", JSON.stringify(cancelledInCard) === JSON.stringify({ kind: "cancelSubagent", patchbaySessionId: "s1", subagentId: "s1/a" }));
   await p.screenshot({ path: `${OUT}/subagents-cards.png`, fullPage: true });
+  // one waiting on the user: its card says for what, and leads there
+  const toAsk = p.locator(".chat .subagent-card .subagent-ask");
+  check("[sub-agents] one waiting on you says what for", (await toAsk.allInnerTexts()).join("|").trim() === "Write c.txt");
+  const askInView = () => p.evaluate(() => {
+    const row = document.querySelector('.chat-body > [data-item="perm-sub"]')?.getBoundingClientRect();
+    const chat = document.querySelector(".chat").getBoundingClientRect();
+    return row !== undefined && row.top >= chat.top - 1 && row.top < chat.bottom;
+  });
+  await toAsk.scrollIntoViewIfNeeded();
+  await p.$eval(".chat", (el) => (el.scrollTop = Math.max(0, el.scrollTop - 400)));
+  await settled(p);
+  const before = await askInView();
+  await toAsk.evaluate((el) => el.click());
+  await p.waitForTimeout(300);
+  check(`[sub-agents] and a click goes to it (in view before: ${before})`, !before && (await askInView()));
+  await p.evaluate(() => window.__patch([{ kind: "permissionResolved", patchbaySessionId: "s1", patchbayAskId: "perm-sub", settlement: { status: "withdrawn" } }]));
+  check("[sub-agents] answered, its card stops pointing there", await toAsk.waitFor({ state: "detached", timeout: 3000 }).then(() => true, () => false));
   check("[sub-agents] a sub-agent's ask names it above its card", (await p.locator(".chat .asked-by", { hasText: "Asked by sub-agent" }).locator(".session-link", { hasText: "Create c.txt" }).count()) === 1);
   const offsets = await p.$$eval(".chat .subagent-card .name", (els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
   check(`[sub-agents] names line up, card to card, marked or not (${offsets.join(", ")})`, new Set(offsets).size === 1);
@@ -4614,6 +4649,27 @@ if (runs("subagents")) {
   await p.keyboard.type("to the session");
   await p.keyboard.press("Enter");
   check("[sub-agents] a prompt sent from a sub-agent's view goes to the session's chat, where it appears", await p.waitForSelector(".subagent-bar", { state: "detached", timeout: 3000 }).then(() => true, () => false));
+  // a nested one's request, from the card inside its parent's transcript: the
+  // request is in the session's chat, so the click goes back there too
+  await p.evaluate(() =>
+    window.__patch([
+      {
+        kind: "permissionRequested", patchbaySessionId: "s1", patchbayAskId: "perm-nested", subagent: { id: "s1/a1", title: "Nested read" }, title: "Read line one", detail: "", facts: [],
+        options: [{ optionId: "y", label: "Allow once", kind: "allow_once" }],
+      },
+    ]),
+  );
+  await firstCard.locator(".subagent-head button.open").click();
+  await p.waitForSelector(".subagent-bar");
+  await p.click('.chat .subagent-card:has-text("Nested read") .subagent-ask');
+  await p.waitForSelector(".subagent-bar", { state: "detached", timeout: 3000 }).catch(() => {});
+  await settled(p);
+  const nestedAsk = await p.evaluate(() => {
+    const row = document.querySelector('.chat-body > [data-item="perm-nested"]')?.getBoundingClientRect();
+    const chat = document.querySelector(".chat").getBoundingClientRect();
+    return row !== undefined && row.bottom > chat.top && row.top < chat.bottom;
+  });
+  check("[sub-agents] a nested one's request is reached from its parent's view, back in the session's chat", nestedAsk && (await p.$(".subagent-bar")) === null);
   const sent = await p.evaluate(() => window.__actions.filter((a) => a.kind === "sendPrompt").at(-1));
   check("[sub-agents] the prompt was the session's", sent?.patchbaySessionId === "s1" && sent?.text === "to the session");
   // A card is a memoized row: a roster report alone must still reach it.

@@ -39,11 +39,12 @@ import { ChangeHead, ChangeRows } from "./change-view";
 import { DiffStatText } from "./diff-stat";
 import { MENTION_LINK } from "./prompt-pieces";
 import { outputTail } from "./output-tail";
+import { askTitle, type OpenAsk } from "../../../shared/attention";
 import { SubagentHead } from "../subagent-head";
-import { diffTotal, thoughtTail, toolFileRows, type LinePlace, type ToolFileRow } from "./view-model";
+import { diffTotal, firstLine, thoughtTail, toolFileRows, type LinePlace, type ToolFileRow } from "./view-model";
 import { callEnd, callState, compactionState, noticeLook, runState, terminalState, type StepLook, type StepState } from "./step-state";
 import { Step } from "./step";
-import type { PatchbaySessionId } from "../../../shared/ids";
+import type { PatchbayAskId, PatchbaySessionId } from "../../../shared/ids";
 
 /** Literal prompt prose, with agent-flattened mention links recovered as
  * tokens — everything else renders exactly as typed. */
@@ -304,10 +305,12 @@ export function InjectedUser({ text }: { text: string }) {
 /** Where a session's sessions are reached from inside its transcript: the
  * session itself and each of its sub-agents, by patchbay's id — a name to
  * show, and a way to open its transcript. A name is null for a session
- * this window doesn't hold. */
-export const SessionLinks = createContext<{ name(id: PatchbaySessionId): string | null; open(id: PatchbaySessionId): void }>({
+ * this window doesn't hold. `ask` goes to a request: every one, a sub-agent's
+ * too, is in the session's own chat. */
+export const SessionLinks = createContext<{ name(id: PatchbaySessionId): string | null; open(id: PatchbaySessionId): void; ask(id: PatchbayAskId): void }>({
   name: () => null,
   open: () => {},
+  ask: () => {},
 });
 
 /** The other side of a message, or of an ask: its name, opening its
@@ -326,10 +329,12 @@ export function SessionLink({ id, fallback }: { id: PatchbaySessionId | null; fa
 /** A message one session sent another (SessionMessageBlock): "To …" or
  * "From …", the other side a link unless its card already names it — kept
  * apart from the user's words and from answers to the user, what it says one
- * click away, rendered as an agent's prose is. */
+ * click away, rendered as an agent's prose is. In its card the closed row
+ * shows how it begins. */
 export function SessionMessage({ block, inCard = false }: { block: SessionMessageBlock; inCard?: boolean }) {
   const [open, setOpen] = useState(false);
   const label = open ? "Hide the message" : "Show the message";
+  const begins = inCard && !open ? firstLine(block.parts) : "";
   const toggle = () => setOpen(!open);
   const words =
     block.direction === "to" ? (
@@ -349,8 +354,13 @@ export function SessionMessage({ block, inCard = false }: { block: SessionMessag
     <div className="session-message">
       <div className="head">
         {inCard || block.direction === null ? (
-          <Disclosure open={open} onToggle={toggle} label={label}>
+          <Disclosure open={open} onToggle={toggle} label={label} className="min-w-0 max-w-full whitespace-nowrap">
             {words}
+            {begins !== "" && (
+              <span className="begins min-w-0 truncate" dir="auto">
+                {begins}
+              </span>
+            )}
           </Disclosure>
         ) : (
           <>
@@ -370,26 +380,46 @@ export function SessionMessage({ block, inCard = false }: { block: SessionMessag
   );
 }
 
+/** The icon each kind of request carries on its own card. */
+const ASK_ICON: Record<OpenAsk["kind"], string> = { permission: "shield", diff: "diff", elicitation: "question" };
+
 /** A delegation to a sub-agent, where it was handed over: who it went to and
- * how that stands, what went there and what came back inside. An earlier
+ * how that stands — the call it is on while it runs, the way to what it asks
+ * of the user — then what went there and what came back. An earlier
  * delegation to a sub-agent that was sent back to work says nothing of how it
  * stands now: its latest card does. */
 export function SubagentCard({
   subagent,
   messages,
   current,
+  doing,
+  ask,
   root,
 }: {
   subagent: SubagentView;
   messages: readonly SessionMessageBlock[];
   current: boolean;
+  /** What it is on now, and the request it waits with — null when neither. */
+  doing: string | null;
+  ask: OpenAsk | null;
   /** The session the sub-agent hangs under. */
   root: PatchbaySessionId;
 }) {
   const links = useContext(SessionLinks);
   return (
     <div className="card subagent-card">
-      <SubagentHead subagent={subagent} root={root} current={current} onOpen={() => links.open(subagent.id)} />
+      <SubagentHead subagent={subagent} root={root} current={current} onOpen={() => links.open(subagent.id)}>
+        {doing !== null && (
+          <span className="doing" title={doing}>
+            · {doing}
+          </span>
+        )}
+      </SubagentHead>
+      {ask !== null && (
+        <button type="button" className="subagent-ask" title={`${askTitle(ask)}\nGo to the request`} onClick={() => links.ask(ask.id)}>
+          <Icon name={ASK_ICON[ask.kind]} /> <span className="truncate">{askTitle(ask)}</span>
+        </button>
+      )}
       {messages.map((message) => (
         <SessionMessage key={message.id} block={message} inCard />
       ))}

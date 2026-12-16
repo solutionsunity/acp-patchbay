@@ -8,7 +8,8 @@
 // order; and what its two chips say. Pure, so a state the agent never sent
 // before is a failing test, not a live surprise.
 import type { PatchbaySessionId } from "../../shared/ids";
-import { subagentWork, type SessionKnobView, type SubagentStateView, type SubagentView } from "../../shared/protocol";
+import { subagentWork, type ChatBlock, type SessionKnobView, type SubagentStateView, type SubagentView } from "../../shared/protocol";
+import { openAsks, type OpenAsk } from "../../shared/attention";
 import { count } from "../../shared/count";
 import { optionText } from "../shared/option-label";
 
@@ -49,6 +50,12 @@ export function subagentStateText(subagent: SubagentView): string {
   if (state === null) return lastKnown === null ? "nothing reported" : `not confirmed — last ${stateWords(lastKnown)}`;
   if (state.state === "unknown") return lastKnown === null ? "unknown" : `unknown — last ${stateWords(lastKnown)}`;
   return stateWords(state);
+}
+
+/** What a sub-agent waits on the user for: the first ask of its own still
+ * open — in the chat of the session it hangs under, where every ask is. */
+export function subagentAsk(subagent: SubagentView, session: readonly ChatBlock[]): OpenAsk | null {
+  return openAsks(session).find((ask) => ask.subagent?.id === subagent.id) ?? null;
 }
 
 /** The name a sub-agent goes by — the parent's for it, else what it calls

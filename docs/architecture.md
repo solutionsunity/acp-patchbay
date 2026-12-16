@@ -1204,9 +1204,13 @@ the agent grants it.
   that sub-agent's latest card by who sent it and when, because the wire links
   a reply to nothing the spec lets a client read; a resume is a new "To", so a
   new card. Only the latest card shows state, which comes from the roster
-  alone: a child can restart with no message at all. Any other message stays
-  where it arrived. One head (`subagent-head.tsx`) serves the card, the roster
-  row and the bar above a child's transcript.
+  alone: a child can restart with no message at all. What a running child is on
+  is read from its own transcript, and what it asks of the user from the
+  session's chat, where every ask is — neither is stored, and how long it ran,
+  how many calls it made and what kind it is show nowhere: nothing reports the
+  first or the last, and its transcript here may be partial. Any other
+  message stays where it arrived. One head (`subagent-head.tsx`) serves the
+  card, the roster row and the bar above a child's transcript.
 - **Results stay with the session.** The agent replays its children's
   history through the session's own load, so patchbay stores nothing of
   theirs.

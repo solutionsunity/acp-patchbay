@@ -25,7 +25,7 @@ import { promptEdit } from "../../../shared/prompt-edit";
 import { loadedHere } from "../../../shared/session-list";
 import { forkRefusal, sessionOffers } from "../../../shared/session-offers";
 import { formatDuration, itemId, rowHolding, type TranscriptView, type TurnRollup } from "./view-model";
-import { itemLook } from "./step-state";
+import { itemLook, subagentDoing } from "./step-state";
 import { Step } from "./step";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
 import { Disclosure } from "../../shared/disclosure";
@@ -53,7 +53,7 @@ import { AgentMarkdown, LocalLinks } from "./markdown";
 import { DiffCard, PermissionCard } from "./cards";
 import { ElicitationCard } from "../../shared/question-card";
 import { StatePage } from "./state-page";
-import { knobText } from "../subagent-controls";
+import { knobText, subagentAsk } from "../subagent-controls";
 import { SubagentHead } from "../subagent-head";
 import { Button } from "@/components/ui/button";
 import type { PatchbaySessionId } from "../../../shared/ids";
@@ -260,6 +260,8 @@ const MemoSubagentCard = memo(
   (a, b) =>
     a.subagent === b.subagent &&
     a.current === b.current &&
+    a.doing === b.doing &&
+    a.ask === b.ask &&
     a.root === b.root &&
     a.messages.length === b.messages.length &&
     a.messages.every((m, i) => m === b.messages[i]),
@@ -319,8 +321,8 @@ export function Chat(props: {
   /** The shell's smart "+": zero agents → Settings, one → straight
    * to it, several → the picker. */
   onNewChat(): void;
-  /** A request from outside the transcript (the prompts chip) to bring a
-   * prompt into view — a new `seq` is the request. */
+  /** A request from outside the transcript to bring an item of it — a
+   * prompt, an ask — into view — a new `seq` is the request. */
   goTo: { seq: number; id: string } | null;
   /** A sub-agent of the session shown instead of the session's own
    * transcript — `blocks` and `derived` are then its own, with no turn of its
@@ -389,8 +391,8 @@ export function Chat(props: {
 
   // Landing on an item — a prompt gone to, or the place a session was left
   // reading: the window first grows to hold it, then the view lands on it
-  // once it is mounted, unpinned, since the user is reading back. A prompt
-  // gone to flashes once so the eye finds it.
+  // once it is mounted, unpinned, since the user is reading back. A prompt or
+  // a request gone to flashes once so the eye finds it.
   const [landing, setLanding] = useState<(ReadingPosition & { flash: boolean }) | null>(null);
   const land = useCallback((to: ReadingPosition & { flash: boolean }) => {
     const item = rowHolding(itemsRef.current, to.item);
@@ -431,7 +433,7 @@ export function Chat(props: {
     held.current = { row, offset: landing.offset, at: el.scrollTop };
     hold();
     if (landing.flash) {
-      row.querySelector(".msg-user")?.animate(
+      row.querySelector(".msg-user, .card")?.animate(
         [{ boxShadow: "0 0 0 2px var(--pb-accent)" }, { boxShadow: "0 0 0 2px transparent" }],
         { duration: 900, easing: "ease-out" },
       );
@@ -699,7 +701,14 @@ export function Chat(props: {
           item.kind === "toolRun" ? (
             <MemoToolRun calls={item.calls} patchbaySessionId={transcriptId} roots={props.state.workspaceRoots} {...place!} />
           ) : item.kind === "subagentCard" ? (
-            <MemoSubagentCard subagent={item.subagent} messages={item.messages} current={item.current} root={active.id} />
+            <MemoSubagentCard
+              subagent={item.subagent}
+              messages={item.messages}
+              current={item.current}
+              doing={item.current ? subagentDoing(item.subagent, props.state.transcripts[item.subagent.id] ?? []) : null}
+              ask={item.current ? subagentAsk(item.subagent, props.state.transcripts[active.id] ?? []) : null}
+              root={active.id}
+            />
           ) : item.block.kind === "turnEnd" ? (
             <TurnLine
               live={false}

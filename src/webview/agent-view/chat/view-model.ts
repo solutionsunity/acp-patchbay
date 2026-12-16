@@ -18,6 +18,7 @@ import {
   terminalBlockId,
   type AgentViewState,
   type ChatBlock,
+  type ContentPart,
   type DiffStat,
   type PreferencesView,
   type SessionMessageBlock,
@@ -363,21 +364,35 @@ export function deriveTranscript(
   };
 }
 
+/** A line of markdown where one row shows it, and renders none: the heading,
+ * list or quote marker it starts with and bold markers dropped. */
+const LINE_MARKER = /^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*)/;
+const unbolded = (line: string) => line.replace(/\*\*|__/g, "").trim();
+
+/** The most of a line any one row shows. */
+const LINE_MAX = 500;
+
 /** A streaming thought's newest line, as its collapsed header shows it: the
- * last line with text in it, plain — a heading, list or quote marker and
- * bold markers dropped, since one row renders no markdown. Reads only the
- * line's last THOUGHT_TAIL_MAX characters — more than any row shows — so a
+ * last line with text in it. Reads only its last LINE_MAX characters, so a
  * thought that never breaks a line isn't copied whole on every delta. */
 export function thoughtTail(text: string): string {
   let end = text.length;
   while (end > 0 && /\s/.test(text[end - 1]!)) end--;
   const lineStart = text.lastIndexOf("\n", end - 1) + 1;
-  const start = Math.max(lineStart, end - THOUGHT_TAIL_MAX);
+  const start = Math.max(lineStart, end - LINE_MAX);
   const line = text.slice(start, end);
-  return (start === lineStart ? line.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*)/, "") : line).replace(/\*\*|__/g, "").trim();
+  return unbolded(start === lineStart ? line.replace(LINE_MARKER, "") : line);
 }
 
-const THOUGHT_TAIL_MAX = 500;
+/** A message's first line, as its closed row shows it — of what was said to
+ * be read, not what was meant for the model; empty when it opens on no words. */
+export function firstLine(parts: readonly ContentPart[]): string {
+  for (const part of parts) {
+    const line = part.kind === "text" && part.forModel !== true ? /\S[^\n]*/.exec(part.text)?.[0] : undefined;
+    if (line !== undefined) return unbolded(line.slice(0, LINE_MAX).replace(LINE_MARKER, ""));
+  }
+  return "";
+}
 
 /** "1m 29s" (or "12s", "1h 02m") — duration between two ISO timestamps. */
 export function formatDuration(startedAt: string, endedAt: string): string {

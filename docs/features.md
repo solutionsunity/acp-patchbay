@@ -302,12 +302,13 @@ deliverable.
   the user can prompt it, whatever its sub-agents are still doing; what it
   says later about them lands in the chat and marks the session like a
   finished turn. Handing work to a sub-agent shows as a card in the chat,
-  where it happened: its name, how it stands, and what went to it and came
-  back, a click away. Each opens its own conversation inside the chat, with
-  the path back through its parents; a prompt can't reach a sub-agent, so one
-  sent from there goes to the session, and the chat returns to it. A
-  sub-agent's request for permission is a card in the session's chat that
-  names it. One the agent lets the user stop can be cancelled wherever its
+  where it happened: its name, how it stands, what it is doing while it runs,
+  what it asks of the user with a way to it, and how what went to it and came
+  back begins, the rest a click away. Each opens its own conversation inside
+  the chat, with the path back through its parents; a prompt can't reach a
+  sub-agent, so one sent from there goes to the session, and the chat returns
+  to it. A sub-agent's request for permission is a card in the session's chat
+  that names it. One the agent lets the user stop can be cancelled wherever its
   state shows; nothing else is done to a sub-agent. Their results stay with the
   session: reopened, it shows them again as the agent kept them.
 - Context/token usage is shown when the agent reports it and cleanly absent when it

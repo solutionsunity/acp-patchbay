@@ -443,6 +443,7 @@ body {
 .subagent-head .name,
 .subagent-head .state,
 .subagent-head .where,
+.subagent-head .doing,
 .subagent-head .settings {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -474,6 +475,7 @@ body {
 }
 
 .subagent-head .where,
+.subagent-head .doing,
 .subagent-head .settings {
   flex: 0 1000 auto;
   color: var(--pb-text-faint);
@@ -2054,6 +2056,29 @@ body {
 .subagent-card {
   margin: 4px 0;
   padding: 3px 10px;
+}
+
+/* what it waits on the user for: the way to it */
+.subagent-ask {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin: 2px 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--pb-warn);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.subagent-ask:hover {
+  text-decoration: underline;
+}
+
+.session-message .begins {
+  color: var(--pb-text-dim);
 }
 
 /* a message between sessions — neither the user's words nor an answer to

@@ -12,6 +12,7 @@ import {
   type CompactionBlock,
   type ElicitationBlock,
   type Settlement,
+  type SubagentView,
   type TerminalBlock,
   type ToolCallBlock,
 } from "../../../shared/protocol";
@@ -141,6 +142,17 @@ export function delegationLook({ subagent, current }: Pick<SubagentCardItem, "su
     default:
       return "warn";
   }
+}
+
+/** What a sub-agent confirmed running is on now: the latest call still open in
+ * its transcript, by its title — null when none is, or none is known. */
+export function subagentDoing(subagent: SubagentView, transcript: readonly ChatBlock[]): string | null {
+  if (subagent.state?.state !== "running") return null;
+  for (let i = transcript.length - 1; i >= 0; i--) {
+    const block = transcript[i]!;
+    if (block.kind === "toolCall" && callState(block).look === "running") return block.title;
+  }
+  return null;
 }
 
 function blockLook(block: ChatBlock): StepLook | null {

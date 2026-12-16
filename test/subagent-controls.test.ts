@@ -2,9 +2,10 @@
 // last-known look for work no longer confirmed, the words for each state,
 // the roster's tree order, and the chip's summary.
 import { describe, expect, it } from "vitest";
-import { atWorkRows, atWorkSummary, cancelOffered, knobText, ownSubagent, rosterLabel, rosterRows, subagentAncestors, subagentLook, subagentName, subagentStateText } from "../src/webview/agent-view/subagent-controls";
+import { atWorkRows, atWorkSummary, cancelOffered, knobText, ownSubagent, rosterLabel, rosterRows, subagentAncestors, subagentAsk, subagentLook, subagentName, subagentStateText } from "../src/webview/agent-view/subagent-controls";
+import { subagentDoing } from "../src/webview/agent-view/chat/step-state";
 import type { PatchbaySessionId } from "../src/shared/ids";
-import type { SubagentView } from "../src/shared/protocol";
+import type { ChatBlock, SubagentView } from "../src/shared/protocol";
 
 const ROOT = "root" as PatchbaySessionId;
 const view = (over: Partial<SubagentView> = {}): SubagentView => ({
@@ -58,6 +59,36 @@ describe("subagentStateText", () => {
     expect(subagentStateText(view({ state: null, lastKnown: { state: "running" } }))).toBe("not confirmed — last running");
     expect(subagentStateText(view({ state: { state: "unknown" }, lastKnown: { state: "requires_action" } }))).toBe("unknown — last waiting on you");
     expect(subagentStateText(view({ state: null, lastKnown: { state: "idle", stopReason: "end_turn" } }))).toBe("not confirmed — last finished");
+  });
+});
+
+describe("what a sub-agent's card adds while it works", () => {
+  const call = (id: string, status: string, over = {}) => ({ kind: "toolCall", id, title: id, status, ...over }) as unknown as ChatBlock;
+  const running = view({ state: { state: "running" } });
+
+  it("names the latest call still open in its transcript", () => {
+    expect(subagentDoing(running, [call("Read a", "completed"), call("Read b", "in_progress"), { kind: "text", id: "t", text: "…" }])).toBe("Read b");
+    expect(subagentDoing(running, [call("Read a", "in_progress"), call("Read b", "pending"), call("Read c", "failed")])).toBe("Read b");
+  });
+
+  it("nothing where no call is open, or none is known", () => {
+    expect(subagentDoing(running, [])).toBeNull();
+    expect(subagentDoing(running, [call("a", "completed"), call("b", "in_progress", { denied: true }), call("c", "in_progress", { interrupted: true })])).toBeNull();
+  });
+
+  it("only of one confirmed running: a call left open says nothing of one waiting, stopped or out of sight", () => {
+    const open = [call("Read a", "in_progress")];
+    for (const state of [{ state: "requires_action" }, { state: "idle" }, { state: "unknown" }, null]) {
+      expect(subagentDoing(view({ state, lastKnown: { state: "running" } }), open)).toBeNull();
+    }
+  });
+
+  it("points to the first request of its own still open", () => {
+    const ask = (id: string, from: string | undefined, resolution: unknown = null) =>
+      ({ kind: "permission", id, title: id, resolution, ...(from !== undefined ? { subagent: { id: from, title: null } } : {}) }) as unknown as ChatBlock;
+    const mine = running.id;
+    expect(subagentAsk(running, [ask("session's", undefined), ask("other's", "root/d"), ask("answered", mine, { status: "withdrawn" }), ask("p1", mine), ask("p2", mine)])?.id).toBe("p1");
+    expect(subagentAsk(running, [ask("session's", undefined)])).toBeNull();
   });
 });
 

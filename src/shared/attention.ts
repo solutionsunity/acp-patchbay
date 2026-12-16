@@ -31,12 +31,15 @@ export function openAsks(blocks: readonly ChatBlock[]): readonly OpenAsk[] {
   );
 }
 
-/** What a waiting session is blocked on, in a few words — the first open
- * ask names it. */
+/** What an ask is for, in a few words. */
+export function askTitle(ask: OpenAsk): string {
+  return ask.kind === "permission" ? ask.title : ask.kind === "diff" ? "File write" : "Question";
+}
+
+/** What a waiting session is blocked on — the first open ask names it. */
 export function waitingOn(state: AgentViewState, session: SessionSummary): string {
   const ask = openAsks(state.transcripts[session.id] ?? [])[0];
-  if (ask === undefined) return "";
-  return ask.kind === "permission" ? ask.title : ask.kind === "diff" ? "File write" : "Question";
+  return ask === undefined ? "" : askTitle(ask);
 }
 
 /** The marks a session can carry, most urgent first: waiting on the user,

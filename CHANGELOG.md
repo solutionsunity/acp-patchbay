@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A sub-agent's card says what it is doing.** While it runs, the card shows
+  the tool call it is on; while it waits on you, what for, and a click goes
+  there. What it was asked and what it answered show their first line, a click
+  for the rest. (#215)
 - **You can follow a long run of tool calls while it happens.** Three or more in
   a row still fold into one line, but while the agent is at them the last three
   stay in view, and so does any still running, with its output. The finished

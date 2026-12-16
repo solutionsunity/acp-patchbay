@@ -10,6 +10,7 @@ import {
   rowHolding,
   TOOL_RUN_MIN,
   diffTotal,
+  firstLine,
   thoughtTail,
   toolFileRows,
   turnLive,
@@ -289,6 +290,21 @@ describe("thoughtTail: a collapsed streaming thought's newest line (#92)", () =>
     const tail = thoughtTail(long);
     expect(tail.endsWith("word newest")).toBe(true);
     expect(tail.length).toBeLessThanOrEqual(500);
+  });
+});
+
+describe("firstLine: how a closed message between sessions begins (#215)", () => {
+  const said = (text: string, over = {}) => ({ kind: "text" as const, text, ...over });
+
+  it("is the first line with words in it, read plain", () => {
+    expect(firstLine([said("\n\n## Task\nCount the lines")])).toBe("Task");
+    expect(firstLine([said("a.txt has **4** lines.\nNothing else.")])).toBe("a.txt has 4 lines.");
+    expect(firstLine([said(" \n"), said("second part")])).toBe("second part");
+  });
+
+  it("never what was meant for the model, and empty where there are no words", () => {
+    expect(firstLine([said("context", { forModel: true }), said("Read it.")])).toBe("Read it.");
+    expect(firstLine([])).toBe("");
   });
 });
 
