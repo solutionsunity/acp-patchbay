@@ -1948,6 +1948,147 @@ if (runs("keeps-place")) {
   await p.close();
 }
 
+// ── what folds in a chat followed to its end leaves the words above it where
+// they were (#222): the room it gives up stays blank below, until what comes
+// next fills it. Theme-independent: run once. ──
+if (runs("fold-hold")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 800 });
+  const state = agentViewState({ live: true });
+  const said = (id, text) => ({ kind: "text", id, text });
+  const call = (id, over = {}) => ({ kind: "toolCall", id, title: `Read ${id}.ts`, status: "completed", toolKind: "read", input: null, output: null, locations: [], content: [], diffs: {}, denied: false, ...over });
+  const prompt = { kind: "user", id: "u1", parts: [{ kind: "text", text: "build it" }] };
+  // calls that don't fold into a run, each a line half as high as a row not drawn yet is taken to be
+  const before = [prompt, ...Array.from({ length: 24 }, (_, i) => (i % 3 === 2 ? said(`w${i}`, `Looked at part ${i}.`) : call(`c${i}`)))];
+  await renderView(p, "agent-view", { ...state, transcripts: { ...state.transcripts, s1: [...before], s2: [prompt, said("other", "Elsewhere.")] } });
+  await p.waitForSelector('.chat [data-item="w23"]');
+  const frames = (n = 4) => p.evaluate(async (count) => { for (let i = 0; i < count; i++) await new Promise((r) => requestAnimationFrame(r)); }, n);
+  const patch = async (...events) => {
+    await p.evaluate((evs) => window.__patch(evs), events.map((e) => ({ patchbaySessionId: "s1", ...e })));
+    await frames();
+    await settled(p);
+    await frames();
+  };
+  const topOf = (id) => p.$eval(`.chat [data-item="${id}"]`, (el) => Math.round(el.getBoundingClientRect().top * 10) / 10);
+  // the room between the end of what is shown and the end of the view
+  const blank = () => p.evaluate(() => Math.round(document.querySelector(".chat").getBoundingClientRect().bottom - document.querySelector(".chat-body").getBoundingClientRect().bottom));
+  const same = (a, b) => Math.abs(a - b) <= 1;
+  const command = (id, n) => [
+    { kind: "toolCallUpserted", blockId: id, title: `npm run ${id}`, status: "in_progress", toolKind: "execute", content: [{ kind: "terminal", terminalId: id }] },
+    { kind: "terminalStarted", blockId: `term-block-${id}`, command: null },
+    { kind: "terminalOutputArrived", blockId: `term-block-${id}`, text: Array.from({ length: n }, (_, i) => `${id} line ${i}`).join("\n"), replaces: false },
+  ];
+  const ended = (id) => [{ kind: "terminalExited", blockId: `term-block-${id}`, exitCode: 0 }, { kind: "toolCallUpserted", blockId: id, status: "completed" }];
+  await frames(10);
+  check(`a chat opens at its end, with no room left below (${await blank()}px)`, same(await blank(), 0));
+
+  for (let i = 0; i < 5; i++) await patch({ kind: "toolCallUpserted", blockId: `one${i}`, title: `Read one${i}.ts`, status: "completed", toolKind: "read", content: [] }, { kind: "agentTextDelta", blockId: `said${i}`, text: `Read ${i}.` });
+  check(`rows arriving one by one leave none either (${await blank()}px)`, same(await blank(), 0));
+  await patch({ kind: "agentTextDelta", blockId: "go", text: "I'll build it now." });
+
+  await patch(...command("build", 12));
+  check(`following its end, the chat shows the output as it grows (${await blank()}px)`, same(await blank(), 0) && (await p.locator(".chat .shell").count()) === 1);
+  const at = await topOf("go");
+  // every frame on the way: a place given back a frame later is still a jump
+  await p.evaluate(() => {
+    window.__tops = [];
+    const read = () => {
+      window.__tops.push(document.querySelector('.chat [data-item="go"]').getBoundingClientRect().top);
+      window.__watch = requestAnimationFrame(read);
+    };
+    read();
+  });
+  await patch(...ended("build"), { kind: "agentTextDelta", blockId: "built", text: "Built." });
+  const moved = await p.evaluate((from) => {
+    cancelAnimationFrame(window.__watch);
+    return Math.max(...window.__tops.map((top) => Math.abs(top - from)));
+  }, at);
+  const room = await blank();
+  check(`the output folds and the words above it stay, in every frame (moved ${moved.toFixed(1)}px, ${room}px left blank)`, (await p.locator(".chat .shell").count()) === 0 && moved <= 1 && room > 60);
+  check("the chat is still at its latest", (await p.$(".chat-jump")) === null);
+  await p.screenshot({ path: `${OUT}/fold-hold.png` });
+
+  await patch({ kind: "toolCallUpserted", blockId: "next", title: "Read next.ts", status: "completed", toolKind: "read", content: [] });
+  check(`what comes next fills the room (${room} → ${await blank()}px), the words still in place`, (await blank()) < room && (await blank()) > 0 && same(await topOf("go"), at));
+  await patch({ kind: "agentTextDelta", blockId: "more", text: Array.from({ length: 12 }, (_, i) => `Paragraph ${i}.`).join("\n\n") });
+  check(`once it is full, the chat follows its end again (${await blank()}px)`, same(await blank(), 0) && (await topOf("go")) < at);
+
+  // the user's own scroll: by as much as they scrolled, and no more
+  const fold = async (id) => {
+    await patch(...command(id, 12));
+    const top = await topOf("more");
+    await patch(...ended(id), { kind: "agentTextDelta", blockId: `${id}-said`, text: "Done." });
+    return { top, now: await topOf("more"), room: await blank() };
+  };
+  const second = await fold("test");
+  check(`a second one holds too (${JSON.stringify(second)})`, same(second.top, second.now) && second.room > 60);
+  await p.mouse.move(200, 300);
+  await p.mouse.wheel(0, -30);
+  await frames(10);
+  const scrolled = (await topOf("more")) - second.now;
+  check(`scrolling up moves the chat by just that (${scrolled}px, ${await blank()}px left)`, same(scrolled, 30) && same(await blank(), second.room - 30));
+  await p.mouse.wheel(0, -400);
+  await frames(10);
+  await p.click(".chat-jump button");
+  await frames(10);
+  check(`Jump to latest goes to the end of what there is (${await blank()}px)`, same(await blank(), 0) && (await p.$(".chat-jump")) === null);
+
+  // read back a little, the end still in view: what folds there holds as well
+  await patch(...command("lint", 12));
+  await p.mouse.wheel(0, -20);
+  await frames(10);
+  const readAt = await topOf("more");
+  await patch(...ended("lint"), { kind: "agentTextDelta", blockId: "linted", text: "Clean." });
+  check(`reading back near the end, a fold moves nothing (${readAt} → ${await topOf("more")})`, (await p.$(".chat-jump")) !== null && same(await topOf("more"), readAt));
+  await p.mouse.wheel(0, 2000);
+  await frames(10);
+
+  // the turn ends in a blank: it stays, and the next prompt takes it
+  const third = await fold("pack");
+  await patch({ kind: "turnEnded", blockId: "end-1", stopReason: "end_turn", startedAt: "2026-01-01T00:00:00Z", at: "2026-01-01T00:01:00Z", usage: null });
+  check(`the turn's end leaves the words where they are (${third.now} → ${await topOf("more")})`, same(third.top, third.now) && same(await topOf("more"), third.now) && (await blank()) > 0);
+
+  // a panel resized: no fold, so no room appears
+  const switchTo = async (s) => {
+    await p.evaluate((id) => window.__patch([{ kind: "sessionActivated", patchbaySessionId: id }]), s);
+    await frames(10);
+  };
+  await switchTo("s2");
+  await switchTo("s1");
+  check(`back from another session, the chat is at its end (${await blank()}px)`, same(await blank(), 0));
+  for (const size of [{ width: 420, height: 700 }, { width: 420, height: 860 }, { width: 600, height: 860 }, { width: 360, height: 860 }]) {
+    await p.setViewportSize(size);
+    await frames(10);
+    check(`resized to ${size.width}×${size.height}, it stays at its end (${await blank()}px)`, same(await blank(), 0));
+  }
+
+  await p.setViewportSize({ width: 420, height: 800 });
+  await frames(10);
+  // nor does one the prompt box gives back
+  const box = p.locator('.input-shell [contenteditable="true"]');
+  const chatHeight = () => p.$eval(".chat", (el) => el.clientHeight);
+  await box.click();
+  const short = await chatHeight();
+  for (let i = 0; i < 12; i++) await p.keyboard.press("Shift+Enter");
+  await frames(10);
+  const shorter = await chatHeight();
+  await p.keyboard.press("ControlOrMeta+A");
+  await p.keyboard.press("Delete");
+  await frames(10);
+  check(`a long draft cleared, it stays at its end (chat ${short} → ${shorter} → ${await chatHeight()}px, ${await blank()}px)`, shorter < short && (await chatHeight()) === short && same(await blank(), 0));
+
+  // what the user folds by hand stays under the pointer
+  await patch(...command("serve", 12), ...ended("serve"), { kind: "agentTextDelta", blockId: "served", text: "Up." });
+  const line = p.locator('.chat [data-item="serve"] .tool-hd');
+  await line.locator(".codicon").first().click();
+  await frames(10);
+  check(`opening a call by hand keeps the chat at its end (${await blank()}px)`, (await p.locator(".chat .shell").count()) === 1 && same(await blank(), 0) && (await p.$(".chat-jump")) === null);
+  const opened = (await line.boundingBox()).y;
+  await line.locator(".codicon").first().click();
+  await frames(10);
+  check(`a click folds a call under the pointer (${opened} → ${(await line.boundingBox()).y})`, (await p.locator(".chat .shell").count()) === 0 && same((await line.boundingBox()).y, opened));
+  await p.close();
+}
+
 // ── every overlay goes through the shared layer (#79): the diagram's
 // download menu and fullscreen view, the drawers and the token gauge's
 // tooltip take the keyboard and close on Escape, and the composer's menu

@@ -41,6 +41,10 @@
 - **A folded run says all that went wrong in it.** Its line counts the calls
   that failed, were blocked and were interrupted, each in its color, also while
   others still run. It used to name only one of them. (#221)
+- **What you are reading stays put when something folds.** When a command's
+  output or a card folded at the end of the chat, the words above it dropped by
+  as much. They now stay where they are, and what comes next fills the space
+  below. (#222)
 - **A question nobody answered no longer reads "cancelled".** One cut off by
   the turn, the session or the agent ending now says "stopped before anyone
   answered"; "cancelled" is kept for your own Cancel. An ending other than

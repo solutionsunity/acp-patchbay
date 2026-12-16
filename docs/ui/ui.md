@@ -139,6 +139,12 @@ and its calls stand in beneath it, each with a dot on a line of their own.
 Patchbay's own notices take no dot; the line passes them. It is how the
 transcript reads, not a preference.
 
+**What is being read stays put.** The chat follows its end, and when something in
+it folds — a command's output, a settled card — the words above stay where they
+are: the space below stays blank until what comes next fills it, the next prompt
+where the turn has ended. Scrolling up, Jump to latest and changing session end
+it.
+
 | Block | Glyph | Behavior |
 |---|---|---|
 | User message | right-aligned bubble | plain content, with what it carried as tokens among the words — a mention, a file, a snapshot, an image; an image's token shows the picture on hover or focus, as in the prompt box, and a click opens it whole in an editor tab; no picture sits in the bubble (#176); on hover, to its left: ↑ previous prompt, ↓ next prompt (each absent where there is none, its place kept), copy, and ✎ Edit where the agent can fork before the prompt (or it is the first), absent while a turn is underway — a new session opens with the prompt in its composer, nothing sent (#185, #91). A step lands the prompt at the top of the chat, unpinned. No Up/Down history in the composer: there the arrow keys move the cursor in a multi-line prompt — the prompts chip is the way back |

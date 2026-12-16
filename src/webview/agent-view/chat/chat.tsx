@@ -29,6 +29,7 @@ import { itemLook, itemSmall, subagentDoing } from "./step-state";
 import { Step } from "./step";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
 import { useAsksOutOfView } from "./asks-out-of-view";
+import { placeAfter, rowMoves, seeChat, type ChatSeen } from "./fold-hold";
 import { AskFrame } from "../../shared/ask-frame";
 import { Disclosure } from "../../shared/disclosure";
 import {
@@ -381,11 +382,64 @@ export function Chat(props: {
     setPinnedView(v);
   }, []);
   const lastScrollTop = useRef(0);
-  /** The one stick-to-tail move (instant, not smooth). */
+  const bodyRef = useRef<HTMLDivElement>(null);
+  /** The room a fold gave up, kept blank below the content. */
+  const blankRef = useRef<HTMLDivElement>(null);
+  const seen = useRef<ChatSeen | null>(null);
+  const see = useCallback(() => {
+    const el = chatRef.current;
+    const body = bodyRef.current;
+    seen.current = el === null || body === null ? null : seeChat(el, body);
+  }, []);
+  /** Where the content's own end is, whatever is blank below it. */
+  const contentEnd = (el: HTMLElement, body: HTMLElement) => Math.max(0, body.getBoundingClientRect().height - el.clientHeight);
+  /** The one jump to the tail (instant, not smooth): to the end of what there
+   * is, no blank kept. */
   const stick = useCallback(() => {
     const el = chatRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el === null) return;
+    if (blankRef.current !== null) blankRef.current.style.height = "0";
+    el.scrollTop = el.scrollHeight;
+    see();
+  }, [see]);
+  /** The row a landing put at the top, held there for as long as the view
+   * stays where the landing left it: in the frames after a jump, rows
+   * render in place of their placeholders and move what follows them, and
+   * the browser's scroll anchoring doesn't hold through them yet. Any other
+   * move of the view — the user's, or the anchoring's once it holds — lets
+   * the row go. */
+  const held = useRef<{ row: Element; offset: number; at: number } | null>(null);
+  const hold = useCallback(() => {
+    const el = chatRef.current;
+    const h = held.current;
+    if (el === null || h === null) return;
+    if (el.scrollTop !== h.at || !h.row.isConnected) {
+      held.current = null;
+      return;
+    }
+    el.scrollTop += h.row.getBoundingClientRect().top - el.getBoundingClientRect().top + h.offset;
+    h.at = el.scrollTop;
   }, []);
+  /** After the content or the chat's box changed: at the end while pinned,
+   * but what is being read never slides down. */
+  const settle = useCallback(() => {
+    const el = chatRef.current;
+    const body = bodyRef.current;
+    const blank = blankRef.current;
+    if (el === null || body === null || blank === null) return;
+    if (!pinned.current) hold();
+    const next = placeAfter({
+      rows: seen.current === null ? [] : rowMoves(seen.current, el),
+      grown: seen.current === null ? 0 : el.clientHeight - seen.current.height,
+      following: pinned.current,
+      at: { scrollTop: el.scrollTop, blank: blank.offsetHeight },
+      end: contentEnd(el, body),
+    });
+    blank.style.height = `${next.blank}px`;
+    if (pinned.current && next.blank === 0) el.scrollTop = el.scrollHeight;
+    else if (next.scrollTop !== el.scrollTop) el.scrollTop = next.scrollTop;
+    see();
+  }, [see, hold]);
 
   const grow = useCallback(() => {
     const el = chatRef.current;
@@ -408,24 +462,6 @@ export function Chat(props: {
     setLanding(item === to.item ? to : { ...to, item, offset: 0 });
   }, []);
   const goTo = useCallback((id: string) => land({ item: id, offset: 0, point: true }), [land]);
-  /** The row a landing put at the top, held there for as long as the view
-   * stays where the landing left it: in the frames after a jump, rows
-   * render in place of their placeholders and move what follows them, and
-   * the browser's scroll anchoring doesn't hold through them yet. Any other
-   * move of the view — the user's, or the anchoring's once it holds — lets
-   * the row go. */
-  const held = useRef<{ row: Element; offset: number; at: number } | null>(null);
-  const hold = useCallback(() => {
-    const el = chatRef.current;
-    const h = held.current;
-    if (el === null || h === null) return;
-    if (el.scrollTop !== h.at || !h.row.isConnected) {
-      held.current = null;
-      return;
-    }
-    el.scrollTop += h.row.getBoundingClientRect().top - el.getBoundingClientRect().top + h.offset;
-    h.at = el.scrollTop;
-  }, []);
   useLayoutEffect(() => {
     if (landing === null) return;
     // One shot: the window grew in the same render, so an item that isn't
@@ -438,6 +474,7 @@ export function Chat(props: {
     setPin(false);
     held.current = { row, offset: landing.offset, at: el.scrollTop };
     hold();
+    see();
     if (landing.point) {
       row.querySelector<HTMLElement>("[data-ask]")?.focus({ preventScroll: true });
       row.querySelector(".msg-user")?.animate(
@@ -445,7 +482,7 @@ export function Chat(props: {
         { duration: 900, easing: "ease-out" },
       );
     }
-  }, [landing, mounted, setPin, hold]);
+  }, [landing, mounted, setPin, hold, see]);
   const seenGoTo = useRef(props.goTo?.seq);
   useEffect(() => {
     if (props.goTo === null || props.goTo.seq === seenGoTo.current) return;
@@ -513,10 +550,9 @@ export function Chat(props: {
     }
   }, [mounted, grow]);
 
-  // Follow streaming output only while pinned.
-  useEffect(() => {
-    if (pinned.current) stick();
-  }, [blocks.length, blocks[blocks.length - 1], stick]);
+  // In the commit that changed the blocks, so no frame shows the view where
+  // the browser put it.
+  useLayoutEffect(settle, [blocks, settle]);
 
   // Late layout growth: block heights keep changing *after* the data-event
   // scrolls above — markdown/highlighting/mermaid render async, fonts land,
@@ -525,19 +561,20 @@ export function Chat(props: {
   // replay). The content's real size is the truth: while pinned, any growth
   // of the body — or resize of the scroller itself (composer drag) —
   // re-sticks the tail; while a landed row is held, it re-lands the row.
-  // Never otherwise: scrollback is never yanked.
+  // Otherwise scrollback is never yanked, only kept from sliding.
   const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const bodyRefs = useCallback((el: HTMLDivElement | null) => {
+    bodyRef.current = el;
+    setBody(el);
+  }, []);
   useEffect(() => {
     const el = chatRef.current;
     if (el === null || body === null) return;
-    const ro = new ResizeObserver(() => {
-      if (pinned.current) stick();
-      else hold();
-    });
+    const ro = new ResizeObserver(settle);
     ro.observe(body);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [body, stick, hold]);
+  }, [body, settle]);
 
   const sessionBlocks = active === null ? undefined : props.state.transcripts[active.id];
   const asks = useMemo(() => openAsks(sessionBlocks ?? []).map((a) => a.id), [sessionBlocks]);
@@ -683,11 +720,22 @@ export function Chat(props: {
       ref={chatRef}
       onScroll={(e) => {
         const el = e.currentTarget;
+        const body = bodyRef.current;
+        const blank = blankRef.current;
+        if (body === null || blank === null) return;
         const up = el.scrollTop < lastScrollTop.current;
+        // The browser moves the view too, for content or a box that changed,
+        // and may tell it here first: settled before it is taken for the
+        // user's own scroll.
+        if (seen.current?.content !== body.getBoundingClientRect().height || seen.current.height !== el.clientHeight) settle();
         lastScrollTop.current = el.scrollTop;
-        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < PIN_BAND_PX;
-        if (!atBottom) setPin(false);
+        const past = el.scrollTop - contentEnd(el, body);
+        if (past < -PIN_BAND_PX) setPin(false);
         else if (!up) setPin(true);
+        // scrolled up out of a blank, it goes as it leaves the view: taken
+        // at once, the chat would move by more than was scrolled
+        if (past < blank.offsetHeight - 1) blank.style.height = `${Math.max(0, past)}px`;
+        see();
       }}
       onWheel={(e) => {
         if (e.deltaY < 0) setPin(false);
@@ -697,7 +745,7 @@ export function Chat(props: {
       {/* .chat-body exists so the ResizeObserver above has a content-sized
           element to watch — a scroller's own box never reflects its
           content's height. */}
-      <div className="chat-body" ref={setBody}>
+      <div className="chat-body" ref={bodyRefs}>
       {hidden > 0 && (
         <div ref={setSentinel} className="py-1 text-center text-[11px] text-muted-foreground">
           <Icon name="loading" spin /> loading earlier messages…
@@ -765,6 +813,7 @@ export function Chat(props: {
         />
       )}
       </div>
+      <div ref={blankRef} aria-hidden />
       {/* The way back to the tail, whenever unpinned: a corner nav
           control, not a banner — long transcripts make the manual scroll
           back genuinely tedious, and during a live turn the same control

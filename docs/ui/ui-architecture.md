@@ -653,6 +653,24 @@ visible read-out of pin state. Because it is present during plain scrollback rea
 too, it is a corner nav control, dimmed at rest — never a centered banner in the
 reading path.
 
+**Following never slides the words down** *(decided 2026-12-16, #222)*. New
+content moves the view up to the new end; a fold — a command's output, a settled
+card, a run — makes the content shorter, and held to its end the whole chat would
+drop by that much. So the first row in view keeps its place, and the room the fold
+gave up stays blank below the content until what comes next fills it. A turn that
+ends in a blank leaves it for the next prompt. The same holds for a user reading
+back near the end, whom the browser would push down.
+
+- `fold-hold.ts` decides the place, pure, from how the rows that were in view moved.
+  Only a fold makes a blank: not a taller viewport, not a width that lays every row
+  out anew, not a row drawn smaller than the placeholder it had.
+- The blank is its own element after the body, so it never counts as content. The
+  end of the content, not of the blank, decides the pin.
+- The user's own scroll up takes the blank as it leaves the view, so the chat moves
+  by what was scrolled and no more. Jump to latest and a session switch drop it.
+- A scroll event can come from the browser for a change not yet settled; the handler
+  settles first, or a row opened by hand reads as the user scrolling away.
+
 #### Hydration delivery (orchestrator side, recorded here for the seam)
 
 `session/load` replay is a bounded window (request sent → RPC resolved). Streaming
