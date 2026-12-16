@@ -18,6 +18,14 @@ record heritage:
   SDK 1.x client API. See src/orchestrator/webview-host.ts and
   src/orchestrator/pool.ts for the in-source acknowledgements.
 
+  opencode-sidecar (https://github.com/Cadogy/opencode-sidecar)
+  Copyright (c) 2026 Charles Knapp
+  Licensed under the MIT License.
+
+  Specifically: the chat's timeline, the layout of its tool calls, the
+  sub-agent's card and the strip for a request waiting on the user were
+  designed after studying its interface. No code was taken from it.
+
 --------------------------------------------------------------------------------
 
 This product bundles the following third-party file, unmodified:

@@ -37,6 +37,11 @@ pinned to the top.
   longer reads "cancelled" (#213). An agent that dies while Patchbay is sending
   it something no longer leaves an uncaught error (#220).
 
+The timeline, the tool calls, the sub-agent's card and the request strip were
+designed after studying
+[opencode-sidecar](https://github.com/Cadogy/opencode-sidecar). Thanks to
+@charlesknapp.
+
 ## 1.4.3 — 2026-12-16
 
 Answered decision cards fold to one line, and a window reopens on the chat
