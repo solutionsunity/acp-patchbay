@@ -6,6 +6,8 @@ import { assertKind } from "./support/assert-kind";
 import {
   deriveTranscript,
   formatDuration,
+  itemId,
+  rowHolding,
   TOOL_RUN_MIN,
   diffTotal,
   thoughtTail,
@@ -145,10 +147,60 @@ describe("deriveTranscript: grouping (sequential tool-call runs)", () => {
     expect(items.map((i) => i.kind)).toEqual(["single", "single", "single", "toolRun"]);
   });
 
-  it("a trailing live run still groups (the summary row carries the in-flight call)", () => {
-    const { items } = deriveTranscript([tool("t1"), tool("t2"), tool("t3", { status: "in_progress" })], true, DEFAULT_PREFERENCES);
-    expect(items).toHaveLength(1);
-    expect(items[0]?.kind).toBe("toolRun");
+  describe("the run a live turn is at", () => {
+    const calls = (n: number, open: readonly number[] = []) =>
+      Array.from({ length: n }, (_, i) => tool(`t${i + 1}`, open.includes(i + 1) ? { status: "in_progress" } : {}));
+    const ask = { kind: "permission", id: "ask", resolution: null } as ChatBlock;
+    const read = (blocks: ChatBlock[], live = true, kept: readonly string[] = []) =>
+      deriveTranscript(blocks, live, DEFAULT_PREFERENCES, undefined, new Set(kept)).items.map((i) =>
+        i.kind === "toolRun" ? `${i.calls[0]!.id}…${i.calls.at(-1)!.id}` : itemId(i),
+      );
+
+    it("keeps its last three calls in view, and folds what ended before them", () => {
+      expect(read(calls(3))).toEqual(["t1", "t2", "t3"]);
+      expect(read(calls(6))).toEqual(["t1…t3", "t4", "t5", "t6"]);
+      expect(read(calls(7))).toEqual(["t1…t4", "t5", "t6", "t7"]);
+    });
+
+    it("shows the calls of a gap too short to fold", () => {
+      expect(read(calls(5))).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+    });
+
+    it("shows a call still running in its place, however far back", () => {
+      expect(read(calls(10, [2, 10]))).toEqual(["t1", "t2", "t3…t7", "t8", "t9", "t10"]);
+      expect(read(calls(12, [4]))).toEqual(["t1…t3", "t4", "t5…t9", "t10", "t11", "t12"]);
+    });
+
+    it("a call blocked by permission is over, whatever status it was left in", () => {
+      const blocks = calls(6);
+      blocks[1] = tool("t2", { status: "pending", denied: true });
+      expect(read(blocks)).toEqual(["t1…t3", "t4", "t5", "t6"]);
+    });
+
+    it("folds whole once anything follows it, or the turn ends", () => {
+      expect(read([...calls(6, [2]), text("a")])).toEqual(["t1…t6", "a"]);
+      expect(read(calls(6), false)).toEqual(["t1…t6"]);
+    });
+
+    it("a request about its last call is no step past it; the next call is", () => {
+      expect(read([...calls(6, [6]), ask])).toEqual(["t1…t3", "t4", "t5", "t6", "ask"]);
+      expect(read([...calls(6), ask, tool("n1")])).toEqual(["t1…t6", "ask", "n1"]);
+    });
+
+    it("a call the user opened stays where it is, in a run gone by too", () => {
+      expect(read(calls(9), true, ["t4"])).toEqual(["t1…t3", "t4", "t5", "t6", "t7", "t8", "t9"]);
+      expect(read([...calls(9), text("a")], true, ["t4"])).toEqual(["t1…t3", "t4", "t5…t9", "a"]);
+    });
+
+    it("a fold keeps its name as it grows, and as the run folds whole", () => {
+      const first = (n: number, live: boolean) => itemId(deriveTranscript(calls(n), live, DEFAULT_PREFERENCES).items[0]!);
+      expect([first(6, true), first(9, true), first(9, false)]).toEqual(["run-t1", "run-t1", "run-t1"]);
+    });
+
+    it("a row gone into a fold is found there", () => {
+      const { items } = deriveTranscript(calls(9), false, DEFAULT_PREFERENCES);
+      expect([rowHolding(items, "t5"), rowHolding(items, "run-t3"), rowHolding(items, "run-t1"), rowHolding(items, "gone")]).toEqual(["run-t1", "run-t1", "run-t1", null]);
+    });
   });
 
   it("a command routed past grouped stands alone and splits the run around it — still counted (#96)", () => {
@@ -183,7 +235,7 @@ describe("deriveTranscript: the live-block contract (stream/end)", () => {
     expect(at([command, own])).toBe("t1");
     expect(at([command, own, ask])).toBe("t1");
     expect(at([command, own, text("a")])).toBe("a");
-    expect(at([tool("r1"), tool("r2"), tool("r3")])).toBe("run-r1");
+    expect(at([tool("r1"), tool("r2"), tool("r3")])).toBe("r3");
     expect(at([command, own], false)).toBeNull();
   });
 

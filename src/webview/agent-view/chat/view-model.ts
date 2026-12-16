@@ -28,7 +28,7 @@ import {
 } from "../../../shared/protocol";
 import { joinsRuns, toolCallDisplay, type ToolDisplayPreference } from "../../../shared/tool-display";
 import type { PatchbaySessionId } from "../../../shared/ids";
-import { itemLook } from "./step-state";
+import { callState, itemLook } from "./step-state";
 
 /** One delegation to a sub-agent, where it was handed over: what went there
  * and what came back. The wire links neither, so a reply goes by who sent it
@@ -50,6 +50,16 @@ export type TranscriptItem =
 /** An item's identity: its row's key, and what a reading position names. */
 export function itemId(item: TranscriptItem): string {
   return item.kind === "single" ? item.block.id : item.id;
+}
+
+/** A run is named by its first call, so it keeps its name as calls join it. */
+const runId = (first: ToolCallBlock) => `run-${first.id}`;
+
+/** The row a reading position names now: calls fold into a run, and one run
+ * into another, as a turn goes on. Null when nothing holds it. */
+export function rowHolding(items: readonly TranscriptItem[], id: string): string | null {
+  const row = items.find((item) => itemId(item) === id || (item.kind === "toolRun" && item.calls.some((call) => call.id === id || runId(call) === id)));
+  return row === undefined ? null : itemId(row);
 }
 
 /** Where an item sits on its turn's line: whether the line runs on from it
@@ -171,6 +181,10 @@ function embeddedTerminalIds(blocks: readonly ChatBlock[]): ReadonlySet<string> 
  * Deliberate threshold, not a tunable. */
 export const TOOL_RUN_MIN = 3;
 
+/** How many of its last calls a run keeps in view while the turn is at it:
+ * what just happened, and whether it worked. */
+const RUN_TAIL = 3;
+
 const FILE_TOUCHING: ReadonlySet<ToolCallKind> = new Set(["edit", "delete", "move"]);
 
 /** Whether the session's turn is live — on the wire, started and not yet
@@ -183,12 +197,14 @@ export function turnLive(state: Pick<AgentViewState, "activeTurn">, patchbaySess
 
 /** `prefs` routes each call's kind to its display: a call whose step ends
  * grouping stands alone and ends the run before it. `ownSubagent` finds the
- * sub-agents this transcript's session started. */
+ * sub-agents this transcript's session started. `kept` are the calls the
+ * user opened where they stand: none folds away while it is read. */
 export function deriveTranscript(
   blocks: readonly ChatBlock[],
   live: boolean,
   prefs: Pick<PreferencesView, ToolDisplayPreference>,
   ownSubagent: (id: PatchbaySessionId) => SubagentView | undefined = () => undefined,
+  kept: ReadonlySet<string> = new Set(),
 ): TranscriptView {
   const items: TranscriptItem[] = [];
   const rollups = new Map<string, TurnRollup>();
@@ -219,15 +235,29 @@ export function deriveTranscript(
     passed = [];
   };
 
-  // current run of back-to-back tool calls (render arrangement)
+  // current run of back-to-back tool calls (render arrangement), and the
+  // permission requests about its last one. While the turn is at the run, its
+  // last calls and those still running stand in their places; what ended
+  // around them folds, each gap on its own. Gone by, it folds whole.
   let run: ToolCallBlock[] = [];
-  const flushRun = () => {
-    if (run.length >= TOOL_RUN_MIN) {
-      push({ kind: "toolRun", id: `run-${run[0]!.id}`, calls: run });
-    } else {
-      for (const block of run) push({ kind: "single", block });
-    }
+  let asks: ChatBlock[] = [];
+  const flushRun = (current: boolean) => {
+    let gap: ToolCallBlock[] = [];
+    const flushGap = () => {
+      if (gap.length >= TOOL_RUN_MIN) push({ kind: "toolRun", id: runId(gap[0]!), calls: gap });
+      else for (const block of gap) push({ kind: "single", block });
+      gap = [];
+    };
+    run.forEach((block, i) => {
+      const stands = kept.has(block.id) || (current && (i >= run.length - RUN_TAIL || callState(block).look === "running"));
+      if (!stands) return void gap.push(block);
+      flushGap();
+      push({ kind: "single", block });
+    });
+    flushGap();
+    for (const block of asks) push({ kind: "single", block });
     run = [];
+    asks = [];
   };
 
   // current turn segment (rollup source) — a turn spans from the previous
@@ -269,7 +299,7 @@ export function deriveTranscript(
         if (latest !== undefined) latest.current = false;
         const card: SubagentCardItem = { kind: "subagentCard", id: `card-${block.id}`, subagent, messages: [block], current: true };
         cards.set(subagent.id, card);
-        flushRun();
+        flushRun(false);
         push(card);
         continue;
       }
@@ -285,11 +315,16 @@ export function deriveTranscript(
         }
       }
       if (joinsRuns(toolCallDisplay(block.toolKind, prefs))) {
+        if (asks.length > 0) flushRun(false);
         run.push(block);
         continue;
       }
     }
-    flushRun();
+    if (block.kind === "permission" && run.length > 0) {
+      asks.push(block);
+      continue;
+    }
+    flushRun(false);
     push({ kind: "single", block });
     if (block.kind === "diff") {
       // the fs/write gate's own card: an agent file write even when no
@@ -310,7 +345,7 @@ export function deriveTranscript(
       resetTurn();
     }
   }
-  flushRun();
+  flushRun(live);
 
   const last = blocks[blocks.length - 1];
   const liveBlockId =

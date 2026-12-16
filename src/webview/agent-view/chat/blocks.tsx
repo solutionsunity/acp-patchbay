@@ -630,6 +630,12 @@ export function ToolCallCard({
   const send = useActions();
   const display = toolCallDisplay(block.toolKind, useContext(ToolDisplayPrefs));
   const [manual, setManual] = useState<boolean | null>(null);
+  const keep = useContext(KeepCall);
+  useEffect(() => {
+    if (manual !== true) return;
+    keep(block.id, true);
+    return () => keep(block.id, false);
+  }, [manual, keep, block.id]);
   const rows = toolFileRows(block);
   const total = diffTotal(rows);
   const diffRows = rows.filter((r) => r.diff !== null);
@@ -909,6 +915,12 @@ export const TerminalBlocks = createContext<ReadonlyMap<string, TerminalBlock>>(
 /** The preferences that route each tool kind to its display step. */
 export const ToolDisplayPrefs = createContext<Pick<PreferencesView, ToolDisplayPreference>>(DEFAULT_PREFERENCES);
 
+/** Told of a call the user opened where it stands, and when they close it or
+ * it goes: it stays out of the folds meanwhile. Not told of one inside an
+ * opened run, which is in a fold already. */
+export const KeepCall = createContext<(callId: string, kept: boolean) => void>(() => {});
+const inRun = () => {};
+
 /** How a call stands, at its line's end, by the commands it ran too. */
 function CallEnd({ call, terminals }: { call: ToolCallBlock; terminals: readonly string[] }) {
   const blocks = useContext(TerminalBlocks);
@@ -941,60 +953,48 @@ function EmbeddedTerminal({ terminalId, callTitle }: { terminalId: string; callT
   return <CommandBox block={block} line={callTitle} />;
 }
 
-/** A run of back-to-back tool calls, collapsed to one summary row so a
- * search-heavy turn doesn't bury the prose — expandable to the individual
- * cards, order intact. The in-flight call's title stays visible on the
- * summary so a live run never reads as a stall. Folded it is one step of
- * its turn; opened, each call is its own, under a header that is none. */
+/** Back-to-back tool calls collapsed to one summary row, so a search-heavy
+ * turn doesn't bury the prose — expandable to the individual calls, order
+ * intact. One still running in a run the turn has gone past is named on the
+ * summary. One step of its turn, folded or open: the calls it opens to hang on
+ * a line of their own beneath it, so where the run ends shows. */
 export function ToolRunCard({
   calls,
-  latest,
   patchbaySessionId,
   roots,
   up,
   down,
 }: {
   calls: readonly ToolCallBlock[];
-  /** Nothing has followed the run in its turn, which is still going. */
-  latest: boolean;
   patchbaySessionId: PatchbaySessionId;
   roots: readonly string[];
 } & LinePlace) {
   const [open, setOpen] = useState(false);
-  const weightedIcon = (
-    <span className={WEIGHT_CLASS[heaviestWeight(calls)]}>
-      <Icon name="tools" />
-    </span>
-  );
-  if (open) {
-    return (
-      <>
-        <Step look={null} up={up} down={up}>
-          <div className="tool-hd cursor-pointer" onClick={headerClick(() => setOpen(false))}>
-            {weightedIcon} {calls.length} tool calls{" "}
-            <Disclosure open={true} onToggle={() => setOpen(false)} label="Collapse the tool calls" />
-          </div>
-        </Step>
-        {calls.map((c, i) => (
-          <Step key={c.id} look={callState(c).look} up={up || i > 0} down={down || i < calls.length - 1}>
-            <ToolCallCard block={c} latest={latest && i === calls.length - 1} patchbaySessionId={patchbaySessionId} roots={roots} />
-          </Step>
-        ))}
-      </>
-    );
-  }
   const state = runState(calls);
   const running = calls.find((c) => callState(c).look === "running");
   return (
     <Step look={state.look} up={up} down={down}>
-      <div className="tool-hd cursor-pointer" onClick={headerClick(() => setOpen(true))}>
-        {weightedIcon}
+      <div className="tool-hd cursor-pointer" onClick={headerClick(() => setOpen(!open))}>
+        <span className={WEIGHT_CLASS[heaviestWeight(calls)]}>
+          <Icon name="tools" />
+        </span>
         <span className="title min-w-0 flex-1 truncate" title={calls.map((c) => c.title).join("\n")}>
           {calls.length} tool calls{running !== undefined ? ` — ${running.title}` : ""}
         </span>
-        <Disclosure open={false} onToggle={() => setOpen(true)} label="Show each tool call" />
+        <Disclosure open={open} onToggle={() => setOpen(!open)} label={open ? "Collapse the tool calls" : "Show each tool call"} />
         <StateTag {...state} />
       </div>
+      {open && (
+        <KeepCall.Provider value={inRun}>
+          <div className="run-calls">
+            {calls.map((c, i) => (
+              <Step key={c.id} look={callState(c).look} up={i > 0} down={i < calls.length - 1}>
+                <ToolCallCard block={c} latest={false} patchbaySessionId={patchbaySessionId} roots={roots} />
+              </Step>
+            ))}
+          </div>
+        </KeepCall.Provider>
+      )}
     </Step>
   );
 }

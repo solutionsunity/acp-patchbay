@@ -344,6 +344,10 @@ A turn's steps hang on one line, each with a dot that says how it stands
   (`view-model.ts`): from a turn's first step to its last, past what is no step,
   never across a prompt or a turn's end. It is derived over the whole
   transcript, so mounting a window of it changes nothing.
+- **An opened run is a group** *(decided 2026-12-16, #218, superseding its calls
+  taking the run's place on the turn's line)*: it stays the one step it was, and
+  its calls hang on an indented line beneath it. On the turn's own line the run
+  lost its dot as it opened, and nothing showed where it ended.
 - **Drawing** is `step.tsx` and its styles. A row paints nothing outside its own
   box (`content-visibility`), so a row the line reaches takes the gap above into
   itself and neighbors' pieces meet at the shared edge. The dot is placed by
@@ -419,6 +423,20 @@ and the dot says which step is. A title is given to the dots that alone carry a 
   closed card, uncollapsed — so a combination that can't show (an open card in a
   closed group) can't be chosen. An open card always shows its whole title; a
   title clipped on a closed card shows whole on hover.
+
+- **The run a live turn is at stays readable** *(decided 2026-12-16, #218)*. Folded
+  whole, the run would hide the one thing worth watching: what just happened, and
+  whether it worked. So only calls that ended fold, and not the last three; one
+  still running stands in its place, however far back — a long-running early
+  command holds its own row, not the whole run open. The transcript's one pass
+  (`view-model.ts`) gives what stands rows of its own and each gap a fold, so the
+  line, the dots and a row's identity need no second rule: a call keeps its row,
+  and what is open in it, from its first moment until it folds. A permission
+  request is about the run's last call, not a step past it. Nothing folds away
+  while it is read: a call opened by hand says so (`KeepCall`) and stands until it
+  is closed, in a run gone by too. The last three stay when nothing is running
+  either: between two calls nothing runs for a moment, and the run would fold and
+  unfold at each.
 
 #### Thinking / reasoning feed
 

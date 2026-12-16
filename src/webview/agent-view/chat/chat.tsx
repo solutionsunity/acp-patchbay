@@ -24,7 +24,7 @@ import { count } from "../../../shared/count";
 import { promptEdit } from "../../../shared/prompt-edit";
 import { loadedHere } from "../../../shared/session-list";
 import { forkRefusal, sessionOffers } from "../../../shared/session-offers";
-import { formatDuration, itemId, type TranscriptView, type TurnRollup } from "./view-model";
+import { formatDuration, itemId, rowHolding, type TranscriptView, type TurnRollup } from "./view-model";
 import { itemLook } from "./step-state";
 import { Step } from "./step";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
@@ -249,7 +249,6 @@ const MemoToolRun = memo(
   ToolRunCard,
   (a, b) =>
     a.patchbaySessionId === b.patchbaySessionId &&
-    a.latest === b.latest &&
     a.roots === b.roots &&
     a.up === b.up &&
     a.down === b.down &&
@@ -394,10 +393,11 @@ export function Chat(props: {
   // gone to flashes once so the eye finds it.
   const [landing, setLanding] = useState<(ReadingPosition & { flash: boolean }) | null>(null);
   const land = useCallback((to: ReadingPosition & { flash: boolean }) => {
-    const size = windowHolding(itemsRef.current.map(itemId), to.item);
-    if (size === null) return;
+    const item = rowHolding(itemsRef.current, to.item);
+    const size = item === null ? null : windowHolding(itemsRef.current.map(itemId), item);
+    if (item === null || size === null) return;
     setMounted((c) => Math.max(c, size));
-    setLanding(to);
+    setLanding(item === to.item ? to : { ...to, item, offset: 0 });
   }, []);
   const goTo = useCallback((id: string) => land({ item: id, offset: 0, flash: true }), [land]);
   /** The row a landing put at the top, held there for as long as the view
@@ -697,7 +697,7 @@ export function Chat(props: {
         const place = line.get(id);
         const shown =
           item.kind === "toolRun" ? (
-            <MemoToolRun calls={item.calls} latest={id === latestItemId} patchbaySessionId={transcriptId} roots={props.state.workspaceRoots} {...place!} />
+            <MemoToolRun calls={item.calls} patchbaySessionId={transcriptId} roots={props.state.workspaceRoots} {...place!} />
           ) : item.kind === "subagentCard" ? (
             <MemoSubagentCard subagent={item.subagent} messages={item.messages} current={item.current} root={active.id} />
           ) : item.block.kind === "turnEnd" ? (
@@ -723,7 +723,7 @@ export function Chat(props: {
           );
         return (
           <div key={id} className={`chat-row${place?.up ? " joined" : ""}`} data-item={id}>
-            {/* A run draws its own steps: one folded, one per call opened. */}
+            {/* A run draws its own step, and beneath it one per call once opened. */}
             {place === undefined || item.kind === "toolRun" ? (
               shown
             ) : (

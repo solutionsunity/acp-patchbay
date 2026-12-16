@@ -1544,7 +1544,7 @@ for (const theme of themesOf("timeline")) {
   // step's words; a prompt and a turn's end break the line.
   const drawn = () =>
     p.evaluate(() => {
-      const steps = [...document.querySelectorAll(".chat .step")].map((el) => {
+      const read = (el) => {
         const mark = el.querySelector(".step-mark");
         const walker = document.createTreeWalker(el.querySelector(".step-body"), NodeFilter.SHOW_TEXT, (n) => (n.data.trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT));
         const range = document.createRange();
@@ -1552,11 +1552,13 @@ for (const theme of themesOf("timeline")) {
         const words = range.getClientRects()[0];
         const dot = mark.firstElementChild?.getBoundingClientRect();
         return { top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom, up: mark.classList.contains("up"), down: mark.classList.contains("down"), off: dot === undefined ? 0 : Math.abs((dot.top + dot.bottom) / 2 - (words.top + words.bottom) / 2) };
-      });
+      };
+      // the turns' own steps, and each opened run's on its line
+      const lines = [[...document.querySelectorAll(".chat-row > .step")], ...[...document.querySelectorAll(".run-calls")].map((el) => [...el.children])].map((els) => els.map(read));
       return {
-        broken: steps.filter((s, i) => (s.down && (steps[i + 1]?.up !== true || Math.abs(steps[i + 1].top - s.bottom) > 0.5)) || (s.up && steps[i - 1]?.down !== true)).length,
-        ends: steps.filter((s) => !s.up).length,
-        off: Math.max(...steps.map((s) => s.off)),
+        broken: lines.flatMap((steps) => steps.filter((s, i) => (s.down && (steps[i + 1]?.up !== true || Math.abs(steps[i + 1].top - s.bottom) > 0.5)) || (s.up && steps[i - 1]?.down !== true))).length,
+        ends: lines.flat().filter((s) => !s.up).length,
+        off: Math.max(...lines.flat().map((s) => s.off)),
       };
     });
   const whole = await drawn();
@@ -1572,12 +1574,62 @@ for (const theme of themesOf("timeline")) {
   const inset = await p.$eval(".settled-line .subject", (el) => el.getBoundingClientRect().left - el.closest(".card").getBoundingClientRect().left);
   check(`[${theme}] a folded card's words stand in from its edge like any card's (${inset}px)`, inset === 11);
   await p.click('.tool-hd button[aria-label="Show each tool call"]');
-  const opened = folded.replace("warn", "- ok ok warn err");
-  check(`[${theme}] an opened run gives each call its own dot (${await dots()})`, (await dots()) === opened);
+  const opened = folded.replace("warn", "warn ok ok warn err");
+  check(`[${theme}] an opened run keeps its dot and gives each call its own (${await dots()})`, (await dots()) === opened);
   const openedLine = await drawn();
-  check(`[${theme}] and the line runs on through it (${openedLine.broken} broken, ${openedLine.ends} lines)`, openedLine.broken === 0 && openedLine.ends === 2);
+  check(`[${theme}] the turn's line runs on past it, its calls on one of their own (${openedLine.broken} broken, ${openedLine.ends} lines)`, openedLine.broken === 0 && openedLine.ends === 3 && openedLine.off <= 1.5);
+  const stands = await p.evaluate(() => [...document.querySelectorAll(".run-calls .step-dot")].map((el) => el.getBoundingClientRect().left - document.querySelector(".chat-row > .step .step-dot").getBoundingClientRect().left));
+  check(`[${theme}] and stand in from the turn's (${[...new Set(stands.map(Math.round))]}px)`, stands.every((x) => x > 12));
   await p.mouse.move(0, 0);
   await p.screenshot({ path: `${OUT}/timeline-opened-${theme}.png`, fullPage: true });
+  await p.close();
+}
+
+for (const theme of themesOf("live-run")) {
+  // ── #218: the run a live turn is at keeps its latest calls in view ──
+  const p = await page(browser, theme, { width: 420, height: 900 });
+  const state = agentViewState({ live: true });
+  const prompt = { kind: "user", id: "u1", parts: [{ kind: "text", text: "find the flaky test" }] };
+  await renderView(p, "agent-view", { ...state, transcripts: { ...state.transcripts, s1: [prompt] } });
+  await p.waitForSelector(".chat .msg-user");
+  const patch = (...events) => p.evaluate((evs) => window.__patch(evs), events.map((e) => ({ patchbaySessionId: "s1", ...e })));
+  const call = (n, status = "completed", over = {}) => ({
+    kind: "toolCallUpserted", blockId: `c${n}`, title: `Step ${n}`, status, toolKind: "read",
+    content: [{ kind: "text", text: `what step ${n} found` }], ...over,
+  });
+  const rows = () => p.$$eval(".chat [data-item] .tool-hd", (els) => els.map((el) => el.querySelector(".title")?.textContent ?? el.textContent.trim()).join(" | "));
+  const reads = async (want, what) => {
+    await p.waitForFunction((w) => [...document.querySelectorAll(".chat [data-item] .tool-hd")].map((el) => el.querySelector(".title")?.textContent ?? el.textContent.trim()).join(" | ") === w, want, { timeout: 3000 }).catch(() => {});
+    const got = await rows();
+    check(`[${theme}] ${what} (${got})`, got === want);
+  };
+  await patch(call(1), call(2, "in_progress", { title: "npm run dev", toolKind: "execute", content: [{ kind: "terminal", terminalId: "dev" }] }), { kind: "terminalStarted", blockId: "term-block-dev", command: null }, call(3), call(4), call(5), call(6));
+  await reads("Step 1 | npm run dev | Step 3 | Step 4 | Step 5 | Step 6", "a gap too short to fold shows its calls");
+  await patch({ kind: "terminalOutputArrived", blockId: "term-block-dev", text: "ready on 3000\n", replaces: false }, call(7), call(8, "failed"), call(9), call(10, "in_progress"));
+  await reads("Step 1 | npm run dev | 5 tool calls | Step 8 | Step 9 | Step 10", "one still running stands in its place, the last three too, the rest folded between");
+  check(`[${theme}] a command running in a run shows what it prints`, (await p.locator(".tool-call", { hasText: "npm run dev" }).locator(".shell").innerText()).includes("ready on 3000"));
+  const breaks = await p.$$eval(".chat [data-item]:not([data-item=u1]) .step-mark", (els) => els.filter((el, i) => (i > 0 && !el.classList.contains("up")) || (i < els.length - 1 && !el.classList.contains("down"))).length);
+  check(`[${theme}] the line runs through them all (${breaks} breaks)`, breaks === 0);
+  await settled(p);
+  await p.mouse.move(0, 0);
+  await p.screenshot({ path: `${OUT}/live-run-${theme}.png`, fullPage: true });
+
+  // a fold opened by hand stays open as calls join it
+  await p.locator(".tool-hd", { hasText: "5 tool calls" }).click();
+  await patch(call(10), call(11));
+  await reads("Step 1 | npm run dev | 6 tool calls | Step 3 | Step 4 | Step 5 | Step 6 | Step 7 | Step 8 | Step 9 | Step 10 | Step 11", "an opened fold stays open as a call joins it");
+  await p.locator(".tool-hd", { hasText: "6 tool calls" }).click();
+
+  // what the user has open doesn't fold away under them
+  await p.locator(".tool-call", { hasText: "Step 9" }).locator(".codicon").first().click();
+  await p.locator("text=what step 9 found").waitFor();
+  await patch(call(12), call(13), call(14));
+  await reads("Step 1 | npm run dev | 6 tool calls | Step 9 | Step 10 | Step 11 | Step 12 | Step 13 | Step 14", "a call opened by hand stays, open, as the run goes on");
+  check(`[${theme}] and its details stay up`, await p.locator("text=what step 9 found").isVisible());
+  await patch({ kind: "terminalExited", blockId: "term-block-dev", exitCode: 0 }, { kind: "toolCallUpserted", blockId: "c2", status: "completed" }, { kind: "agentTextDelta", blockId: "said", text: "Found it." });
+  await reads("8 tool calls | Step 9 | 5 tool calls", "once the turn moves on the run folds, around the call still open");
+  await p.locator(".tool-call", { hasText: "Step 9" }).locator(".tool-hd .codicon").first().click();
+  await reads("14 tool calls", "and whole once that is closed");
   await p.close();
 }
 

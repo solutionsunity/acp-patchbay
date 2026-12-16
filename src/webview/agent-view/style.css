@@ -691,7 +691,7 @@ body {
 }
 
 .chat-row.joined > .step:first-child,
-.step + .step {
+.run-calls > .step {
   padding-top: var(--row-gap);
 }
 
@@ -717,6 +717,12 @@ body {
   position: relative;
   top: 0.25em;
   margin-block: -0.25em 0.25em;
+}
+
+/* an opened run's calls, on a line of their own: the turn's goes on past them */
+.run-calls {
+  display: flex;
+  flex-direction: column;
 }
 
 .step-mark {

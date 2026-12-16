@@ -191,10 +191,11 @@ export function PreferencesSection(props: {
         title="Tool calls"
         help="How a kind of tool call sits in the conversation — the kind is ACP's, and the agent
         decides which kind each call is (hover a row for what it usually covers). Grouped folds three
-        or more calls in a row into one line you can open. Each later step adds one thing: a card per call, then its
-        whole title even while closed, then the card open on what the agent showed — for a shell
-        command, usually its output. An agent that shortens its own titles still shows them shortened. A
-        click opens or closes any card either way."
+        or more calls in a row into one line you can open; while the agent is at them, the last three and
+        any still running stay in view. Each later step adds one thing: a line per call, then its whole
+        title even while closed, then the call open on what the agent showed — for a shell command,
+        usually its output. An agent that shortens its own titles still shows them shortened. A click
+        opens or closes any call either way."
       >
         {TOOL_DISPLAY_ROUTES.map((route) => (
           <Field key={route.kind} label={TOOL_KINDS[route.kind].label} hint={TOOL_KINDS[route.kind].hint}>

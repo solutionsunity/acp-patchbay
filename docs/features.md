@@ -204,6 +204,9 @@ deliverable.
 
 - Responses stream live, including tool calls, thoughts, and plans as the agent
   reports them.
+- While the agent works through many tool calls in a row, the user sees the
+  latest ones and any still running; the finished ones before them fold away, and
+  all of them once the agent moves on.
 - A tool call shows what the tool produced as the agent presented it —
   output, images, embedded files — with the exact arguments and raw result
   one click away. So are a finished command's output and the change a small edit

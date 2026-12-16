@@ -9,14 +9,14 @@
 import { FailuresOfAgent, ReportFailure } from "../shared/report-failure";
 import { crashOf } from "../shared/shown-failures";
 import { restartOffered } from "../shared/agent-work";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attaching, type AgentViewState, type PlanView, type PromptSuggestionView, type SubagentView, type UserBlock } from "../../shared/protocol";
 import { loadedHere } from "../../shared/session-list";
 import { elsewhere, sessionMark, waitingOn } from "../../shared/attention";
 import { useActions } from "../shared/actions";
 import { Icon } from "../shared/icon";
 import { Chat } from "./chat/chat";
-import { SessionLinks } from "./chat/blocks";
+import { KeepCall, SessionLinks } from "./chat/blocks";
 import { ownSubagent, subagentAncestors, subagentName } from "./subagent-controls";
 import { deriveTranscript, EMPTY_TRANSCRIPT, turnLive } from "./chat/view-model";
 import { Composer } from "./composer/composer";
@@ -90,6 +90,18 @@ export function App({
   // The open session's agent — what its roots chip is judged against.
   const activeMatrix = active !== null ? activeAgent?.capabilities : undefined;
 
+  // The tool calls the user has open where they stand, so none folds away
+  // under them: its card says so, and takes it back.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const keepCall = useCallback((id: string, keep: boolean) => {
+    setKept((was) => {
+      const now = new Set(was);
+      if (keep) now.add(id);
+      else now.delete(id);
+      return now;
+    });
+  }, []);
+
   // The one transcript derivation (view-model.ts), hoisted here because
   // siblings consume it: Chat renders the items/rollups, the read-out strip
   // and the composer's stats strip the same pass's session totals.
@@ -98,15 +110,15 @@ export function App({
   // `?? {}` guards snapshots minted before the field existed.
   const roster = active !== null ? ((state.subagents ?? {})[active.id] ?? NO_SUBAGENTS) : NO_SUBAGENTS;
   const derived = useMemo(
-    () => (blocks.length > 0 ? deriveTranscript(blocks, activeLive, state.preferences, ownSubagent(roster, active?.id)) : EMPTY_TRANSCRIPT),
-    [blocks, activeLive, state.preferences, roster, active?.id],
+    () => (blocks.length > 0 ? deriveTranscript(blocks, activeLive, state.preferences, ownSubagent(roster, active?.id), kept) : EMPTY_TRANSCRIPT),
+    [blocks, activeLive, state.preferences, roster, active?.id, kept],
   );
   const viewed = viewing !== null && viewing.session === active?.id ? (roster.find((s) => s.id === viewing.subagent) ?? null) : null;
   const viewedBlocks = viewed !== null ? (state.transcripts[viewed.id] ?? []) : [];
   const viewedLive = viewed?.state?.state === "running";
   const viewedDerived = useMemo(
-    () => (viewedBlocks.length > 0 ? deriveTranscript(viewedBlocks, viewedLive, state.preferences, ownSubagent(roster, viewed?.id)) : EMPTY_TRANSCRIPT),
-    [viewedBlocks, viewedLive, state.preferences, roster, viewed?.id],
+    () => (viewedBlocks.length > 0 ? deriveTranscript(viewedBlocks, viewedLive, state.preferences, ownSubagent(roster, viewed?.id), kept) : EMPTY_TRANSCRIPT),
+    [viewedBlocks, viewedLive, state.preferences, roster, viewed?.id, kept],
   );
   // Inside the transcript, the session and its sub-agents are links: each
   // opens its own transcript here, the session's its own again.
@@ -252,15 +264,17 @@ export function App({
           </div>
         )}
         <SessionLinks.Provider value={links}>
-          <Chat
-            state={state}
-            activeSession={active}
-            blocks={viewed !== null ? viewedBlocks : blocks}
-            derived={viewed !== null ? viewedDerived : derived}
-            onNewChat={newChat}
-            goTo={goTo}
-            {...(viewed !== null && active !== null ? { subagent: { view: viewed, path: [active.id, ...subagentAncestors(roster, viewed).map((s) => s.id)] } } : {})}
-          />
+          <KeepCall.Provider value={keepCall}>
+            <Chat
+              state={state}
+              activeSession={active}
+              blocks={viewed !== null ? viewedBlocks : blocks}
+              derived={viewed !== null ? viewedDerived : derived}
+              onNewChat={newChat}
+              goTo={goTo}
+              {...(viewed !== null && active !== null ? { subagent: { view: viewed, path: [active.id, ...subagentAncestors(roster, viewed).map((s) => s.id)] } } : {})}
+            />
+          </KeepCall.Provider>
         </SessionLinks.Provider>
         {active !== null && (
           // keyed by session: which panel is open is per-session render state,

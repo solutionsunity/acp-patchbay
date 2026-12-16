@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **You can follow a long run of tool calls while it happens.** Three or more in
+  a row still fold into one line, but while the agent is at them the last three
+  stay in view, and so does any still running, with its output. The finished
+  ones before them fold, and the whole run once the agent moves on. A call you
+  opened doesn't fold away while you read it. An opened run keeps its dot, its
+  calls indented beneath it. (#218)
 - **A tool call is one line, and a click shows what it did.** The line says what
   matters without opening it: the lines an edit moves, and how a command ended —
   `Exit code 2`, `Killed by SIGTERM`. While a command runs, the end of what it
