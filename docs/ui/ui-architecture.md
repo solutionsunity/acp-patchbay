@@ -379,12 +379,28 @@ and the dot says which step is. A title is given to the dots that alone carry a 
   card-vs-prose shape already says "tool call", and full-width tints fight the theme
   bridge across light/dark. A grouped run's header takes the heaviest weight present
   (destroy > mutate > observe).
-- **Collapsed by default**, showing only title + status. A tool call's `output` can
-  be arbitrarily large (a full file read, a long command's stdout) and shouldn't
-  dominate the transcript unless the user asks to see it. Expand reveals input args
-  and output/content — route file diffs specifically to VS Code's native diff
-  editor rather than an inline diff view, consistent with the
-  fs-ops-through-client design.
+- **One line; a click shows the rest** *(decided 2026-12-16, #214)*. A turn is mostly
+  calls, and a panel is small: what a call did must read from its line — its title,
+  the lines its diffs move, how its command ended — and nothing a finished call did
+  shows beneath it unasked, a failure included, since agents run many commands that
+  fail harmlessly. The one thing worth room unasked is output still coming: a
+  command's box shows from when it prints while running, and folds once the turn
+  moves on past it — not as it ends, so its last lines can be read and the page
+  moves once. One whose output comes with its exit stays a line. A permission
+  request is about the call before it, not a step past it. A click overrides. A
+  user who reads every command has a step for it (`executeCalls`, uncollapsed). The
+  line is plain, since the dot says how the call stands and the line joins it to its
+  turn; what it opens to is boxed, and follows what the call carries, never its kind
+  or its agent:
+  - a terminal → the command's box (`CommandBox`, the same one a command no call
+    claims opens to). An agent's own terminal has no command of its own — the call's
+    title names it, and an agent may title the call before it knows the command — so
+    the block stores none, and the box names a command only where the line doesn't;
+  - a change → its lines, in the one rendering the decision cards use
+    (`change-view.tsx`), when the whole of a file's change fits, else only that it
+    doesn't. A click opens VS Code's diff editor, where a larger one is read;
+  - then the files it named, what it produced, and its raw input and output behind a
+    toggle of their own.
 - **Status treatment**: the step's dot carries it, the card only the words. A
   **permission-denied** tool call (blocked by the permission broker) has its own
   state, distinct from a genuine execution failure — "blocked by permission" and

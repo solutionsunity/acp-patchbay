@@ -345,7 +345,7 @@ function freshStream(): StreamState {
     openRun: null,
     turn: null,
     openToolCalls: new Set(),
-    toolCalls: new Map(),
+    toolCalls: new Set(),
     agentTerminals: new Map(),
     compactions: new Map(),
     replayTurnDirty: false,

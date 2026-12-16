@@ -172,7 +172,8 @@ a[data-streamdown="link"]:active {
  * text-muted-foreground utilities, and codicon.css's size pin
  * (.codicon[class*=codicon-] { font: … 16px/1 codicon }, itself unlayered)
  * are both unbeatable from inside the utilities layer. Opt-in hooks:
- * .fence-hd (mermaid block header), .tool-hd (tool-call rows),
+ * .fence-hd (mermaid block header), .tool-hd (tool-call rows), .shell (a
+ * command's box, icons only),
  * .composer-stats (the composer foot's session read-out, icons only —
  * its 11px text is a Tailwind utility since nothing unlayered fights it),
  * .readout-strip (the plan and files chips above the composer, icons
@@ -190,6 +191,7 @@ a[data-streamdown="link"]:active {
 [data-streamdown="table-wrapper"] button .codicon[class*="codicon-"],
 .fence-hd .codicon[class*="codicon-"],
 .tool-hd .codicon[class*="codicon-"],
+.shell .codicon[class*="codicon-"],
 .composer-stats .codicon[class*="codicon-"],
 .readout-strip .codicon[class*="codicon-"] {
   font-size: 12px;

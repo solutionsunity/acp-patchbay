@@ -49,7 +49,7 @@ import {
 import { allows, type AskPlace, type AsksStore, type LinkCompletion, type Proposal, type Requester } from "./asks-store";
 import { withdrawnRefusal } from "./client-replies";
 import { judgeCommands, type RuleLayers } from "./command-judge";
-import { computeLineDiff, previewOf } from "./diff";
+import { changeOf, computeLineDiff } from "./diff";
 import type { ShellReader } from "./shell-reading";
 import { type CommandRule, type MachineRulesStore, type PermissionRulesStore, type RuleVerdict, sameRule, withRule } from "./stores/permission-rules";
 import { type MachineWriteScopeStore, writeScopeRows } from "./stores/write-scope";
@@ -436,10 +436,10 @@ export class PermissionBroker {
     const oldContent = await this.currentText(path).catch(() => "");
     const judged = await this.evaluateFileWrites(requester, [path]);
     const allowed = judged.verdict === "allow";
-    const { additions, deletions, lines } = computeLineDiff(oldContent, newContent);
+    const change = changeOf([computeLineDiff(oldContent, newContent)]);
     const proposals = allowed ? [] : [{ path, oldText: oldContent, newText: newContent }];
     const rule = allowed ? { choice: { kind: "write" as const, accepted: true }, why: judged.why } : undefined;
-    this.asks.show(id, { kind: "write", file: path, additions, deletions, preview: previewOf(lines), proposals }, rule);
+    this.asks.show(id, { kind: "write", file: path, ...change, proposals }, rule);
     const ended = await ending;
     if ((ended.end === "rule" || ended.end === "user") && ended.choice.kind === "write") return ended.choice.accepted ? "accepted" : "rejected";
     return ended.end === "withdraw" ? "withdrawn" : "cancelled";

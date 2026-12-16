@@ -27,9 +27,12 @@ ecosystem.
   chunks and its end as `_meta.terminal_exit: {exit_code, signal,
   terminal_id}` — never in content, and `rawOutput` keeps only the exit
   code. The delta channel is what every client gets unless it declares
-  `_meta.terminal_output`. **Adopted 2026-10-07, consume-only**: the
-  `toolCall` site of `src/orchestrator/meta.ts` reads both keys, and the
-  card embeds a display-only terminal filled as the output arrives. Retire
+  `_meta.terminal_output`. **Adopted 2026-10-07**: the
+  `toolCall` site of `src/orchestrator/meta.ts` reads them, and the
+  call shows a display-only terminal filled as the output arrives. Patchbay
+  declares `_meta.terminal_output_delta` since 2026-12-16, for
+  claude-agent-acp; here it names the channel already used (2.16.1 `dist`,
+  read, not run). Retire
   when ACP gives agent-run terminals a standard output channel.
 - **`diff` content carries whole files** (1.1.2, 2026-09-25, read from the
   shipped `dist/index.js`). The engine returns a unified patch; the bridge

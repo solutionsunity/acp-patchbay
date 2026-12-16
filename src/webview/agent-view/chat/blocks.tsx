@@ -5,7 +5,7 @@
 // view-model's vocabulary (`live` = the one block receiving deltas) and
 // sends its own actions — no callback threading.
 import { ReportFailure } from "../../shared/report-failure";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, use, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   DEFAULT_PREFERENCES,
   userPartsText,
@@ -35,11 +35,13 @@ import { imageLabel } from "../../../shared/attachment-policy";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImagePreview } from "../image-preview";
 import { AgentMarkdown } from "./markdown";
+import { ChangeHead, ChangeRows } from "./change-view";
 import { DiffStatText } from "./diff-stat";
 import { MENTION_LINK } from "./prompt-pieces";
+import { outputTail } from "./output-tail";
 import { SubagentHead } from "../subagent-head";
 import { diffTotal, thoughtTail, toolFileRows, type LinePlace, type ToolFileRow } from "./view-model";
-import { callState, compactionState, noticeLook, runState, terminalState, type StepLook, type StepState } from "./step-state";
+import { callEnd, callState, compactionState, noticeLook, runState, terminalState, type StepLook, type StepState } from "./step-state";
 import { Step } from "./step";
 import type { PatchbaySessionId } from "../../../shared/ids";
 
@@ -410,9 +412,9 @@ export function CarriedUpdate({ updateKind, payload }: { updateKind: string; pay
   return <DimLine kind="carried" icon="info" label={unrenderedLabel(updateKind)} what="what the agent sent" body={payload} />;
 }
 
-/** A card's words about its step, in the color of their verdict — plain
- * where there is none. */
-const LOOK_TEXT: Partial<Record<StepLook, string>> = { ok: "text-ok", err: "text-err", warn: "text-warn" };
+/** A card's words about its step, colored where the step is one to look at —
+ * plain otherwise, done included, as its dot is. */
+const LOOK_TEXT: Partial<Record<StepLook, string>> = { err: "text-err", warn: "text-warn" };
 
 /** A context compaction (CompactionBlock): a rule across the transcript —
  * what sits above it, the agent now holds only as its summary. The summary
@@ -422,7 +424,7 @@ export function CompactionDivider({ block }: { block: CompactionBlock }) {
   const { look, words } = compactionState(block);
   const label = (
     // one that went through is the rule's own quiet, like the line it draws
-    <span className={`inline-flex items-center gap-1 self-baseline ${look === "ok" ? "" : (LOOK_TEXT[look] ?? "")}`}>
+    <span className={`inline-flex items-center gap-1 self-baseline ${LOOK_TEXT[look] ?? ""}`}>
       <Icon name="fold" /> {words}
     </span>
   );
@@ -583,28 +585,44 @@ function headerClick(act: () => void) {
   };
 }
 
-/** Collapsed by default: title, the first file the call reported as a link
- * (`name:line`, "+N" for the other files), the lines the call's diffs add
- * and remove, and status. The link opens the file at the line the agent
- * named; the ± opens the diff (VS Code's native diff editor, never an
- * inline diff view) — or, when several files carry one, the details where
- * each has its own; the rest of the header toggles the details — separate
- * targets, because opening an editor takes focus while showing details
- * costs nothing. Expanded: one row per file — name, then every line the
- * agent reported in it, then its ± when the call carried a diff for it —
- * listed only when it says more than the header; then what the tool
- * produced for the user, as the agent presented it; then the raw wire
- * payload behind its own toggle. A terminal the call runs in shows under
- * the header, always visible. The call's kind routes it to a display step
- * (ToolDisplayPrefs): the whole title on a closed card, or the card open;
- * an open card always shows its whole title, and a click overrides the
- * step either way. Hovering the title shows it whole too. */
+/** A line's title: clipped to one line, or whole. */
+const titleFit = (whole: boolean) => (whole ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "truncate");
+
+/** A click on text that opens something — not the end of a selection in it.
+ * A mouse's way only: the keyboard's is a button beside it. */
+function textClick(act: () => void) {
+  return () => {
+    if (window.getSelection()?.isCollapsed !== false) act();
+  };
+}
+
+/** One line; a click on it shows the rest. The line: title, the first file
+ * the call reported as a link (`name:line`, "+N" for the other files), the
+ * lines the call's diffs add and remove, and how it stands. A read's title is
+ * that link itself — it names the file already. The link opens the file at
+ * the line the agent named; the ± opens the diff in VS Code's diff editor, or
+ * the rest when several files carry one — separate targets, because opening
+ * an editor takes focus while showing the rest costs nothing. Opened, each
+ * boxed: the terminal it runs in; the change to each file, a click on it
+ * opening its diff; then one row per file — name, then every line the agent
+ * reported in it, then its ± when the call carried a diff for it — listed
+ * only when it says more than the line; what the tool produced for the user,
+ * as the agent presented it; and the raw wire payload behind its own toggle.
+ * A command's output shows on its own too, while there is some to watch
+ * (useWatched), and nothing else with it.
+ * The call's kind routes it to a display step (ToolDisplayPrefs): the whole
+ * title while closed, or opened from the start; open, it always shows its
+ * whole title, and a click overrides the step either way. Hovering the title
+ * shows it whole too. */
 export function ToolCallCard({
   block,
+  latest,
   patchbaySessionId,
   roots,
 }: {
   block: ToolCallBlock;
+  /** Nothing has followed the call in its turn, which is still going. */
+  latest: boolean;
   patchbaySessionId: PatchbaySessionId;
   /** Workspace roots — file rows read relative to them. */
   roots: readonly string[];
@@ -615,6 +633,8 @@ export function ToolCallCard({
   const rows = toolFileRows(block);
   const total = diffTotal(rows);
   const diffRows = rows.filter((r) => r.diff !== null);
+  // one that moves no line has nothing to show
+  const changes = Object.entries(block.diffs).filter(([, change]) => change.preview?.length !== 0);
   const first = block.locations[0];
   // Listed only when the rows say more than the header: several files, a
   // file with several lines, or a file known only from a diff (the header
@@ -623,36 +643,53 @@ export function ToolCallCard({
   const shown = block.content.filter((p) => p.kind !== "terminal");
   const terminals = block.content.flatMap((p) => (p.kind === "terminal" ? [p.terminalId] : []));
   const hasRaw = block.input !== null || block.output !== null;
-  const expandable = listFiles || shown.length > 0 || hasRaw;
-  // A card with no details stays closed whatever its step — until the call
+  const hasDetails = listFiles || shown.length > 0 || hasRaw;
+  const expandable = hasDetails || terminals.length > 0 || changes.length > 0;
+  // A call with no more to show stays closed whatever its step — until it
   // brings some.
   const open = expandable && (manual ?? startsOpen(display));
+  // Read only while the call runs: a settled one re-renders for no output.
+  const commands = callState(block).look === "running" && terminals.length > 0 ? use(TerminalBlocks) : null;
+  const printing = commands !== null && terminals.some((id) => hasOutput(commands.get(terminalBlockId(id))));
+  const watched = useWatched(printing, latest) && manual === null;
   const wholeTitle = open || showsWholeTitle(display);
   const openAt = (path: string, line: number | undefined) =>
     send(line === undefined ? { kind: "openFile", path } : { kind: "openFile", path, line });
   const openDiff = (path: string) => send({ kind: "openToolCallDiff", patchbaySessionId, toolCallId: block.id, path });
+  const toggle = () => setManual(!(open || watched));
+  const fit = titleFit(wholeTitle);
+  const opens = first === undefined ? "" : `Open ${first.path}${first.line === null ? "" : ` at line ${first.line}`}`;
+  const isLink = block.toolKind === "read" && first !== undefined;
   return (
-    <div className="card">
+    <div className="tool-call">
       {/* The header is a mouse target for the whole row; the keyboard's is
           the chevron — the header holds other buttons, so it can't be one. */}
       <div
-        className={`card-hd tool-hd ${expandable ? "cursor-pointer" : ""} ${wholeTitle ? "items-start" : ""}`}
-        onClick={expandable ? headerClick(() => setManual(!open)) : undefined}
+        className={`tool-hd ${expandable ? "cursor-pointer" : ""} ${wholeTitle ? "items-start" : ""}`}
+        onClick={expandable ? headerClick(toggle) : undefined}
       >
         <span className={WEIGHT_CLASS[TOOL_WEIGHT[block.toolKind]]} title={block.name}>
           <Icon name={TOOL_ICON[block.toolKind]} />
         </span>
-        <span
-          className={`min-w-0 flex-1 ${wholeTitle ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "truncate"}`}
-          title={block.title}
-        >
-          {block.title}
+        <span className={`title min-w-0 flex-1 ${fit}`} title={block.title}>
+          {isLink ? (
+            <button
+              type="button"
+              className={`tool-read max-w-full text-left ${fit} ${LINK}`}
+              title={`${block.title}\n${opens}`}
+              onClick={() => openAt(first.path, first.line ?? undefined)}
+            >
+              {block.title}
+            </button>
+          ) : (
+            block.title
+          )}
         </span>
-        {first !== undefined && (
+        {first !== undefined && !isLink && (
           <button
             type="button"
             className={`tool-loc min-w-0 max-w-[45%] ${HEADER_LINK}`}
-            title={`Open ${first.path}${first.line === null ? "" : ` at line ${first.line}`}`}
+            title={opens}
             onClick={() => openAt(first.path, first.line ?? undefined)}
           >
             {basename(first.path)}
@@ -677,22 +714,33 @@ export function ToolCallCard({
           />
         )}
         {expandable && (
-          <Disclosure open={open} onToggle={() => setManual(!open)} label={open ? "Hide details" : "Show details"} />
+          <Disclosure open={open || watched} onToggle={toggle} label={open || watched ? "Hide details" : "Show details"} />
         )}
-        <StateTag {...callState(block)} />
+        <CallEnd call={block} terminals={terminals} />
       </div>
-      {open && (
-        <CallDetails
-          call={block}
-          rows={listFiles ? rows : []}
-          patchbaySessionId={patchbaySessionId}
-          roots={roots}
-          rawPreview={false}
-        />
+      {(open || watched) && terminals.map((id) => <EmbeddedTerminal key={id} terminalId={id} callTitle={block.title} />)}
+      {open &&
+        changes.map(([path, change]) => (
+          <div key={path} className="card cursor-pointer" title="Open this edit in VS Code's diff editor" onClick={textClick(() => openDiff(path))}>
+            {diffRows.length > 1 && <ChangeHead file={path} stat={change} />}
+            {change.preview === null ? (
+              <div className="diff-body too-large">Too large to show here — click for the whole change.</div>
+            ) : (
+              <ChangeRows file={path} rows={change.preview} />
+            )}
+          </div>
+        ))}
+      {open && hasDetails && (
+        <div className="card pt-2">
+          <CallDetails
+            call={block}
+            rows={listFiles ? rows : []}
+            patchbaySessionId={patchbaySessionId}
+            roots={roots}
+            rawPreview={false}
+          />
+        </div>
       )}
-      {terminals.map((id) => (
-        <EmbeddedTerminal key={id} terminalId={id} />
-      ))}
     </div>
   );
 }
@@ -852,32 +900,45 @@ function RawSection({ input, output, preview }: { input: string | null; output: 
   );
 }
 
-/** Client terminals by block id, provided by the chat. Read only by the
- * embedded terminals themselves, so live output re-renders them and not
- * every tool card around them. */
+/** Client terminals by block id, provided by the chat. Read only by what
+ * shows a terminal — its box, how it ended on its call's line, and the call
+ * still running it — so live output re-renders those and not every tool call
+ * around them. */
 export const TerminalBlocks = createContext<ReadonlyMap<string, TerminalBlock>>(new Map());
 
 /** The preferences that route each tool kind to its display step. */
 export const ToolDisplayPrefs = createContext<Pick<PreferencesView, ToolDisplayPreference>>(DEFAULT_PREFERENCES);
 
-/** A terminal the call runs in, always visible under its header — ACP: the
- * client displays an embedded terminal's output as it is generated. One
+/** How a call stands, at its line's end, by the commands it ran too. */
+function CallEnd({ call, terminals }: { call: ToolCallBlock; terminals: readonly string[] }) {
+  const blocks = useContext(TerminalBlocks);
+  return <StateTag {...callEnd(call, terminals.flatMap((id) => blocks.get(terminalBlockId(id)) ?? []))} />;
+}
+
+const hasOutput = (block: TerminalBlock | undefined) => block !== undefined && block.output.trim() !== "";
+
+/** Whether a command's output shows without being asked for: from when it
+ * prints while running, until the turn moves on past it. One that ends with
+ * all it had to say stays a line. */
+function useWatched(printing: boolean, latest: boolean): boolean {
+  const [printed, setPrinted] = useState(printing);
+  if (printing && !printed) setPrinted(true);
+  return printing || (printed && latest);
+}
+
+/** A terminal the call runs in, its output shown as it is generated. One
  * patchbay didn't run in this window — the agent's own, or an earlier
  * window's — has nothing here to show, and says so. */
-function EmbeddedTerminal({ terminalId }: { terminalId: string }) {
+function EmbeddedTerminal({ terminalId, callTitle }: { terminalId: string; callTitle: string }) {
   const block = useContext(TerminalBlocks).get(terminalBlockId(terminalId));
   if (block === undefined) {
     return (
-      <div className="ghost-terminal px-2.5 pb-2 text-[11px] italic text-muted-foreground" title={terminalId}>
+      <div className="ghost-terminal text-[11px] italic text-muted-foreground" title={terminalId}>
         a terminal patchbay didn't run here — its output isn't shown
       </div>
     );
   }
-  return (
-    <div className="border-t border-[var(--pb-border)]">
-      <TerminalView block={block} />
-    </div>
-  );
+  return <CommandBox block={block} line={callTitle} />;
 }
 
 /** A run of back-to-back tool calls, collapsed to one summary row so a
@@ -887,12 +948,15 @@ function EmbeddedTerminal({ terminalId }: { terminalId: string }) {
  * its turn; opened, each call is its own, under a header that is none. */
 export function ToolRunCard({
   calls,
+  latest,
   patchbaySessionId,
   roots,
   up,
   down,
 }: {
   calls: readonly ToolCallBlock[];
+  /** Nothing has followed the run in its turn, which is still going. */
+  latest: boolean;
   patchbaySessionId: PatchbaySessionId;
   roots: readonly string[];
 } & LinePlace) {
@@ -906,14 +970,14 @@ export function ToolRunCard({
     return (
       <>
         <Step look={null} up={up} down={up}>
-          <div className="card-hd tool-hd cursor-pointer" onClick={headerClick(() => setOpen(false))}>
+          <div className="tool-hd cursor-pointer" onClick={headerClick(() => setOpen(false))}>
             {weightedIcon} {calls.length} tool calls{" "}
             <Disclosure open={true} onToggle={() => setOpen(false)} label="Collapse the tool calls" />
           </div>
         </Step>
         {calls.map((c, i) => (
           <Step key={c.id} look={callState(c).look} up={up || i > 0} down={down || i < calls.length - 1}>
-            <ToolCallCard block={c} patchbaySessionId={patchbaySessionId} roots={roots} />
+            <ToolCallCard block={c} latest={latest && i === calls.length - 1} patchbaySessionId={patchbaySessionId} roots={roots} />
           </Step>
         ))}
       </>
@@ -923,30 +987,85 @@ export function ToolRunCard({
   const running = calls.find((c) => callState(c).look === "running");
   return (
     <Step look={state.look} up={up} down={down}>
-      <div className="card">
-        <div className="card-hd tool-hd cursor-pointer" onClick={headerClick(() => setOpen(true))}>
-          {weightedIcon}
-          <span className="min-w-0 flex-1 truncate" title={calls.map((c) => c.title).join("\n")}>
-            {calls.length} tool calls{running !== undefined ? ` — ${running.title}` : ""}
-          </span>
-          <Disclosure open={false} onToggle={() => setOpen(true)} label="Show each tool call" />
-          <StateTag {...state} />
-        </div>
+      <div className="tool-hd cursor-pointer" onClick={headerClick(() => setOpen(true))}>
+        {weightedIcon}
+        <span className="title min-w-0 flex-1 truncate" title={calls.map((c) => c.title).join("\n")}>
+          {calls.length} tool calls{running !== undefined ? ` — ${running.title}` : ""}
+        </span>
+        <Disclosure open={false} onToggle={() => setOpen(true)} label="Show each tool call" />
+        <StateTag {...state} />
       </div>
     </Step>
   );
 }
 
-/** A client terminal's command, live state and output — standalone as its
- * own card, or inside the tool call that runs in it. */
-export function TerminalView({ block }: { block: TerminalBlock }) {
+/** A command no call claims: its line, as a call that ran one has, and its
+ * box while there is output to watch, or on a click. */
+export function CommandCard({ block, latest }: { block: TerminalBlock; /** As a call's. */ latest: boolean }) {
+  const display = toolCallDisplay("execute", useContext(ToolDisplayPrefs));
+  const [manual, setManual] = useState<boolean | null>(null);
+  const watched = useWatched(block.running && hasOutput(block), latest);
+  const open = manual ?? (startsOpen(display) || watched);
+  const wholeTitle = manual === true || showsWholeTitle(display);
+  const command = block.command ?? "the agent's command";
   return (
-    <>
-      <div className="card-hd">
-        <Icon name="terminal" /> {block.command}
+    <div className="tool-call">
+      <div className={`tool-hd cursor-pointer ${wholeTitle ? "items-start" : ""}`} onClick={headerClick(() => setManual(!open))}>
+        <span className={WEIGHT_CLASS[TOOL_WEIGHT.execute]}>
+          <Icon name={TOOL_ICON.execute} />
+        </span>
+        <span className={`title min-w-0 flex-1 ${titleFit(wholeTitle)}`} title={command}>
+          {command}
+        </span>
+        <Disclosure open={open} onToggle={() => setManual(!open)} label={open ? "Hide the output" : "Show the output"} />
         <StateTag {...terminalState(block)} />
       </div>
-      <div className="term">{block.output || " "}</div>
-    </>
+      {open && <CommandBox block={block} line={command} />}
+    </div>
   );
 }
+
+/** What a command's line opens to: the command (IN), unless the line already
+ * says it, and the end of its output (OUT) — all of it on a click. */
+function CommandBox({ block, line }: { block: TerminalBlock; line: string }) {
+  const [open, setOpen] = useState(false);
+  const command = block.command === line ? null : block.command;
+  const tail = outputTail(block.output);
+  return (
+    <div className="card shell">
+      {command !== null && (
+        <div className="io">
+          <span className="lbl">IN</span>
+          <pre className="in">{command}</pre>
+        </div>
+      )}
+      {!hasOutput(block) ? (
+        <div className="io">{block.running ? "No output yet" : "No output"}</div>
+      ) : (
+        <div className="io">
+          {tail === null ? (
+            <span className="lbl">OUT</span>
+          ) : (
+            <Disclosure open={open} onToggle={() => setOpen(!open)} label={open ? "Show only the end of the output" : "Show all of the output"} className="lbl">
+              OUT
+            </Disclosure>
+          )}
+          {tail !== null && !open ? (
+            <pre className="out tail" title="Show all of the output" onClick={textClick(() => setOpen(true))}>
+              {tail}
+            </pre>
+          ) : (
+            // opened where its end was showing
+            <pre className="out" ref={open ? scrollToEnd : undefined}>
+              {block.output}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const scrollToEnd = (el: HTMLElement | null) => {
+  if (el !== null) el.scrollTop = el.scrollHeight;
+};

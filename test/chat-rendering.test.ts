@@ -175,6 +175,18 @@ describe("deriveTranscript: the live-block contract (stream/end)", () => {
     expect(liveBlockId).toBeNull();
   });
 
+  it("the step a live turn is at: its last item, past a request about it — none once it ended", () => {
+    const at = (blocks: ChatBlock[], live = true) => deriveTranscript(blocks, live, DEFAULT_PREFERENCES).latestItemId;
+    const command = tool("t1", { toolKind: "execute", content: [{ kind: "terminal", terminalId: "x" }] });
+    const own = { kind: "terminal", id: "term-block-x", command: null, output: "1", running: true, exitCode: null } as const;
+    const ask = { kind: "permission", id: "p1", resolution: null } as ChatBlock;
+    expect(at([command, own])).toBe("t1");
+    expect(at([command, own, ask])).toBe("t1");
+    expect(at([command, own, text("a")])).toBe("a");
+    expect(at([tool("r1"), tool("r2"), tool("r3")])).toBe("run-r1");
+    expect(at([command, own], false)).toBeNull();
+  });
+
   it("turn ended → nothing is live, whatever the last block is", () => {
     const { liveBlockId } = deriveTranscript([text("a")], false, DEFAULT_PREFERENCES);
     expect(liveBlockId).toBeNull();
@@ -307,6 +319,13 @@ describe("toolCallUpserted merge semantics (P13b)", () => {
       input: "{ path }",
       output: "contents",
     });
+  });
+
+  it("terminal output collapses to what the reducer would have shown — chunks join, the whole output replaces them", () => {
+    const out = (text: string, replaces = false): AgentViewEvent => ({ kind: "terminalOutputArrived", patchbaySessionId: S, blockId: "x", text, replaces });
+    expect(coalesceAgentViewEvent(out("a"), out("b"))).toEqual(out("ab"));
+    expect(coalesceAgentViewEvent(out("a"), out("all", true))).toEqual(out("all", true));
+    expect(coalesceAgentViewEvent(out("all", true), out("b"))).toEqual(out("allb", true));
   });
 
   it("an update without a status keeps the status — in the reducer and through the bus (#80)", () => {
@@ -497,7 +516,7 @@ describe("deriveTranscript: per-turn rollups", () => {
     const blocks: ChatBlock[] = [
       user("u1"),
       tool("t1", { toolKind: "edit", locations: [{ path: "/ws/plain.ts", line: null }] }),
-      tool("t2", { toolKind: "edit", locations: [{ path: "/ws/rich.ts", line: null }], diffs: { "/ws/rich.ts": { additions: 2, deletions: 1 } } }),
+      tool("t2", { toolKind: "edit", locations: [{ path: "/ws/rich.ts", line: null }], diffs: { "/ws/rich.ts": { additions: 2, deletions: 1, preview: null } } }),
       // gate cards: accepted counts as a touched file; rejected and pending
       // don't (nothing was written)
       diff("d1", "/ws/gate.ts", true),
@@ -612,6 +631,12 @@ describe("transcriptSeeded normalization", () => {
     });
   });
 
+  it("a change stored before it carried its preview is one that shows none", () => {
+    const legacy = { kind: "toolCall", id: "t1", title: "Edit", status: "completed", diffs: { "/a": { additions: 1, deletions: 0 } } } as unknown as ChatBlock;
+    const state = reduceAgentView(initialAgentViewState, { kind: "transcriptSeeded", patchbaySessionId: S, blocks: [legacy] });
+    expect(state.transcripts[S]![0]).toMatchObject({ diffs: { "/a": { additions: 1, deletions: 0, preview: null } } });
+  });
+
   it("a legacy persisted block still pending/in_progress is interrupted on sight — no live turn survives a reload", () => {
     const legacy = { kind: "toolCall", id: "t1", title: "Write", status: "in_progress" } as unknown as ChatBlock;
     const state = reduceAgentView(initialAgentViewState, {
@@ -635,25 +660,25 @@ describe("toolFileRows", () => {
           { path: "/ws/a.ts", line: 40 },
           { path: "/ws/a.ts", line: 12 },
         ],
-        diffs: { "/ws/a.ts": { additions: 3, deletions: 1 } },
+        diffs: { "/ws/a.ts": { additions: 3, deletions: 1, preview: null } },
       }),
     ).toEqual([
-      { path: "/ws/a.ts", lines: [12, 40], diff: { additions: 3, deletions: 1 } },
+      { path: "/ws/a.ts", lines: [12, 40], diff: { additions: 3, deletions: 1, preview: null } },
       { path: "/ws/b.ts", lines: [], diff: null },
     ]);
   });
 
   it("a file known only from diff content still gets its row, after the reported ones", () => {
-    expect(toolFileRows({ locations: [{ path: "/ws/a.ts", line: 3 }], diffs: { "/ws/z.ts": { additions: 1, deletions: 0 } } })).toEqual([
+    expect(toolFileRows({ locations: [{ path: "/ws/a.ts", line: 3 }], diffs: { "/ws/z.ts": { additions: 1, deletions: 0, preview: null } } })).toEqual([
       { path: "/ws/a.ts", lines: [3], diff: null },
-      { path: "/ws/z.ts", lines: [], diff: { additions: 1, deletions: 0 } },
+      { path: "/ws/z.ts", lines: [], diff: { additions: 1, deletions: 0, preview: null } },
     ]);
   });
 
   it("the card total sums every file's diff, and is absent without one", () => {
     const rows = toolFileRows({
       locations: [{ path: "/ws/a.ts", line: 1 }],
-      diffs: { "/ws/a.ts": { additions: 3, deletions: 1 }, "/ws/b.ts": { additions: 0, deletions: 2 } },
+      diffs: { "/ws/a.ts": { additions: 3, deletions: 1, preview: null }, "/ws/b.ts": { additions: 0, deletions: 2, preview: null } },
     });
     expect(diffTotal(rows)).toEqual({ additions: 3, deletions: 3 });
     expect(diffTotal(toolFileRows({ locations: [{ path: "/ws/a.ts", line: 1 }], diffs: {} }))).toBeNull();

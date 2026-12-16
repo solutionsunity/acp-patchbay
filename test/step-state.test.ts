@@ -14,6 +14,7 @@ import {
 } from "../src/shared/protocol";
 import { writeAllows } from "../src/webview/agent-view/chat/settlement";
 import {
+  callEnd,
   callState,
   compactionState,
   delegationLook,
@@ -78,11 +79,27 @@ describe("how a step stands", () => {
   });
 
   it("a command, by how it exited", () => {
-    expect(terminalState({ running: true, exitCode: null })).toEqual({ look: "running", words: "live" });
-    expect(terminalState({ running: false, exitCode: 0 })).toEqual({ look: "ok", words: "exit 0" });
-    expect(terminalState({ running: false, exitCode: 2 })).toEqual({ look: "err", words: "exit 2" });
-    expect(terminalState({ running: false, exitCode: null, signal: "SIGTERM" })).toEqual({ look: "warn", words: "SIGTERM" });
-    expect(terminalState({ running: false, exitCode: null })).toEqual({ look: "void", words: "exit ?" });
+    expect(terminalState({ running: true, exitCode: null })).toEqual({ look: "running", words: null });
+    expect(terminalState({ running: false, exitCode: 0 })).toEqual({ look: "ok", words: null });
+    expect(terminalState({ running: false, exitCode: 2 })).toEqual({ look: "err", words: "Exit code 2" });
+    expect(terminalState({ running: false, exitCode: null, signal: "SIGTERM" })).toEqual({ look: "warn", words: "Killed by SIGTERM" });
+    expect(terminalState({ running: false, exitCode: null })).toEqual({ look: "void", words: null });
+  });
+
+  it("a call says how its command ended, where that says more than its own state", () => {
+    const exit = (exitCode: number | null, signal?: string) => ({ running: false, exitCode, ...(signal !== undefined ? { signal } : {}) });
+    expect(callEnd(call("a", { status: "failed" }), [exit(2)])).toEqual({ look: "err", words: "Exit code 2" });
+    expect(callEnd(call("a", { status: "failed" }), [exit(null, "SIGTERM")])).toEqual({ look: "err", words: "Killed by SIGTERM" });
+    // the agent calls it done: so does its dot, beside what the command said
+    expect(callEnd(call("a"), [exit(0), exit(1)])).toEqual({ look: "ok", words: "Exit code 1" });
+    // nothing more to say than the call does
+    expect(callEnd(call("a"), [exit(0)])).toEqual({ look: "ok", words: null });
+    expect(callEnd(call("a", { status: "failed" }), [exit(null)])).toEqual({ look: "err", words: "failed" });
+    expect(callEnd(call("a", { status: "failed" }), [])).toEqual({ look: "err", words: "failed" });
+    // held back, cut off or still open, the call's own words stand
+    expect(callEnd(call("a", { status: "failed", denied: true }), [exit(1)]).words).toBe("blocked by permission");
+    expect(callEnd(call("a", { status: "in_progress", interrupted: true }), [exit(1)]).words).toBe("interrupted");
+    expect(callEnd(call("a", { status: "in_progress" }), [exit(1)]).words).toBe("running");
   });
 
   it("a compaction: verdicts read as verdicts, an open status shows as sent", () => {

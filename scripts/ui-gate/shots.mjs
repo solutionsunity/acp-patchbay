@@ -11,7 +11,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { webviewCsp } from "../../src/orchestrator/webview-csp.ts";
-import { agentViewState, CAPABILITY_ROWS, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState, timelineRoster, timelineTranscript } from "./fixtures.mjs";
+import { agentViewState, CAPABILITY_ROWS, longSelectionChip, longTranscript, permissionPolicy, preferences, settingsState, timelineRoster, timelineTranscript, toolBodiesTranscript } from "./fixtures.mjs";
 import { bodyClass, THEMES } from "./themes.mjs";
 
 const OUT = "out/ui-gate";
@@ -372,7 +372,7 @@ for (const theme of themesOf("themed")) {
   await p.click("text=5 tool calls");
   check(`[${theme}] collapsed tool card links its first file at the reported line`, (await p.$('.tool-loc:has-text("a.ts:12")')) !== null);
   check(`[${theme}] the rest of the reported files count as +N`, (await p.$('.tool-loc-more:has-text("+2")')) !== null);
-  const toolCard = p.locator(".card:has(.tool-loc)", { hasText: "Grep pattern" });
+  const toolCard = p.locator(".tool-call:has(.tool-loc)", { hasText: "Grep pattern" });
   await p.mouse.move(0, 0);
   await toolCard.screenshot({ path: `${OUT}/tool-card-${theme}.png` });
   check(`[${theme}] the details toggle is a keyboard-reachable button`, (await toolCard.getByRole("button", { name: "Show details" }).count()) === 1);
@@ -434,16 +434,17 @@ for (const theme of themesOf("themed")) {
     await p.screenshot({ path: `${OUT}/agent-parts-${theme}.png`, clip: { x: 0, y: top - 6, width: 420, height: bottom - top + 12 } });
   }
   await agentFile.locator(".prompt-token").click();
-  // an embedded terminal: inside its tool card, visible without expanding,
-  // and gone from the stream as a card of its own
-  const termCard = p.locator(".card", { hasText: "Run tests" });
-  check(`[${theme}] embedded terminal renders inside its tool card`, (await termCard.locator(".term", { hasText: "12 passed" }).count()) === 1);
+  // an embedded terminal: beneath its tool call once opened, and gone from the stream as a card of its own
+  const termCard = p.locator(".tool-call", { hasText: "Run tests" });
+  await termCard.locator(".tool-hd .codicon").first().click();
+  check(`[${theme}] embedded terminal renders beneath its tool call`, (await termCard.locator(".shell .out", { hasText: "12 passed" }).count()) === 1);
   // read by transcript item, not by where cards sit: the one item showing
   // the terminal's output is its tool call
   const termItems = await p.locator(".chat-body > [data-item]", { hasText: "12 passed" }).allTextContents();
   check(`[${theme}] embedded terminal is not also a card of its own`, termItems.length === 1 && termItems[0].includes("Run tests"));
   await p.mouse.move(0, 0);
   await termCard.screenshot({ path: `${OUT}/tool-card-terminal-${theme}.png` });
+  await termCard.locator(".tool-hd .codicon").first().click();
 
   // ── injected user-role envelope: dim collapsed line, never a bubble,
   // and it must not tick the prompt count (the prompts chip stays "2 prompts") ──
@@ -925,16 +926,16 @@ for (const theme of themesOf("themed")) {
       {
         kind: "toolCallUpserted", patchbaySessionId: "s1", blockId: "m2", title: "Edit two files", status: "completed", toolKind: "edit",
         locations: [{ path: "/ws/src/x.ts", line: 3 }],
-        diffs: { "/ws/src/x.ts": { additions: 2, deletions: 1 }, "/ws/src/y.ts": { additions: 0, deletions: 4 } },
+        diffs: { "/ws/src/x.ts": { additions: 2, deletions: 1, preview: null }, "/ws/src/y.ts": { additions: 0, deletions: 4, preview: null } },
       },
       { kind: "agentTextDelta", patchbaySessionId: "s1", blockId: "sep1", text: "and one more" },
       {
         kind: "toolCallUpserted", patchbaySessionId: "s1", blockId: "z0", title: "Touch z", status: "completed", toolKind: "edit",
-        locations: [{ path: "/ws/src/z.ts", line: 1 }], diffs: { "/ws/src/z.ts": { additions: 0, deletions: 0 } },
+        locations: [{ path: "/ws/src/z.ts", line: 1 }], diffs: { "/ws/src/z.ts": { additions: 0, deletions: 0, preview: [] } },
       },
     ]),
   );
-  const multi = p.locator(".card", { hasText: "Edit two files" });
+  const multi = p.locator(".tool-call", { hasText: "Edit two files" });
   await multi.waitFor({ timeout: 3000 });
   const multiCount = (await multi.locator(".tool-hd .diff-count").textContent()).replace(/\s+/g, " ").trim();
   check(`[${theme}] a several-file call sums its diffs in the header ("${multiCount}")`, multiCount === "+2 −5");
@@ -948,7 +949,7 @@ for (const theme of themesOf("themed")) {
   check(`[${theme}] a row's ± opens that file's diff`, JSON.stringify(rowOpened) === JSON.stringify({ kind: "openToolCallDiff", patchbaySessionId: "s1", toolCallId: "m2", path: "/ws/src/y.ts" }));
   await p.mouse.move(0, 0);
   await multi.screenshot({ path: `${OUT}/tool-card-multi-diff-${theme}.png` });
-  const zero = p.locator(".card", { hasText: "Touch z" });
+  const zero = p.locator(".tool-call", { hasText: "Touch z" });
   check(`[${theme}] a diff that changes nothing reads ±0`, (await zero.locator(".tool-hd .diff-count").textContent()).trim() === "±0");
 
   // ── sessions drawer: latest activity on top, blue dot on unseen ──
@@ -1182,7 +1183,7 @@ for (const theme of themesOf("themed")) {
       { kind: "toolCallUpserted", patchbaySessionId: "s1", blockId: "cmd-long", title, status: "completed", toolKind: "execute", content: [{ kind: "text", text: "1135 passed" }] },
     ]), command);
   const cmdTitle = p.locator(`.tool-hd span[title="${command}"]`);
-  const cmdCard = p.locator(".card", { has: cmdTitle });
+  const cmdCard = p.locator(".tool-call", { has: cmdTitle });
   const titleHeight = () => cmdTitle.evaluate((el) => el.getBoundingClientRect().height);
   await cmdCard.waitFor({ timeout: 3000 });
   const oneLine = await titleHeight();
@@ -1577,6 +1578,123 @@ for (const theme of themesOf("timeline")) {
   check(`[${theme}] and the line runs on through it (${openedLine.broken} broken, ${openedLine.ends} lines)`, openedLine.broken === 0 && openedLine.ends === 2);
   await p.mouse.move(0, 0);
   await p.screenshot({ path: `${OUT}/timeline-opened-${theme}.png`, fullPage: true });
+  await p.close();
+}
+
+for (const theme of themesOf("tool-bodies")) {
+  // ── #214: a call is one line, and opens to what it carries ──
+  const p = await page(browser, theme, { width: 420, height: 1700 });
+  const state = agentViewState({ live: true });
+  await renderView(p, "agent-view", { ...state, transcripts: { ...state.transcripts, s1: toolBodiesTranscript } });
+  await p.waitForSelector(".chat .tool-call");
+  await settled(p);
+  await p.mouse.move(0, 0);
+  await p.screenshot({ path: `${OUT}/tool-bodies-${theme}.png`, fullPage: true });
+  const call = (title) => p.locator(".tool-call", { has: p.locator(".tool-hd", { hasText: title }) });
+  const last = () => p.evaluate(() => window.__actions.at(-1));
+  const ends = (title) => call(title).locator(".tool-hd .st").allInnerTexts();
+  const open = (title) => call(title).locator(".tool-hd .codicon").first().click();
+
+  const tall = await p.$$eval(".tool-call", (els) => els.filter((el) => el.getBoundingClientRect().height > 24 || el.querySelector(".card") !== null).length);
+  check(`[${theme}] every call is one line until asked for more (${tall} are not)`, tall === 0);
+  check(`[${theme}] its line says how a command ended, when not simply well`, JSON.stringify([await ends("Check the types"), await ends("npm run watch"), await ends("npm run build")]) === '[["Exit code 2"],["Killed by SIGTERM"],[]]');
+
+  const done = await call("grep -c TODO").locator(".st").evaluate((el) => ({ words: el.textContent, color: getComputedStyle(el).color }));
+  const plain = await call("Edit later.ts").locator(".st").evaluate((el) => getComputedStyle(el).color);
+  check(`[${theme}] the words of a call that is done stay plain, as its dot does (${JSON.stringify(done)})`, done.words === "Exit code 1" && done.color === plain);
+
+  // the step for a user who reads every command: theirs start open
+  const setDisplay = (executeCalls) => p.evaluate((prefs) => window.__patch([{ kind: "preferencesChanged", preferences: prefs }]), { ...preferences, executeCalls });
+  await setDisplay("uncollapsed");
+  await p.waitForSelector(".shell");
+  check(`[${theme}] uncollapsed starts commands open — a call's and one on its own`, (await p.$$(".shell")).length === 5 && (await p.$$(".diff-body")).length === 0);
+  await setDisplay("grouped");
+  await p.waitForSelector(".shell", { state: "detached" });
+
+  const titles = ["npm run build", "Check the types", "npm run quiet", "npm run watch", "Edit config.ts", "Rewrite api.ts", "Rename the flag"];
+  for (const title of titles) await open(title);
+  await p.waitForSelector(".diff-line .tok");
+  const boxed = await p.$$eval(".tool-hd", (els) => els.filter((el) => el.closest(".card") !== null || getComputedStyle(el).borderTopWidth !== "0px").length);
+  check(`[${theme}] a call's line stands in no box (${boxed})`, boxed === 0);
+  const labels = (title) => call(title).locator(".shell .lbl").allInnerTexts();
+  check(`[${theme}] a command its line already names shows only what came out`, JSON.stringify([await labels("npm run build"), await labels("npm run watch")]) === '[["OUT"],["OUT"]]');
+  check(`[${theme}] one the line doesn't name shows both`, JSON.stringify(await labels("Check the types")) === '["IN","OUT"]');
+  check(`[${theme}] a command that said nothing says so`, (await call("npm run quiet").locator(".shell").innerText()) === "No output");
+  // the end of a long output, and all of it on a click, its end in view
+  const build = call("npm run build");
+  const shownLines = async () => (await build.locator(".out").innerText()).split("\n").length;
+  check(`[${theme}] long output shows its last lines (${await shownLines()})`, (await shownLines()) === 8 && (await build.locator(".out").innerText()).endsWith("line 40"));
+  await build.locator(".out").click();
+  const whole = await build.locator(".out").evaluate((el) => ({ lines: el.innerText.split("\n").length, scrolls: el.scrollHeight > el.clientHeight, atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 1 }));
+  check(`[${theme}] a click shows all of it, at its end (${JSON.stringify(whole)})`, whole.lines >= 40 && whole.scrolls && whole.atEnd);
+  await build.getByRole("button", { name: "OUT" }).press("Enter");
+  check(`[${theme}] the keyboard folds it back`, (await shownLines()) === 8);
+
+  const edit = call("Edit config.ts");
+  check(`[${theme}] a small change shows whole, its lines in their language's colors`, (await edit.locator(".diff-line").count()) === 5 && (await edit.locator(".diff-line.add .tok").count()) > 2);
+  const grounds = await edit.locator(".diff-line").evaluateAll((els) => [...new Set(els.map((el) => getComputedStyle(el).backgroundColor))].length);
+  check(`[${theme}] a line kept, added and removed each stands on its own ground (${grounds})`, grounds === 3);
+  await edit.locator(".diff-body").click({ position: { x: 60, y: 12 } });
+  check(`[${theme}] a click on it opens the diff editor`, JSON.stringify(await last()) === JSON.stringify({ kind: "openToolCallDiff", patchbaySessionId: "s1", toolCallId: "edit", path: "/ws/src/config.ts" }));
+  const large = call("Rewrite api.ts");
+  check(`[${theme}] a change too large shows none of itself, and says why`, (await large.locator(".too-large").count()) === 1 && (await large.locator(".diff-line").count()) === 0);
+  await large.locator(".too-large").click();
+  check(`[${theme}] and a click on that opens it too`, (await last()).toolCallId === "large");
+  check(`[${theme}] a change to two files names each`, JSON.stringify(await call("Rename the flag").locator(".diff-file code").allInnerTexts()) === '["/ws/a.py","/ws/notes.txt"]');
+  check(`[${theme}] a file in no known language shows plain`, (await call("Rename the flag").locator(".card", { has: p.locator(".diff-file", { hasText: "notes.txt" }) }).locator(".tok").count()) === 0);
+
+  const read = call("Read markdown.tsx");
+  check(`[${theme}] a read is one line, naming its file once`, (await read.locator(".tool-loc").count()) === 0 && (await read.boundingBox()).height < 24);
+  await read.locator(".tool-read").click();
+  check(`[${theme}] its title opens the file at its line`, JSON.stringify(await last()) === JSON.stringify({ kind: "openFile", path: "/ws/src/markdown.tsx", line: 40 }));
+  await read.getByRole("button", { name: "Show details" }).click();
+  check(`[${theme}] what it read stays behind its chevron`, (await read.locator(".card .msg-agent").count()) === 1);
+  await p.mouse.move(0, 0);
+  await p.screenshot({ path: `${OUT}/tool-bodies-opened-${theme}.png`, fullPage: true });
+  const wide = await p.$$eval(".tool-call, .tool-call *", (els) => els.filter((el) => el.getBoundingClientRect().right > innerWidth).length);
+  check(`[${theme}] nothing reaches past a narrow panel (${wide})`, wide === 0);
+  for (const title of titles) await open(title);
+  check(`[${theme}] a second click folds each back`, (await p.$$(".shell, .diff-body")).length === 0);
+
+  // a command's output shows on its own while it prints, and folds once the turn moves on
+  const patch = (...events) => p.evaluate((evs) => window.__patch(evs), events.map((e) => ({ patchbaySessionId: "s1", ...e })));
+  const start = (id, title) => [
+    { kind: "toolCallUpserted", blockId: id, title, status: "in_progress", toolKind: "execute", content: [{ kind: "terminal", terminalId: id }] },
+    { kind: "terminalStarted", blockId: `term-block-${id}`, command: null },
+  ];
+  const print = (id, text) => ({ kind: "terminalOutputArrived", blockId: `term-block-${id}`, text, replaces: false });
+  const finish = (id, exitCode = 0) => [
+    { kind: "terminalExited", blockId: `term-block-${id}`, exitCode },
+    { kind: "toolCallUpserted", blockId: id, status: exitCode === 0 ? "completed" : "failed" },
+  ];
+  const say = (id) => ({ kind: "agentTextDelta", blockId: id, text: "And the next." });
+  const shows = (title) => call(title).locator(".shell").count();
+  await patch(say("w0"), ...start("slow", "npm test"));
+  await call("npm test").waitFor();
+  check(`[${theme}] a command with nothing printed yet is one line`, (await shows("npm test")) === 0);
+  await patch(print("slow", "1 passed\n"));
+  await call("npm test").locator(".shell").waitFor({ timeout: 3000 }).catch(() => {});
+  check(`[${theme}] what a running command prints shows without a click, and nothing else does`, (await shows("npm test")) === 1 && (await call("npm test").locator(".card").count()) === 1);
+  await p.screenshot({ path: `${OUT}/tool-bodies-live-${theme}.png`, fullPage: true });
+  await patch(...finish("slow", 2));
+  await call("npm test").locator(".st", { hasText: "Exit code 2" }).waitFor();
+  check(`[${theme}] ended, it stays in view until the turn moves on`, (await shows("npm test")) === 1);
+  await patch(say("w1"));
+  await call("npm test").locator(".shell").waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+  check(`[${theme}] then folds to its line, a failed one too`, (await shows("npm test")) === 0);
+  await patch(...start("quick", "echo hi"), print("quick", "hi\n"), ...finish("quick"));
+  await call("echo hi").waitFor();
+  check(`[${theme}] one that ends with all it had to say never opens`, (await shows("echo hi")) === 0);
+  await patch(say("w2"), ...start("shut", "npm run lint"), print("shut", "linting\n"));
+  await call("npm run lint").locator(".shell").waitFor();
+  await open("npm run lint");
+  await patch(print("shut", "still linting\n"));
+  await settled(p);
+  check(`[${theme}] one closed by hand stays closed as it prints on`, (await shows("npm run lint")) === 0);
+  await open("npm run lint");
+  await patch(...finish("shut"), say("w3"));
+  await p.locator("[data-item=w3]").waitFor();
+  check(`[${theme}] and one opened by hand stays open once the turn moves on`, (await shows("npm run lint")) === 1);
   await p.close();
 }
 
@@ -2049,7 +2167,7 @@ if (runs("failed-turn")) {
   const line = await p.waitForSelector(".turn-error", { timeout: 3000 }).then((el) => el.textContent(), () => "");
   check(`a failed turn says why under its line ("${line}")`, line === "Internal error — process exited with code 1");
   // a terminal patchbay never ran says so, never "not started"; one a kill
-  // ended names its signal, never "exit ?" (#80)
+  // ended names its signal (#80)
   await p.evaluate(() =>
     window.__patch([
       { kind: "toolCallUpserted", patchbaySessionId: "s1", blockId: "agent-run", title: "Run the agent's own command", status: "completed", toolKind: "execute", content: [{ kind: "terminal", terminalId: "agent-term-9" }] },
@@ -2065,9 +2183,10 @@ if (runs("failed-turn")) {
   check("content meant for the model shows collapsed, labeled so", (await forModel.filter({ hasText: "meant for the model" }).count()) === 1 && (await forModel.locator(".rendered").count()) === 0);
   await forModel.locator("button").click();
   check("a click shows it as it renders", (await forModel.locator(".rendered", { hasText: "context for the model" }).count()) === 1);
+  await p.locator(".tool-hd", { hasText: "Run the agent's own command" }).locator(".codicon").first().click();
   const ghost = await p.waitForSelector(".ghost-terminal", { timeout: 3000 }).then((el) => el.textContent(), () => "");
   check(`a terminal patchbay didn't run says so ("${ghost}")`, ghost.includes("didn't run here"));
-  check("a killed terminal names its signal", (await p.locator(".card", { hasText: "sleep 60" }).locator(".st", { hasText: "SIGTERM" }).count()) === 1);
+  check("a killed terminal names its signal", (await p.locator(".tool-hd", { hasText: "sleep 60" }).locator(".st", { hasText: "Killed by SIGTERM" }).count()) === 1);
   await p.close();
 }
 
@@ -4047,7 +4166,7 @@ if (runs("tool-session-ref")) {
   const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 900 });
   await renderView(p, "agent-view", av);
   await p.waitForSelector(".prompt-editor");
-  const card = (title) => p.locator(".card", { has: p.locator(".tool-hd", { hasText: title }) });
+  const card = (title) => p.locator(".tool-call", { has: p.locator(".tool-hd", { hasText: title }) });
   for (const title of ["Task task-1", "Task task-2"]) {
     const toggle = card(title).locator('button[aria-label="Show details"]');
     if ((await toggle.count()) > 0) await toggle.click();
@@ -4275,7 +4394,7 @@ if (runs("plans")) {
   await p.waitForSelector(".readout-strip .chip.plan-doc", { state: "detached", timeout: 3000 }).catch(() => {});
   check("[plans] removed plans go, their chip and its panel with them", (await p.locator(".readout-strip .chip.plan-doc").count()) === 0 && (await p.locator(".plan-doc-panel").count()) === 0);
 
-  const card = p.locator(".card", { has: p.locator(".tool-hd", { hasText: "Task task-1" }) });
+  const card = p.locator(".tool-call", { has: p.locator(".tool-hd", { hasText: "Task task-1" }) });
   const toggle = card.locator('button[aria-label="Show details"]');
   if ((await toggle.count()) > 0) await toggle.click();
   await card.locator(".tool-session button.session-link").click();

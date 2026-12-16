@@ -28,12 +28,12 @@ export const chatTranscript = [
     text: 'See [the docs](https://example.com/docs) — flow:\n\n```mermaid\ngraph LR\n  A[prompt] --> B{broker}\n  B -->|allow| C[tool runs]\n  B -->|deny| D[blocked]\n```\n\n```ts\nconst pattern: RegExp = /foo/g;\n```',
   },
   { kind: "thought", id: "th1", text: "grep is cheaper than a full parse here — start narrow." },
-  tool("t0", { title: "Grep pattern", toolKind: "search", input: '{\n  "pattern": "foo"\n}', output: "3 matches", content: [{ kind: "text", text: "Found **3 matches** in 2 files:\n\n```console\nsrc/a.ts:12:  foo()\nsrc/a.ts:30:  foo(1)\nsrc/b.ts:40:  return foo\n```" }], locations: [{ path: "/ws/src/a.ts", line: 12 }, { path: "/ws/src/a.ts", line: 30 }, { path: "/ws/src/b.ts", line: 40 }, { path: "/ws/src/c.ts", line: null }], diffs: { "/ws/src/a.ts": { additions: 3, deletions: 1 } } }),
+  tool("t0", { title: "Grep pattern", toolKind: "search", input: '{\n  "pattern": "foo"\n}', output: "3 matches", content: [{ kind: "text", text: "Found **3 matches** in 2 files:\n\n```console\nsrc/a.ts:12:  foo()\nsrc/a.ts:30:  foo(1)\nsrc/b.ts:40:  return foo\n```" }], locations: [{ path: "/ws/src/a.ts", line: 12 }, { path: "/ws/src/a.ts", line: 30 }, { path: "/ws/src/b.ts", line: 40 }, { path: "/ws/src/c.ts", line: null }], diffs: { "/ws/src/a.ts": { additions: 3, deletions: 1, preview: null } } }),
   tool("g1", { title: "Read a.ts", toolKind: "read" }),
   tool("g2", { title: "Read b.ts", toolKind: "read" }),
   // file-touching + matching the dirty openEditors entry below — lights the
   // read-out strip's files chip and its dirty dot; keeps the run at 5 calls
-  tool("g3", { title: "Edit api.ts", toolKind: "edit", locations: [{ path: "/ws/src/api.ts", line: null }], diffs: { "/ws/src/api.ts": { additions: 12, deletions: 4 } } }),
+  tool("g3", { title: "Edit api.ts", toolKind: "edit", locations: [{ path: "/ws/src/api.ts", line: null }], diffs: { "/ws/src/api.ts": { additions: 12, deletions: 4, preview: null } } }),
   tool("t9", { title: "rm -rf ./cache", toolKind: "execute", status: "failed", denied: true }),
   {
     kind: "turnEnd", id: "e0", startedAt: "2026-07-07T10:00:00Z", endedAt: "2026-07-07T10:01:29Z",
@@ -206,6 +206,56 @@ export const timelineRoster = [
     id: "s1/a", parentId: "s1", title: "Count lines", description: null, conversationTitle: null,
     state: { state: "idle", stopReason: "end_turn" }, lastKnown: { state: "idle", stopReason: "end_turn" }, cancel: false, config: [],
   },
+];
+
+/** A call for each body a call can carry. */
+const inTerminal = (id, title, over = {}) => tool(id, { title, toolKind: "execute", content: [{ kind: "terminal", terminalId: id }], ...over });
+const terminalOf = (id, over) => ({ kind: "terminal", id: `term-block-${id}`, command: null, output: "", running: false, exitCode: 0, ...over });
+const aside = (id) => ({ kind: "text", id, text: "And the next." });
+export const toolBodiesTranscript = [
+  { kind: "user", id: "u1", parts: [{ kind: "text", text: "raise the retry limit" }] },
+  // the agent's own terminal, its call titled with the command
+  inTerminal("build", "npm run build"),
+  terminalOf("build", { output: Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join("\n") }),
+  inTerminal("types", "Check the types", { status: "failed" }),
+  terminalOf("types", { command: "npx tsc --noEmit -p tsconfig.json", output: "src/a.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.\n", exitCode: 2 }),
+  aside("x1"),
+  inTerminal("quiet", "npm run quiet"),
+  terminalOf("quiet", {}),
+  // done, says the agent, of a command that exited 1
+  inTerminal("none", "grep -c TODO"),
+  terminalOf("none", { output: "0", exitCode: 1 }),
+  { kind: "terminal", id: "alone", command: "npm run watch", output: "watching…", running: false, exitCode: null, signal: "SIGTERM" },
+  tool("read", { title: "Read markdown.tsx (40 - 60)", toolKind: "read", locations: [{ path: "/ws/src/markdown.tsx", line: 40 }], content: [{ kind: "text", text: "```\n40\tconst a = 1;\n```" }] }),
+  tool("edit", {
+    title: "Edit config.ts", toolKind: "edit", locations: [{ path: "/ws/src/config.ts", line: 3 }],
+    diffs: {
+      "/ws/src/config.ts": {
+        additions: 2, deletions: 1,
+        preview: [
+          { kind: "context", text: "export const config = {" },
+          { kind: "del", text: "  retries: 3," },
+          { kind: "add", text: "  retries: 5, // was not enough" },
+          { kind: "add", text: '  backoff: "200ms",' },
+          { kind: "context", text: "};" },
+        ],
+      },
+    },
+  }),
+  aside("x2"),
+  tool("large", { title: "Rewrite api.ts", toolKind: "edit", locations: [{ path: "/ws/src/api.ts", line: 1 }], diffs: { "/ws/src/api.ts": { additions: 60, deletions: 12, preview: null } } }),
+  tool("two", {
+    title: "Rename the flag", toolKind: "edit",
+    diffs: {
+      "/ws/a.py": { additions: 1, deletions: 1, preview: [{ kind: "del", text: "def run(fast=False):" }, { kind: "add", text: "def run(quick=False):" }] },
+      "/ws/notes.txt": { additions: 1, deletions: 0, preview: [{ kind: "context", text: "Flags" }, { kind: "gap" }, { kind: "add", text: "quick: skip the slow suite" }] },
+    },
+  }),
+  aside("x3"),
+  tool("later", {
+    title: "Edit later.ts", toolKind: "edit", status: "in_progress", locations: [{ path: "/ws/src/later.ts", line: 1 }],
+    diffs: { "/ws/src/later.ts": { additions: 1, deletions: 0, preview: [{ kind: "add", text: "let a;" }] } },
+  }),
 ];
 
 /** A transcript far longer than the chat's mounted window, each row taller

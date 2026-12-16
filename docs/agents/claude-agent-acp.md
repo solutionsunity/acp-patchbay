@@ -106,11 +106,22 @@ github.com/agentclientprotocol/claude-agent-acp (public issues).
   turn's first event before it, so that reading is dropped and the gauge
   catches up at the next change (0.99.1, read from dist 2026-11-01).
 - Observed `_meta` conventions (unadopted — adopt via meta.ts when needed):
-  `_claude/sdkMessage`, `_claude/askUserQuestionOption`; the terminal-output
-  `_meta` channel, which the bridge uses only for a client that declares
-  `_meta.terminal_output` — patchbay declares nothing, so Bash output keeps
-  arriving as a console code block at completion (patchbay reads only the
-  delta channel codex-acp sends unasked).
+  `_claude/sdkMessage`, `_claude/askUserQuestionOption`.
+- **A command's output rides `_meta` for a client that asks** (0.118.0,
+  observed live 2026-12-16; `tool-calls/renderer.js`, `v1/background-work.js`
+  read in 0.118.1). Without a declaration a Bash call ends in a console code
+  block with no exit code. **Adopted 2026-12-16**: patchbay declares
+  `_meta.terminal_output_delta` (`src/orchestrator/meta.ts`, `toolCall`
+  site), and the call's content is then `{type: "terminal", terminalId:
+  <toolCallId>}`, announced with `terminal_info` while the title still reads
+  `Terminal` — the command comes with a later update. A command that runs past
+  about three seconds streams `terminal_output_delta` chunks, and its result
+  then sends the whole output again as `terminal_output`, which replaces them;
+  a faster one sends a single chunk. `terminal_exit` carries the exit code,
+  null for one that went to the background. Declaring `terminal_output`
+  instead gets the output only with the result. The output of a failed command
+  opens with Claude Code's own `Exit code N` line. Retire when ACP gives
+  agent-run terminals a standard output channel.
 - Session titles are SDK-generated in the background; the bridge polls at
   turn-end and pushes `session_info_update` when changed.
 - **`diff` content carries changed regions, not files** (0.81.2, 2026-09-25,

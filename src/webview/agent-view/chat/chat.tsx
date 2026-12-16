@@ -32,6 +32,7 @@ import { Disclosure } from "../../shared/disclosure";
 import {
   AskedByLine,
   CarriedUpdate,
+  CommandCard,
   CompactionDivider,
   ContentPartView,
   InjectedUser,
@@ -49,7 +50,7 @@ import {
   UserMessage,
 } from "./blocks";
 import { AgentMarkdown, LocalLinks } from "./markdown";
-import { DiffCard, PermissionCard, TerminalCard } from "./cards";
+import { DiffCard, PermissionCard } from "./cards";
 import { ElicitationCard } from "../../shared/question-card";
 import { StatePage } from "./state-page";
 import { knobText } from "../subagent-controls";
@@ -153,6 +154,7 @@ function TurnLine({
 function Block({
   block,
   live,
+  latest,
   openThinking,
   patchbaySessionId,
   agentName,
@@ -160,6 +162,8 @@ function Block({
 }: {
   block: ChatBlock;
   live: boolean;
+  /** The turn, still going, is at this block: nothing has followed it. */
+  latest: boolean;
   /** The openThinking preference — whether a streaming thought opens. */
   openThinking: boolean;
   patchbaySessionId: PatchbaySessionId;
@@ -197,7 +201,7 @@ function Block({
     case "sessionMessage":
       return <SessionMessage block={block} />;
     case "toolCall":
-      return <ToolCallCard block={block} patchbaySessionId={patchbaySessionId} roots={roots} />;
+      return <ToolCallCard block={block} latest={latest} patchbaySessionId={patchbaySessionId} roots={roots} />;
     case "turnEnd":
       return null; // rendered by Chat as TurnLine, with its rollup
     case "permission":
@@ -215,7 +219,7 @@ function Block({
         </>
       );
     case "terminal":
-      return <TerminalCard block={block} />;
+      return <CommandCard block={block} latest={latest} />;
     case "elicitation":
       return (
         <>
@@ -245,6 +249,7 @@ const MemoToolRun = memo(
   ToolRunCard,
   (a, b) =>
     a.patchbaySessionId === b.patchbaySessionId &&
+    a.latest === b.latest &&
     a.roots === b.roots &&
     a.up === b.up &&
     a.down === b.down &&
@@ -629,7 +634,7 @@ export function Chat(props: {
     );
   }
 
-  const { items, line, rollups, liveRollup, liveBlockId } = derived;
+  const { items, line, rollups, liveRollup, liveBlockId, latestItemId } = derived;
   // Replay in flight with nothing to show — cold open, or an explicit
   // reload (which resets the transcript upfront: shown-but-untrusted
   // content doesn't stay up while reality is re-read). One route, one
@@ -692,7 +697,7 @@ export function Chat(props: {
         const place = line.get(id);
         const shown =
           item.kind === "toolRun" ? (
-            <MemoToolRun calls={item.calls} patchbaySessionId={transcriptId} roots={props.state.workspaceRoots} {...place!} />
+            <MemoToolRun calls={item.calls} latest={id === latestItemId} patchbaySessionId={transcriptId} roots={props.state.workspaceRoots} {...place!} />
           ) : item.kind === "subagentCard" ? (
             <MemoSubagentCard subagent={item.subagent} messages={item.messages} current={item.current} root={active.id} />
           ) : item.block.kind === "turnEnd" ? (
@@ -709,6 +714,7 @@ export function Chat(props: {
             <MemoBlock
               block={item.block}
               live={item.block.id === liveBlockId}
+              latest={id === latestItemId}
               openThinking={props.state.preferences.openThinking}
               patchbaySessionId={transcriptId}
               agentName={agentName}

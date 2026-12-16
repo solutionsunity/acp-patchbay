@@ -154,7 +154,21 @@
       "diffs": {
         "/w/src/b.ts": {
           "additions": 2,
-          "deletions": 1
+          "deletions": 1,
+          "preview": [
+            {
+              "kind": "del",
+              "text": "let b = 1;"
+            },
+            {
+              "kind": "add",
+              "text": "let b = 2;"
+            },
+            {
+              "kind": "add",
+              "text": "let c = 3;"
+            }
+          ]
         }
       },
       "denied": false,
@@ -182,7 +196,7 @@
     {
       "kind": "terminal",
       "id": "term-block-agent-term-1",
-      "command": "Run npm test",
+      "command": null,
       "output": "1 passed\n",
       "running": false,
       "exitCode": 0

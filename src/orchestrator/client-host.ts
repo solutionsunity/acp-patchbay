@@ -105,7 +105,7 @@ export class ClientHost {
     if (handle.process !== null) this.deps.trackProcess(handle.process);
     const blockId = terminalBlockId(terminalId);
     this.deps.emit({ kind: "terminalStarted", patchbaySessionId, blockId, command });
-    handle.onData((chunk) => this.deps.emit({ kind: "terminalOutputAppended", patchbaySessionId, blockId, chunk }));
+    handle.onData((text) => this.deps.emit({ kind: "terminalOutputArrived", patchbaySessionId, blockId, text, replaces: false }));
     handle.onExit((status) =>
       this.deps.emit({
         kind: "terminalExited",

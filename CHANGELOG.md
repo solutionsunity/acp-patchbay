@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **A tool call is one line, and a click shows what it did.** The line says what
+  matters without opening it: the lines an edit moves, and how a command ended —
+  `Exit code 2`, `Killed by SIGTERM`. While a command runs, the end of what it
+  prints shows beneath its line, and folds once the agent moves on. Opened, a command shows the end of its
+  output (click for all of it), and an edit the change itself in its language's
+  colors (click for VS Code's diff editor). A read's line opens the file.
+  Output Patchbay kept showing after a command ended is now behind the click;
+  Preferences › Tool calls › Execute › uncollapsed keeps commands open.
+  Permission and write cards show their changes in the same colors; a change of
+  few but very long lines now counts as too large for them. (#214)
+- **Claude's commands show their output as it arrives, and their exit code.**
+  They came as a code block once the command ended, with no exit code; they now
+  show as Codex's do. (#214)
 - **A turn reads as a timeline.** One line joins the steps of a turn, each
   with a dot that shows how it stands: pulsing blue while running, pulsing
   amber waiting on you, red failed, amber blocked, rejected or cancelled, a

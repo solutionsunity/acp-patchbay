@@ -206,7 +206,9 @@ deliverable.
   reports them.
 - A tool call shows what the tool produced as the agent presented it —
   output, images, embedded files — with the exact arguments and raw result
-  one click away; a command it runs in a terminal streams inside it.
+  one click away. So are a finished command's output and the change a small edit
+  made. Without a click the user sees a running command's output as it comes,
+  how a command ended, and how much an edit moves.
 - When the agent maintains a task list / plan of more than one task, the
   user can follow it live alongside the chat — every list it keeps, and in a
   sub-agent's conversation that sub-agent's. A plan the agent writes as a

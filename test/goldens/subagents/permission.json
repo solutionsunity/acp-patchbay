@@ -245,7 +245,13 @@
           "diffs": {
             "/w/c.txt": {
               "additions": 1,
-              "deletions": 0
+              "deletions": 0,
+              "preview": [
+                {
+                  "kind": "add",
+                  "text": "hello"
+                }
+              ]
             }
           },
           "denied": false,

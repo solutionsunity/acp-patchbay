@@ -73,21 +73,24 @@ const rateLimitWindowSchema = z.object({
 });
 
 /** A command the agent runs itself, in the Zed display-only terminal
- * convention: output chunks and the exit, each naming the terminal the
- * tool call's content embeds (codex-acp 1.1.2 dist, checked 2026-10-07:
- * `{ data, terminal_id }` and `{ exit_code, signal, terminal_id }`). */
-const terminalOutputDeltaSchema = z.object({ terminal_id: z.string().min(1), data: z.string() });
+ * convention: that there is one, its output — a chunk more, or all of it so
+ * far in place of what came before — and its exit, each naming the terminal
+ * the tool call's content embeds (codex-acp 1.1.2 dist, checked 2026-10-07;
+ * claude-agent-acp 0.118.0, observed live 2026-12-16). */
+const terminalInfoSchema = z.object({ terminal_id: z.string().min(1) });
+const terminalOutputSchema = z.object({ terminal_id: z.string().min(1), data: z.string() });
 const terminalExitSchema = z.object({
   terminal_id: z.string().min(1),
   exit_code: z.number().int().nullable().optional(),
   signal: z.string().nullable().optional(),
 });
 
-/** What a tool call's `_meta` says of a terminal the agent runs itself:
- * output since the last reading, and how it ended once it has. */
+/** What a tool call's `_meta` says of a terminal the agent runs itself: that
+ * it is there, output — added to what it showed, or replacing it — and how it
+ * ended once it has. */
 export interface AgentTerminalReading {
   terminalId: string;
-  output?: string;
+  output?: { text: string; replaces: boolean };
   exit?: { exitCode: number | null; signal: string | null };
 }
 
@@ -117,11 +120,15 @@ const META_EXTENSIONS = {
   toolCall: {
     // Adopted 2026-10-07: the output of a command the agent runs itself,
     // which codex-acp sends nowhere else (not content, not rawOutput).
-    // Consume-only: codex-acp sends the delta channel to every client that
-    // doesn't ask for `terminal_output`, and declaring nothing keeps
-    // claude-agent-acp — which uses the convention only for a client that
-    // declares `terminal_output` — on its own rendering.
-    terminal_output_delta: { schema: terminalOutputDeltaSchema, declare: false },
+    // Declared 2026-12-16: claude-agent-acp uses the convention only for a
+    // client that does, and otherwise sends a command's output as a code
+    // block with no exit code. The delta key, not `terminal_output`: a client
+    // declaring that one gets the output only once the command ended. Either
+    // way the whole output may come again in place of the chunks, so both are
+    // read.
+    terminal_info: { schema: terminalInfoSchema, declare: false },
+    terminal_output: { schema: terminalOutputSchema, declare: false },
+    terminal_output_delta: { schema: terminalOutputSchema, declare: true },
     terminal_exit: { schema: terminalExitSchema, declare: false },
   },
   clientCapabilities: {
@@ -169,20 +176,22 @@ export function terminalAuthRecipeOf(meta: unknown): TerminalAuthRecipe | null {
 }
 
 /** toolCall-site processor: a terminal the agent runs itself — the output
- * chunk this update carries and its exit, under the terminal's id; null
- * when the call's `_meta` says nothing of one. */
+ * this update carries and its exit, under the terminal's id; null when the
+ * call's `_meta` says nothing of one. */
 export function agentTerminalOf(meta: unknown): AgentTerminalReading | null {
   const site = META_EXTENSIONS.toolCall;
-  const output = site.terminal_output_delta.schema.safeParse(payloadOf(meta, "terminal_output_delta"));
-  const exit = site.terminal_exit.schema.safeParse(payloadOf(meta, "terminal_exit"));
-  const terminalId = output.success ? output.data.terminal_id : exit.success ? exit.data.terminal_id : null;
-  if (terminalId === null) return null;
+  const read = <T extends { terminal_id: string }>(key: keyof typeof site, schema: z.ZodType<T>): T | undefined => schema.safeParse(payloadOf(meta, key)).data;
+  const info = read("terminal_info", site.terminal_info.schema);
+  const whole = read("terminal_output", site.terminal_output.schema);
+  const chunk = read("terminal_output_delta", site.terminal_output_delta.schema);
+  const exit = read("terminal_exit", site.terminal_exit.schema);
+  const output = whole ?? chunk;
+  const terminalId = (info ?? output ?? exit)?.terminal_id;
+  if (terminalId === undefined) return null;
   return {
     terminalId,
-    ...(output.success && output.data.terminal_id === terminalId ? { output: output.data.data } : {}),
-    ...(exit.success && exit.data.terminal_id === terminalId
-      ? { exit: { exitCode: exit.data.exit_code ?? null, signal: exit.data.signal ?? null } }
-      : {}),
+    ...(output?.terminal_id === terminalId ? { output: { text: output.data, replaces: output === whole } } : {}),
+    ...(exit?.terminal_id === terminalId ? { exit: { exitCode: exit.exit_code ?? null, signal: exit.signal ?? null } } : {}),
   };
 }
 

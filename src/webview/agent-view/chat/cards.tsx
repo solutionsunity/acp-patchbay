@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// The broker-surface cards: permission, diff, terminal — one broker path,
-// one card language (the question card, shown in Settings too, is shared).
+// The broker-surface cards: permission and diff — one broker path, one card
+// language (the question card, shown in Settings too, is shared).
 // Each resolves itself through useActions, naming its own block id. A
 // decision card, once settled, folds to one line — what it was about and
 // how it ended — and opens to the whole card on a click: its job, the
@@ -13,7 +13,8 @@ import type { ChangePreview, ChatBlock, Settlement, WriteChoice } from "../../..
 import { optionAllows } from "../../../shared/protocol";
 import { useActions } from "../../shared/actions";
 import { Disclosure } from "../../shared/disclosure";
-import { CallDetails, TerminalView } from "./blocks";
+import { CallDetails } from "./blocks";
+import { ChangeHead, ChangeRows } from "./change-view";
 import { DiffStatText } from "./diff-stat";
 import { optionWords, settledWords, writeAllows, writeWords } from "./settlement";
 import { settlementLook, type StepLook } from "./step-state";
@@ -199,32 +200,10 @@ function ChangeView({
 }) {
   return (
     <>
-      <div className="diff-file">
-        <Icon name="diff" /> <code>{file}</code>
-        <span className="diff-stat">
-          <DiffStatText stat={change} />
-        </span>
-        {status && <span className="st ml-auto">{status}</span>}
-      </div>
-      {change.preview === null ? (
-        pending && <div className="diff-body too-large">Too large to show here — Open diff shows the whole change.</div>
-      ) : (
-        change.preview.length > 0 && (
-          <div className="diff-body">
-            {change.preview.map((row, i) =>
-              row.kind === "gap" ? (
-                <div key={i} className="gap">
-                  ⋯
-                </div>
-              ) : (
-                <div key={i} className={row.kind === "add" ? "add" : row.kind === "del" ? "del" : ""}>
-                  {row.text}
-                </div>
-              ),
-            )}
-          </div>
-        )
-      )}
+      <ChangeHead file={file} stat={change} status={status} />
+      {change.preview === null
+        ? pending && <div className="diff-body too-large">Too large to show here — Open diff shows the whole change.</div>
+        : change.preview.length > 0 && <ChangeRows file={file} rows={change.preview} />}
     </>
   );
 }
@@ -244,15 +223,6 @@ function DecisionActions({ patchbayAskId, children }: { patchbayAskId: PatchbayA
         <Icon name="go-to-file" /> Open diff
       </Button>
       {children}
-    </div>
-  );
-}
-
-
-export function TerminalCard({ block }: { block: Extract<ChatBlock, { kind: "terminal" }> }) {
-  return (
-    <div className="card">
-      <TerminalView block={block} />
     </div>
   );
 }

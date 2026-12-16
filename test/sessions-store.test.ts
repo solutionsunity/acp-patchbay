@@ -788,7 +788,7 @@ describe("SessionsStore", () => {
     const patchbaySessionId = await h.gates.create("sm48a" as PatchbayAgentId, "Fake Agent", cwd);
     await h.gates.prompt(patchbaySessionId, { text: "edit" });
     const tools = h.state().transcripts[patchbaySessionId]!.filter((b) => b.kind === "toolCall");
-    expect(tools.map((t) => assertKind(t, "toolCall").diffs)).toEqual([
+    expect(tools.map((t) => assertKind(t, "toolCall").diffs)).toMatchObject([
       { [target]: { additions: 1, deletions: 1 } },
       { [target]: { additions: 1, deletions: 1 } },
     ]);
@@ -820,7 +820,7 @@ describe("SessionsStore", () => {
     const patchbaySessionId = await h.gates.create("sm48b" as PatchbayAgentId, "Fake Agent", cwd);
     await h.gates.prompt(patchbaySessionId, { text: "edit" });
     const tool = assertKind(h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "toolCall"), "toolCall");
-    expect(tool.diffs).toEqual({
+    expect(tool.diffs).toMatchObject({
       [target]: { additions: 1, deletions: 2 },
       "/ws/other.ts": { additions: 1, deletions: 0 },
     });
@@ -862,10 +862,10 @@ describe("SessionsStore", () => {
     const card = () => h.state().transcripts[patchbaySessionId]?.find((b) => b.kind === "toolCall");
     await vi.waitFor(() => expect(card(), "tool call never announced").toBeDefined(), SETTLE);
     // announced: what the agent said — a creation
-    expect(assertKind(card(), "toolCall").diffs).toEqual({ [target]: { additions: 2, deletions: 0 } });
+    expect(assertKind(card(), "toolCall").diffs).toMatchObject({ [target]: { additions: 2, deletions: 0 } });
     await turn;
     // corrected: the update's hunk, and the texts the ± opens follow it
-    expect(assertKind(card(), "toolCall").diffs).toEqual({ [target]: { additions: 2, deletions: 3 } });
+    expect(assertKind(card(), "toolCall").diffs).toMatchObject({ [target]: { additions: 2, deletions: 3 } });
     expect(h.sessions.toolCallDiff(patchbaySessionId, "o1", target)).toEqual({ oldText: "a\nb\nc", newText: "hello\nworld" });
     await h.pool.stop("sm48d" as PatchbayAgentId);
   });
@@ -903,7 +903,7 @@ describe("SessionsStore", () => {
     const turn = h.gates.prompt(patchbaySessionId, { text: "edit" });
     const card = () => h.state().transcripts[patchbaySessionId]?.find((b) => b.kind === "toolCall");
     await vi.waitFor(() => expect(card(), "tool call never announced").toBeDefined(), SETTLE);
-    expect(assertKind(card(), "toolCall").diffs).toEqual({ [target]: { additions: 1, deletions: 1 } });
+    expect(assertKind(card(), "toolCall").diffs).toMatchObject({ [target]: { additions: 1, deletions: 1 } });
     await turn;
     expect(assertKind(card(), "toolCall").diffs).toEqual({});
     expect(h.sessions.toolCallDiff(patchbaySessionId, "f1", target)).toBeNull();
@@ -927,7 +927,7 @@ describe("SessionsStore", () => {
     const patchbaySessionId = await h.gates.create("sm48c" as PatchbayAgentId, "Fake Agent", cwd);
     await h.gates.prompt(patchbaySessionId, { text: "write" });
     const tool = assertKind(h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "toolCall"), "toolCall");
-    expect(tool.diffs).toEqual({ [target]: { additions: 3, deletions: 0 } });
+    expect(tool.diffs).toMatchObject({ [target]: { additions: 3, deletions: 0 } });
     expect(h.sessions.toolCallDiff(patchbaySessionId, "w1", target)).toEqual({ oldText: "", newText: "one\ntwo\nthree" });
     await h.pool.stop("sm48c" as PatchbayAgentId);
   });
@@ -1482,7 +1482,7 @@ describe("SessionsStore", () => {
     ]);
     const last = tool.content[5]!;
     expect(last.kind === "text" && last.text.endsWith("… truncated (5,000 chars total)")).toBe(true);
-    expect(tool.diffs).toEqual({ "/ws/a.ts": { additions: 1, deletions: 1 } });
+    expect(tool.diffs).toMatchObject({ "/ws/a.ts": { additions: 1, deletions: 1 } });
     // the raw payload stays on the block for the Raw section
     expect(tool.output).toContain('"stdout": "ok"');
     await h.pool.stop("sm44" as PatchbayAgentId);
@@ -1539,7 +1539,7 @@ describe("SessionsStore", () => {
       h.state().transcripts[patchbaySessionId]!.find((b) => b.kind === "toolCall"),
       "toolCall",
     );
-    expect(tool.diffs).toEqual({ "/ws/a.ts": { additions: 1, deletions: 1 } });
+    expect(tool.diffs).toMatchObject({ "/ws/a.ts": { additions: 1, deletions: 1 } });
     // texts never enter webview state — they come back through the stash
     expect(h.sessions.toolCallDiff(patchbaySessionId, "d1", "/ws/a.ts")).toEqual({
       oldText: "old\n",
@@ -4114,12 +4114,45 @@ describe("chunk rendering honesty (G4/G10/G11)", () => {
     push({ sessionUpdate: "tool_call_update", toolCallId: "c1", _meta: { terminal_output_delta: { terminal_id: "c1", data: "running…\n" } } });
     push({ sessionUpdate: "tool_call_update", toolCallId: "c1", _meta: { terminal_output_delta: { terminal_id: "c1", data: "1 passed\n" } } });
     const live = blocks().find((b) => b.kind === "terminal");
-    expect(live).toMatchObject({ id: "term-block-c1", command: "npm test", output: "running…\n1 passed\n", running: true });
+    expect(live).toMatchObject({ id: "term-block-c1", command: null, output: "running…\n1 passed\n", running: true });
     push({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", _meta: { terminal_exit: { terminal_id: "c1", exit_code: 0, signal: null } } });
     expect(blocks().find((b) => b.kind === "terminal")).toMatchObject({ running: false, exitCode: 0 });
     // the card still embeds it by the agent's id — no ghost line
     expect(blocks().find((b) => b.kind === "toolCall")).toMatchObject({ content: [{ kind: "terminal", terminalId: "c1" }] });
     await h.pool.stop("ch-term" as PatchbayAgentId);
+  });
+
+  // claude-agent-acp 0.118.0 to a client declaring the delta key, as recorded:
+  // the terminal named before the command is, its output in chunks, then the
+  // whole of it again in their place.
+  it("a command's terminal is there before it says anything, and output sent whole replaces the chunks", async () => {
+    const { h, push, blocks } = await chunkHarness("ch-term-whole" as PatchbayAgentId);
+    const terminal = () => blocks().find((b) => b.kind === "terminal");
+    push({ sessionUpdate: "tool_call", toolCallId: "c1", title: "Terminal", kind: "execute", status: "pending", content: [{ type: "terminal", terminalId: "c1" }], _meta: { terminal_info: { terminal_id: "c1" } } });
+    expect(terminal()).toMatchObject({ command: null, output: "", running: true });
+    push({ sessionUpdate: "tool_call_update", toolCallId: "c1", title: "for i in 1 2; do echo $i; done" });
+    push({ sessionUpdate: "tool_call_update", toolCallId: "c1", _meta: { terminal_output_delta: { terminal_id: "c1", data: "tick 1\n" } } });
+    push({ sessionUpdate: "tool_call_update", toolCallId: "c1", _meta: { terminal_output: { terminal_id: "c1", data: "tick 1\ntick 2" } } });
+    expect(terminal()).toMatchObject({ output: "tick 1\ntick 2" });
+    push({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "failed", _meta: { terminal_exit: { terminal_id: "c1", exit_code: 3, signal: null } } });
+    expect(terminal()).toMatchObject({ output: "tick 1\ntick 2", running: false, exitCode: 3 });
+    // one terminal, however often the agent names it
+    expect(blocks().filter((b) => b.kind === "terminal")).toHaveLength(1);
+    await h.pool.stop("ch-term-whole" as PatchbayAgentId);
+  });
+
+  // a Stop mid-command: claude-agent-acp closes the call with words alone
+  it("a command's terminal stays with its call when later content leaves it out", async () => {
+    const { h, push, blocks } = await chunkHarness("ch-term-cut" as PatchbayAgentId);
+    const call = () => blocks().find((b) => b.kind === "toolCall");
+    const cut = { type: "content", content: { type: "text", text: "The turn was cancelled before this tool call returned a result." } };
+    push({ sessionUpdate: "tool_call", toolCallId: "c1", title: "sleep 60", kind: "execute", status: "pending", content: [{ type: "terminal", terminalId: "c1" }], _meta: { terminal_info: { terminal_id: "c1" } } });
+    push({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "failed", content: [cut], _meta: { terminal_exit: { terminal_id: "c1", exit_code: null, signal: null } } });
+    expect(call()).toMatchObject({ content: [{ kind: "text" }, { kind: "terminal", terminalId: "c1" }] });
+    // named again, it is there once
+    push({ sessionUpdate: "tool_call_update", toolCallId: "c1", content: [{ type: "terminal", terminalId: "c1" }] });
+    expect(call()).toHaveProperty("content", [{ kind: "terminal", terminalId: "c1" }]);
+    await h.pool.stop("ch-term-cut" as PatchbayAgentId);
   });
 
   it("what the agent addresses to the model alone is its own part, never woven into its prose (#80)", async () => {

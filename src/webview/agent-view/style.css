@@ -1003,7 +1003,28 @@ body {
   font-size: 12.5px;
 }
 
-.card-hd .st {
+/* a tool call's line, a command's and a run's: plain on the turn's line — what
+   it opens to is boxed beneath */
+.tool-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* what the call says of itself — for a command, the command: words to read,
+   in a line that is otherwise chrome */
+.tool-hd .title {
+  color: var(--pb-text-dim);
+}
+
+.tool-call {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.card-hd .st,
+.tool-hd .st {
   margin-left: auto;
   font-size: 11px;
   color: var(--pb-text-dim);
@@ -1136,32 +1157,114 @@ body {
 .diff-body {
   font-family: var(--vscode-editor-font-family, monospace);
   font-size: 11.5px;
-  border-top: 1px solid var(--pb-border);
-  padding: 8px 11px;
+  padding: 6px 0;
   max-height: 220px;
   overflow-y: auto;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.diff-body .add {
+.diff-file + .diff-body {
+  border-top: 1px solid var(--pb-border);
+}
+
+/* the side a line is on is its ground and its sign — its words keep their
+   language's colors */
+.diff-line {
+  position: relative;
+  min-height: 1lh;
+  padding: 0 11px 0 24px;
+}
+
+.diff-line::before {
+  position: absolute;
+  left: 11px;
+}
+
+.diff-line.add {
+  background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--pb-ok) 14%, transparent));
+}
+
+.diff-line.add::before {
+  content: "+";
   color: var(--pb-ok);
 }
 
-.diff-body .del {
+.diff-line.del {
+  background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--pb-err) 14%, transparent));
+}
+
+.diff-line.del::before {
+  content: "−";
   color: var(--pb-err);
-  text-decoration: line-through;
-  opacity: 0.7;
+}
+
+.tok {
+  color: var(--tok);
+}
+
+:root.dark .tok {
+  color: var(--tok-dark);
 }
 
 /* the unchanged run between two hunks, and the line a change too large
    for the card shows in its place */
 .diff-body .gap,
 .diff-body.too-large {
+  padding-inline: 11px;
   color: var(--pb-text-faint);
   font-style: italic;
 }
 
-/* terminal card */
+/* a command's box: what went in, what came out */
+.shell {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11.5px;
+}
+
+.shell .io {
+  display: flex;
+  align-items: first baseline;
+  padding: 6px 11px;
+  color: var(--pb-text-faint);
+}
+
+.shell .in {
+  color: var(--pb-text);
+}
+
+.shell .io + .io {
+  border-top: 1px solid var(--pb-border);
+}
+
+.shell .lbl {
+  flex: none;
+  width: 44px;
+  font-size: 10px;
+}
+
+.shell pre {
+  flex: 1;
+  min-width: 0;
+  max-height: 260px;
+  margin: 0;
+  overflow-y: auto;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.shell .out {
+  color: var(--pb-text-dim);
+}
+
+/* only the end shows: its top fades into what came before */
+.shell .out.tail {
+  cursor: pointer;
+  mask-image: linear-gradient(to bottom, transparent, #000 3.5lh);
+}
+
+/* the raw payload's text */
 .term {
   font-family: var(--vscode-editor-font-family, monospace);
   font-size: 11.5px;

@@ -16,7 +16,8 @@ import {
   terminalBlockId,
   type AgentViewEvent,
   type CursorView,
-  type DiffStat,
+  type ChangePreview,
+  type ToolContentPart,
   type PermissionCallView,
   type ToolCallBlock,
   type ToolCallStatus,
@@ -24,7 +25,7 @@ import {
 } from "../shared/protocol";
 import { boundedText, contentPartOf, toolContentOf, type ImageStash } from "./content-parts";
 import type { Proposal } from "./asks-store";
-import { computeLineDiff, previewOf } from "./diff";
+import { changeOf, computeLineDiff, type DiffResult } from "./diff";
 import { createProseRewriter, createToolCallRewriter, type ProseRewriter, type ToolCallReading, type ToolCallRewriter } from "./extensions";
 import type { Logger } from "./logger";
 import type { AgentTerminalReading } from "./meta";
@@ -97,13 +98,14 @@ export interface StreamState {
    * per id on a terminal status, swept wholesale when the turn ends any way
    * but end_turn. */
   openToolCalls: Set<string>;
-  /** Every toolCallId this attachment has seen, with the title it last
-   * gave — what tells an update for a known call (absent status =
-   * unchanged) from one standing in for an announcement it never saw. */
-  toolCalls: Map<string, string | undefined>;
-  /** Terminals the agent runs itself, by id, and whether each still runs —
-   * the turn-end sweep settles any the agent never reported ended. */
-  agentTerminals: Map<string, boolean>;
+  /** Every toolCallId this attachment has seen — what tells an update for a
+   * known call (absent status = unchanged) from one standing in for an
+   * announcement it never saw. */
+  toolCalls: Set<string>;
+  /** Terminals the agent runs itself, by id: the call each runs in, and
+   * whether it still runs — the turn-end sweep settles any the agent never
+   * reported ended. */
+  agentTerminals: Map<string, { toolCallId: string; running: boolean }>;
   /** Compactions by the agent's id, and whether each was last said to be
    * in progress — the turn-end sweep settles any still running. */
   compactions: Map<string, boolean>;
@@ -567,8 +569,7 @@ export class SessionStream {
   ): void {
     if (announced) this.seal(patchbaySessionId, session); // the agent paused to act
     const status = call.status ?? (session.toolCalls.has(call.toolCallId) ? undefined : "pending");
-    const title = call.title ?? session.toolCalls.get(call.toolCallId);
-    session.toolCalls.set(call.toolCallId, title);
+    session.toolCalls.add(call.toolCallId);
     if (status !== undefined) this.trackOpenToolCall(session, call.toolCallId, status);
     emit({
       kind: "toolCallUpserted",
@@ -582,33 +583,46 @@ export class SessionStream {
       ...boundedRaw("output", call.rawOutput),
       ...(call.locations !== undefined ? { locations: call.locations } : {}),
       ...(call.content !== undefined
-        ? { content: toolContentOf(call.content, this.imageStash(patchbaySessionId, "tool"), this.subagentsOf(patchbaySessionId)) }
+        ? { content: this.withOwnTerminals(session, call.toolCallId, toolContentOf(call.content, this.imageStash(patchbaySessionId, "tool"), this.subagentsOf(patchbaySessionId))) }
         : {}),
       ...this.stashToolDiffs(patchbaySessionId, call.toolCallId, call.content),
     });
-    if (call.terminal !== undefined) this.applyAgentTerminal(patchbaySessionId, session, call.terminal, title, emit);
+    if (call.terminal !== undefined) this.applyAgentTerminal(patchbaySessionId, session, call.toolCallId, call.terminal, emit);
+  }
+
+  /** A call's content with the terminals the agent ran in it: content sent
+   * later replaces what came before, and may leave one out — the words that
+   * say a command was cut off — but the command still ran here. */
+  private withOwnTerminals(session: StreamState, toolCallId: string, content: ToolContentPart[]): ToolContentPart[] {
+    const left = [...session.agentTerminals].flatMap(([terminalId, t]) =>
+      t.toolCallId === toolCallId && !content.some((p) => p.kind === "terminal" && p.terminalId === terminalId) ? [{ kind: "terminal" as const, terminalId }] : [],
+    );
+    return [...content, ...left];
   }
 
   /** A terminal the agent runs itself, as its tool call's `_meta` reports
-   * it: a display-only terminal block the call's card embeds, under the
-   * call's title, filled as the output arrives and settled by the exit. */
+   * it: a display-only terminal block the call embeds, filled as the output
+   * arrives and settled by the exit. It has no command of its own: the call's
+   * title names it, and may still change. */
   private applyAgentTerminal(
     patchbaySessionId: PatchbaySessionId,
     session: StreamState,
+    toolCallId: string,
     reading: AgentTerminalReading,
-    title: string | undefined,
     emit: (...events: AgentViewEvent[]) => void,
   ): void {
     const blockId = terminalBlockId(reading.terminalId);
-    if (!session.agentTerminals.has(reading.terminalId)) {
-      session.agentTerminals.set(reading.terminalId, true);
-      emit({ kind: "terminalStarted", patchbaySessionId, blockId, command: title || "the agent's command" });
+    let terminal = session.agentTerminals.get(reading.terminalId);
+    if (terminal === undefined) {
+      session.agentTerminals.set(reading.terminalId, (terminal = { toolCallId, running: true }));
+      emit({ kind: "terminalStarted", patchbaySessionId, blockId, command: null });
     }
-    if (reading.output !== undefined && reading.output !== "") {
-      emit({ kind: "terminalOutputAppended", patchbaySessionId, blockId, chunk: reading.output });
+    if (reading.output !== undefined && (reading.output.replaces || reading.output.text !== "")) {
+      const { text, replaces } = reading.output;
+      emit({ kind: "terminalOutputArrived", patchbaySessionId, blockId, text, replaces });
     }
-    if (reading.exit !== undefined && session.agentTerminals.get(reading.terminalId) === true) {
-      session.agentTerminals.set(reading.terminalId, false);
+    if (reading.exit !== undefined && terminal.running) {
+      terminal.running = false;
       emit({
         kind: "terminalExited",
         patchbaySessionId,
@@ -623,9 +637,8 @@ export class SessionStream {
    * the request says of the call over what this session's transcript
    * already holds for it (`known`) — an absent field is unchanged, as in
    * any update. A request carrying a diff stashes it under the call; one
-   * without leaves the call's own diff where it was. Either way each diff
-   * comes with its preview, read from the stashed texts, and `proposals`
-   * hands those texts on for the diff editor. The title is undefined when
+   * without leaves the call's own diff where it was. `proposals` hands the
+   * stashed texts on for the diff editor. The title is undefined when
    * neither named one. */
   callView(
     patchbaySessionId: PatchbaySessionId,
@@ -633,8 +646,8 @@ export class SessionStream {
     known: ToolCallBlock | undefined,
   ): { title: string | undefined; view: PermissionCallView; proposals: Proposal[] } {
     const stashed = call.content?.some((c) => c.type === "diff") === true ? this.stashToolDiffs(patchbaySessionId, call.toolCallId, call.content) : {};
-    const stats = "diffs" in stashed ? stashed.diffs : (known?.diffs ?? {});
-    const proposals = Object.keys(stats).flatMap((path) => {
+    const diffs = "diffs" in stashed ? stashed.diffs : (known?.diffs ?? {});
+    const proposals = Object.keys(diffs).flatMap((path) => {
       const texts = this.toolCallDiff(patchbaySessionId, call.toolCallId, path);
       return texts === null ? [] : [{ path, ...texts }];
     });
@@ -650,19 +663,14 @@ export class SessionStream {
           call.content !== undefined
             ? toolContentOf(call.content, this.imageStash(patchbaySessionId, "permission"), this.subagentsOf(patchbaySessionId))
             : (known?.content ?? []),
-        diffs: Object.fromEntries(
-          Object.entries(stats).map(([path, stat]) => {
-            const texts = proposals.find((p) => p.path === path);
-            return [path, { ...stat, preview: texts === undefined ? null : previewOf(computeLineDiff(texts.oldText, texts.newText).lines) }];
-          }),
-        ),
+        diffs,
         input: "input" in raw ? raw.input : (known?.input ?? null),
       },
     };
   }
 
   /** Pulls type:"diff" entries out of a tool call's content: texts stashed
-   * here, each path's line counts returned for the event (spread-friendly).
+   * here, each path's change returned for the event (spread-friendly).
    * Absent content keeps what the call had; present content replaces the
    * collection, per ACP — diffs included, so an update that carries only
    * text (a failed edit's error) leaves the call with no diff to count.
@@ -679,25 +687,23 @@ export class SessionStream {
     patchbaySessionId: PatchbaySessionId,
     toolCallId: string,
     content: readonly ToolContentFact[] | undefined,
-  ): { diffs: Readonly<Record<string, DiffStat>> } | Record<string, never> {
+  ): { diffs: Readonly<Record<string, ChangePreview>> } | Record<string, never> {
     if (content === undefined) return {};
-    const regions = new Map<string, { olds: string[]; news: string[]; additions: number; deletions: number }>();
+    const changed = new Map<string, { olds: string[]; news: string[]; regions: DiffResult[] }>();
     for (const c of content) {
       if (c.type !== "diff") continue;
       const oldText = c.oldText ?? "";
-      const { additions, deletions } = computeLineDiff(oldText, c.newText);
-      let r = regions.get(c.path);
-      if (r === undefined) regions.set(c.path, (r = { olds: [], news: [], additions: 0, deletions: 0 }));
-      r.olds.push(oldText);
-      r.news.push(c.newText);
-      r.additions += additions;
-      r.deletions += deletions;
+      let file = changed.get(c.path);
+      if (file === undefined) changed.set(c.path, (file = { olds: [], news: [], regions: [] }));
+      file.olds.push(oldText);
+      file.news.push(c.newText);
+      file.regions.push(computeLineDiff(oldText, c.newText));
     }
     const texts = new Map<string, { oldText: string; newText: string }>();
-    const diffs: Record<string, DiffStat> = {};
-    for (const [path, r] of regions) {
-      texts.set(path, { oldText: r.olds.join(REGION_MARKER), newText: r.news.join(REGION_MARKER) });
-      diffs[path] = { additions: r.additions, deletions: r.deletions };
+    const diffs: Record<string, ChangePreview> = {};
+    for (const [path, { olds, news, regions }] of changed) {
+      texts.set(path, { oldText: olds.join(REGION_MARKER), newText: news.join(REGION_MARKER) });
+      diffs[path] = changeOf(regions);
     }
     let perSession = this.toolDiffs.get(patchbaySessionId);
     if (perSession === undefined) {
@@ -729,10 +735,10 @@ export class SessionStream {
     // agent sent it, and the loop below marks it stranded with the rest.
     for (const read of session.toolCallRewriter?.release() ?? []) this.applyReading(patchbaySessionId, session, read, emit);
     // An agent's own terminal still running when nothing runs is no longer
-    // live; how it ended was never said — "exit ?", not a spinner.
-    for (const [terminalId, running] of session.agentTerminals) {
-      if (!running) continue;
-      session.agentTerminals.set(terminalId, false);
+    // live; how it ended was never said.
+    for (const [terminalId, terminal] of session.agentTerminals) {
+      if (!terminal.running) continue;
+      terminal.running = false;
       emit({ kind: "terminalExited", patchbaySessionId, blockId: terminalBlockId(terminalId), exitCode: null });
     }
     // A compaction still said to be running, with nothing running: no

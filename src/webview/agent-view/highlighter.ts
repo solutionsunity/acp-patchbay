@@ -12,6 +12,7 @@ import {
   type HighlighterCore,
 } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import { useEffect, useMemo, useState } from "react";
 import type { CodeHighlighterPlugin } from "streamdown";
 
 import langBash from "@shikijs/langs/bash";
@@ -77,6 +78,30 @@ function tokensFor(h: HighlighterCore, code: string, language: string) {
     lang: language as never, // guarded by supportsLanguage below
     themes: { light: themeLight, dark: themeDark },
   });
+}
+
+/** The language a file is written in, by its extension — null when no loaded
+ * grammar answers to it. */
+export function languageOf(path: string): string | null {
+  const extension = /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase();
+  return extension !== undefined && SUPPORTED.has(extension) ? extension : null;
+}
+
+/** A piece of code's colored tokens, line by line — null for no language, and
+ * until the highlighter is loaded. */
+export function useTokens(code: string, language: string | null) {
+  const [ready, setReady] = useState(core !== null);
+  useEffect(() => {
+    if (language === null || ready) return;
+    let mounted = true;
+    void ensureCore().then(() => {
+      if (mounted) setReady(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [language, ready]);
+  return useMemo(() => (language === null || !ready || core === null ? null : tokensFor(core, code, language).tokens), [code, language, ready]);
 }
 
 /** Streamdown calls `highlight` per code block: sync tokens once the core is

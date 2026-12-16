@@ -5,7 +5,7 @@
 // correct for reordering-free edits, which covers the overwhelming majority
 // of agent file writes. No dependency: this is ~30 lines by hand and the
 // alternative (a diff library) buys nothing a pre-gated preview needs.
-import type { DiffLineKind, DiffRow, DiffStat } from "../shared/protocol";
+import type { ChangePreview, DiffLineKind, DiffRow, DiffStat } from "../shared/protocol";
 
 export interface DiffResult extends DiffStat {
   lines: readonly { kind: DiffLineKind; text: string }[];
@@ -101,21 +101,36 @@ const PREVIEW_CONTEXT = 3;
  * context. A change that needs more is read in the diff editor instead. */
 const PREVIEW_ROWS = 12;
 
-/** What of a diff a card shows: every hunk — the changed lines and
- * PREVIEW_CONTEXT unchanged ones each side, hunks whose context meets joined
- * into one, a gap row between the rest — or null when that takes more than
- * PREVIEW_ROWS rows. Never a cut: a card that showed part of a change would
- * ask for a decision on what it hid. No change at all is no rows. */
-export function previewOf(lines: DiffResult["lines"]): DiffRow[] | null {
-  const hunks: { from: number; to: number }[] = [];
+/** The most text those rows may hold, about twelve full lines: a minified
+ * file's one line is no small change. */
+const PREVIEW_CHARS = 2_000;
+
+/** A change to one file as it is shown: its line counts, and every hunk of
+ * its regions — the changed lines and PREVIEW_CONTEXT unchanged ones each
+ * side, hunks whose context meets joined into one, a gap row between the rest
+ * and between regions — or no rows but null when that takes more than a card
+ * has room for. Never a cut: a card that showed part of a change would ask
+ * for a decision on what it hid. No change at all is no rows. */
+export function changeOf(regions: readonly DiffResult[]): ChangePreview {
+  const hunks = regions.flatMap(({ lines }) => hunksOf(lines));
+  const rows = hunks.flatMap((hunk, i): DiffRow[] => [...(i > 0 ? [{ kind: "gap" as const }] : []), ...hunk]);
+  const chars = rows.reduce((sum, row) => sum + (row.kind === "gap" ? 0 : row.text.length), 0);
+  return {
+    additions: regions.reduce((sum, r) => sum + r.additions, 0),
+    deletions: regions.reduce((sum, r) => sum + r.deletions, 0),
+    preview: rows.length > PREVIEW_ROWS || chars > PREVIEW_CHARS ? null : rows,
+  };
+}
+
+function hunksOf(lines: DiffResult["lines"]): DiffResult["lines"][] {
+  const spans: { from: number; to: number }[] = [];
   lines.forEach((line, i) => {
     if (line.kind === "context") return;
     const from = Math.max(0, i - PREVIEW_CONTEXT);
     const to = Math.min(lines.length - 1, i + PREVIEW_CONTEXT);
-    const last = hunks.at(-1);
+    const last = spans.at(-1);
     if (last !== undefined && from <= last.to + 1) last.to = to;
-    else hunks.push({ from, to });
+    else spans.push({ from, to });
   });
-  const rows = hunks.flatMap((h, i): DiffRow[] => [...(i > 0 ? [{ kind: "gap" as const }] : []), ...lines.slice(h.from, h.to + 1)]);
-  return rows.length > PREVIEW_ROWS ? null : rows;
+  return spans.map((s) => lines.slice(s.from, s.to + 1));
 }

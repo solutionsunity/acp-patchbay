@@ -57,11 +57,22 @@ export function runState(calls: readonly Pick<ToolCallBlock, "status" | "denied"
 }
 
 /** A command, by how it exited: one ended by a signal was stopped, not
- * failed; an exit nothing was reported of has no verdict. */
+ * failed; an exit nothing was reported of has no verdict, and no words. */
 export function terminalState(block: Pick<TerminalBlock, "running" | "exitCode" | "signal">): StepState {
-  if (block.running) return { look: "running", words: "live" };
-  if (block.exitCode !== null) return { look: block.exitCode === 0 ? "ok" : "err", words: `exit ${block.exitCode}` };
-  return block.signal !== undefined ? { look: "warn", words: block.signal } : { look: "void", words: "exit ?" };
+  if (block.running) return { look: "running", words: null };
+  if (block.exitCode === 0) return { look: "ok", words: null };
+  if (block.exitCode !== null) return { look: "err", words: `Exit code ${block.exitCode}` };
+  return block.signal !== undefined ? { look: "warn", words: `Killed by ${block.signal}` } : { look: "void", words: null };
+}
+
+/** A tool call with the commands it ran: how one of them ended says more than
+ * that the call failed, and is said even of a call that went through. Only the
+ * words are the command's: the call's own state is the look, as on its dot. A
+ * call held back, cut off or still open keeps its own words too. */
+export function callEnd(call: Parameters<typeof callState>[0], commands: readonly Parameters<typeof terminalState>[0][]): StepState {
+  const state = callState(call);
+  if (state.look !== "ok" && state.look !== "err") return state;
+  return { look: state.look, words: commands.map((command) => terminalState(command).words).find((words) => words !== null) ?? state.words };
 }
 
 /** A context compaction, from what the agent said of it: a status the spec

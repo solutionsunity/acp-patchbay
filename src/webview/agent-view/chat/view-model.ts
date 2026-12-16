@@ -103,6 +103,10 @@ export interface TranscriptView {
   /** The one live block (last block, text/thought, turn in flight) — null
    * when nothing is receiving deltas. */
   liveBlockId: string | null;
+  /** The step the turn is at: its last item, while it is in flight — null
+   * once it ended. A permission request is about a call before it, and no
+   * step past it. */
+  latestItemId: string | null;
 }
 
 /** The no-transcript view — one shared instance so an empty session never
@@ -114,6 +118,7 @@ export const EMPTY_TRANSCRIPT: TranscriptView = {
   liveRollup: { toolCalls: 0, filesTouched: 0, byKind: {} },
   totals: { prompts: [], toolCalls: 0, files: [] },
   liveBlockId: null,
+  latestItemId: null,
 };
 
 /** One file a tool call touched, as its details list it: every line the
@@ -241,7 +246,7 @@ export function deriveTranscript(
   let totalCalls = 0;
   const allFiles = new Set<string>();
 
-  // Terminals a tool call runs in render inside that call's card (ACP: the
+  // Terminals a tool call runs in render beneath that call (ACP: the
   // client displays an embedded terminal's output), so they leave the
   // stream — and never split a run of tool calls either.
   const embedded = embeddedTerminalIds(blocks);
@@ -310,6 +315,7 @@ export function deriveTranscript(
   const last = blocks[blocks.length - 1];
   const liveBlockId =
     live && last !== undefined && (last.kind === "text" || last.kind === "thought") ? last.id : null;
+  const latest = [...items].reverse().find((item) => !(item.kind === "single" && item.block.kind === "permission"));
 
   return {
     items,
@@ -318,6 +324,7 @@ export function deriveTranscript(
     liveRollup: { toolCalls, filesTouched: files.size, byKind },
     totals: { prompts, toolCalls: totalCalls, files: [...allFiles] },
     liveBlockId,
+    latestItemId: live && latest !== undefined ? itemId(latest) : null,
   };
 }
 

@@ -115,7 +115,7 @@ describe("planUsageOf (usageUpdate site: _claude/rateLimit)", () => {
 
 describe("client _meta declaration", () => {
   it("clientMetaWire carries every adopted key — consume-only entries stay undeclared", () => {
-    expect(clientMetaWire()).toEqual({ "terminal-auth": true, parameterizedModelPicker: true });
+    expect(clientMetaWire()).toEqual({ "terminal-auth": true, terminal_output_delta: true, parameterizedModelPicker: true });
   });
 
   it("clientCapabilitiesWire rides the declaration — declared and parsed can't drift", () => {
@@ -193,22 +193,24 @@ describe("auth method kind classification", () => {
 });
 
 describe("agentTerminalOf — a command the agent runs itself (#80)", () => {
-  it("reads an output chunk and the exit, under the terminal's id", () => {
-    expect(agentTerminalOf({ terminal_output_delta: { terminal_id: "c1", data: "1 passed\n" } })).toEqual({ terminalId: "c1", output: "1 passed\n" });
+  it("reads that there is one, an output chunk, the whole output and the exit, under the terminal's id", () => {
+    expect(agentTerminalOf({ terminal_info: { terminal_id: "c1", cwd: "/w" } })).toEqual({ terminalId: "c1" });
+    expect(agentTerminalOf({ terminal_output: { terminal_id: "c1", data: "all" } })).toEqual({ terminalId: "c1", output: { text: "all", replaces: true } });
+    expect(agentTerminalOf({ terminal_output_delta: { terminal_id: "c1", data: "1 passed\n" } })).toEqual({ terminalId: "c1", output: { text: "1 passed\n", replaces: false } });
     expect(agentTerminalOf({ terminal_exit: { terminal_id: "c1", exit_code: 0, signal: null } })).toEqual({
       terminalId: "c1",
       exit: { exitCode: 0, signal: null },
     });
     expect(
       agentTerminalOf({ terminal_output_delta: { terminal_id: "c1", data: "x" }, terminal_exit: { terminal_id: "c1", exit_code: 1 } }),
-    ).toEqual({ terminalId: "c1", output: "x", exit: { exitCode: 1, signal: null } });
+    ).toEqual({ terminalId: "c1", output: { text: "x", replaces: false }, exit: { exitCode: 1, signal: null } });
   });
 
-  it("anything else is no terminal — and nothing is declared, so claude-agent-acp keeps its own rendering", () => {
+  it("anything else is no terminal; only the delta key is declared — the whole-output one would hold a command's output back until it ends", () => {
     expect(agentTerminalOf(undefined)).toBeNull();
     expect(agentTerminalOf({ terminal_output_delta: { data: "no id" } })).toBeNull();
-    expect(agentTerminalOf({ terminal_info: { terminal_id: "c1" } })).toBeNull();
+    expect(agentTerminalOf({ terminal_info: {} })).toBeNull();
     expect(clientMetaWire()).not.toHaveProperty("terminal_output");
-    expect(clientMetaWire()).not.toHaveProperty("terminal_output_delta");
+    expect(clientMetaWire()).toHaveProperty("terminal_output_delta", true);
   });
 });

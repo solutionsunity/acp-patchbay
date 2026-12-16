@@ -1298,8 +1298,8 @@ export type PromptSuggestionView = readonly Extract<ContentPart, { kind: "text" 
 
 /** One piece of a tool call's `content`, in the agent's order: a content
  * part, or a terminal the call runs in (by the id `terminal/create`
- * returned — its block renders inside the card). Diff entries don't appear
- * here; they are the card's file rows. */
+ * returned, or the agent's own — its block renders beneath the call). Diff
+ * entries don't appear here; they are the call's `diffs`. */
 export type ToolContentPart =
   | ContentPart
   | { kind: "terminal"; terminalId: string }
@@ -1309,7 +1309,7 @@ export type ToolContentPart =
   | { kind: "session"; id: PatchbaySessionId | null };
 
 /** The transcript block a client terminal renders as — one spelling for the
- * host that creates it and the tool card that embeds it. */
+ * host that creates it and the tool call that embeds it. */
 export function terminalBlockId(terminalId: string): string {
   return `term-block-${terminalId}`;
 }
@@ -1466,11 +1466,10 @@ export interface ToolCallBlock {
    * carries `content` (ACP: the field is a collection replacement). */
   content: readonly ToolContentPart[];
   /** Per path with agent-reported diff content (ToolCallContent
-   * type:"diff"): the lines this call's diffs add and remove — counted as
-   * the agent reported them, whole file or changed regions. The texts stay
-   * orchestrator-side; the card's ± opens them in VS Code's native diff
-   * editor — never an inline diff view. */
-  diffs: Readonly<Record<string, DiffStat>>;
+   * type:"diff"): this call's change to it — counted as the agent reported
+   * it, whole file or changed regions. The texts stay orchestrator-side: a
+   * change too large to preview is read in VS Code's diff editor. */
+  diffs: Readonly<Record<string, ChangePreview>>;
   /** True once the permission broker rejected this call's own
    * session/request_permission — "blocked by permission" and "command
    * failed" are different facts, told apart at a glance. */
@@ -1645,10 +1644,10 @@ export type DiffLineKind = "context" | "add" | "del";
  * unchanged run between two of its hunks. */
 export type DiffRow = { kind: DiffLineKind; text: string } | { kind: "gap" };
 
-/** A change put to the user: its line counts, and the change itself when
- * the whole of it fits on a card — every hunk with its context. Null when it
- * doesn't: a card never shows part of a change, and the diff editor is where
- * a larger one is read. */
+/** A change as the transcript shows it: its line counts, and the change
+ * itself when the whole of it fits on a card — every hunk with its context.
+ * Null when it doesn't: a card never shows part of a change, and the diff
+ * editor is where a larger one is read. */
 export interface ChangePreview extends DiffStat {
   preview: readonly DiffRow[] | null;
 }
@@ -1666,7 +1665,8 @@ export interface DiffBlock extends ChangePreview {
 export interface TerminalBlock {
   kind: "terminal";
   id: string;
-  command: string;
+  /** Null for one the agent runs itself: the call it runs in names it. */
+  command: string | null;
   output: string;
   running: boolean;
   exitCode: number | null;
@@ -2434,7 +2434,7 @@ export type AgentViewEvent =
       output?: string;
       locations?: readonly ToolLocation[];
       content?: readonly ToolContentPart[];
-      diffs?: Readonly<Record<string, DiffStat>>;
+      diffs?: Readonly<Record<string, ChangePreview>>;
     }
   /** The broker rejected this tool call's session/request_permission. */
   | { kind: "toolCallDenied"; patchbaySessionId: PatchbaySessionId; blockId: string }
@@ -2499,8 +2499,9 @@ export type AgentViewEvent =
       preview: readonly DiffRow[] | null;
     }
   | { kind: "diffResolved"; patchbaySessionId: PatchbaySessionId; patchbayAskId: PatchbayAskId; settlement: Settlement<WriteChoice> }
-  | { kind: "terminalStarted"; patchbaySessionId: PatchbaySessionId; blockId: string; command: string }
-  | { kind: "terminalOutputAppended"; patchbaySessionId: PatchbaySessionId; blockId: string; chunk: string }
+  | { kind: "terminalStarted"; patchbaySessionId: PatchbaySessionId; blockId: string; command: string | null }
+  /** More of a terminal's output — or, replacing, all of it so far. */
+  | { kind: "terminalOutputArrived"; patchbaySessionId: PatchbaySessionId; blockId: string; text: string; replaces: boolean }
   | { kind: "terminalExited"; patchbaySessionId: PatchbaySessionId; blockId: string; exitCode: number | null; signal?: string }
   | (QuestionEvent & { patchbaySessionId: PatchbaySessionId })
   | { kind: "contextChipAdded"; patchbaySessionId: PatchbaySessionId; chip: ContextChip }
@@ -3155,10 +3156,10 @@ export function reduceAgentView(
         running: true,
         exitCode: null,
       });
-    case "terminalOutputAppended":
+    case "terminalOutputArrived":
       return patchBlock<TerminalBlock>(state, event.patchbaySessionId, event.blockId, (b) => ({
         ...b,
-        output: b.output + event.chunk,
+        output: event.replaces ? event.text : b.output + event.text,
       }));
     case "terminalExited":
       return patchBlock<TerminalBlock>(state, event.patchbaySessionId, event.blockId, (b) => ({
@@ -3248,7 +3249,7 @@ export function reduceAgentView(
                 output: b.output ?? null,
                 locations: b.locations ?? [],
                 content: b.content ?? [],
-                diffs: b.diffs ?? {},
+                diffs: Object.fromEntries(Object.entries(b.diffs ?? {}).map(([path, d]) => [path, { ...d, preview: d.preview ?? null }])),
                 denied: b.denied ?? false,
                 // A persisted still-open snapshot survives a reload with no
                 // live turn behind it — the render-only webview holds no
@@ -3348,14 +3349,15 @@ export const coalesceAgentViewEvent: CoalesceHook<AgentViewEvent> = (prev, next)
   if (prev.kind === "workspaceFilesListed" && next.kind === "workspaceFilesListed") {
     return next;
   }
-  // Terminal output streams in small chunks — concatenate per block, same as text.
+  // Terminal output streams in small chunks — concatenate per block, same as
+  // text, unless the next replaces what came before.
   if (
-    prev.kind === "terminalOutputAppended" &&
-    next.kind === "terminalOutputAppended" &&
+    prev.kind === "terminalOutputArrived" &&
+    next.kind === "terminalOutputArrived" &&
     prev.patchbaySessionId === next.patchbaySessionId &&
     prev.blockId === next.blockId
   ) {
-    return { ...next, chunk: prev.chunk + next.chunk };
+    return next.replaces ? next : { ...prev, text: prev.text + next.text };
   }
   return null;
 };

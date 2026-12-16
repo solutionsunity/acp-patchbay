@@ -87,8 +87,8 @@ export class NodeTerminalRunner implements TerminalRunner {
       for (const waiter of exitWaiters.splice(0)) waiter(status);
     };
     // A command that never started says why in its own output — what the
-    // agent reads back and the transcript shows, never a bare "exit ?" and
-    // never an error to the agent's request. However it failed: the
+    // agent reads back and the transcript shows, never an end with no
+    // word of why, and never an error to the agent's request. However it failed: the
     // resolver refused it, the system refused it on the spot, or it failed
     // to start after.
     const neverStarted = (reason: string) => {

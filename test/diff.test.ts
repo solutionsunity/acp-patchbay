@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLineDiff, previewOf } from "../src/orchestrator/diff";
+import { changeOf, computeLineDiff } from "../src/orchestrator/diff";
 
 describe("computeLineDiff", () => {
   it("an all-new file is all additions", () => {
@@ -101,8 +101,8 @@ describe("computeLineDiff", () => {
   });
 });
 
-describe("previewOf — what of a change a card shows", () => {
-  const preview = (oldText: string, newText: string) => previewOf(computeLineDiff(oldText, newText).lines);
+describe("changeOf — what of a change a card shows", () => {
+  const preview = (oldText: string, newText: string) => changeOf([computeLineDiff(oldText, newText)]).preview;
   const file = (n: number, edit: (i: number) => string | null = () => null) =>
     Array.from({ length: n }, (_, i) => edit(i + 1) ?? `l${i + 1}`).join("\n");
 
@@ -137,5 +137,26 @@ describe("previewOf — what of a change a card shows", () => {
     expect(preview("", file(12))).toHaveLength(12);
     expect(preview("", file(13))).toBeNull();
     expect(preview(file(5), file(5))).toEqual([]);
+  });
+
+  it("a short change of endless lines is no small one", () => {
+    expect(preview("", "x".repeat(2_000))).toHaveLength(1);
+    expect(preview("", "x".repeat(2_001))).toBeNull();
+  });
+
+  it("several regions of one file count together and show with a gap between, or not at all", () => {
+    expect(changeOf([computeLineDiff("a\nb", "a\nB"), computeLineDiff("x\ny", "x")])).toEqual({
+      additions: 1,
+      deletions: 2,
+      preview: [
+        { kind: "context", text: "a" },
+        { kind: "del", text: "b" },
+        { kind: "add", text: "B" },
+        { kind: "gap" },
+        { kind: "context", text: "x" },
+        { kind: "del", text: "y" },
+      ],
+    });
+    expect(changeOf([computeLineDiff("", file(7)), computeLineDiff("", file(7))])).toEqual({ additions: 14, deletions: 0, preview: null });
   });
 });
