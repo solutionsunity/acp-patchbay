@@ -8,7 +8,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeAgent, fakeSessionRecord } from "./support/fake-agent";
 import { fileTempDir, stopsAtTestEnd, tempDir } from "./support/teardown";
 import { SETTLE, waitFor } from "./support/wait-for";
-import { AgentPool, type LaunchSpec } from "../src/orchestrator/pool";
+import { nullLogger, type Logger } from "../src/orchestrator/logger";
+import { AgentPool, type LaunchSpec, type PoolHooks } from "../src/orchestrator/pool";
 import type { AgentStatus } from "../src/shared/protocol";
 import type { FakeAgentScript } from "./fake-agent/main";
 import { stubFsTerminalHooks } from "./support/stub-hooks";
@@ -33,14 +34,15 @@ function agentText(update: SessionUpdateFact): string {
   return update.kind === "chunk" && update.channel === "agent" && update.content.type === "text" ? update.content.text : "";
 }
 
-function makePool(): { pool: AgentPool; rec: Recorded } {
+function makePool(over: Partial<PoolHooks> = {}, log: Logger = nullLogger): { pool: AgentPool; rec: Recorded } {
   const rec: Recorded = { statuses: [], declared: [], updates: [] };
   const pool = new AgentPool({
     onStatusChanged: (_id, status, detail) => rec.statuses.push({ status, detail }),
     onDeclaredCaptured: (id) => rec.declared.push(id),
     onSessionUpdate: (_id, sessionId, update, seq) => rec.updates.push({ sessionId, update, seq }),
     ...stubFsTerminalHooks(),
-  });
+    ...over,
+  }, log);
   stopsAtTestEnd(pool);
   return { pool, rec };
 }
@@ -146,6 +148,22 @@ describe("AgentPool", () => {
     expect(pool.get("crashy" as PatchbayAgentId)?.status).toBe("running");
     expect(rec.declared).toHaveLength(2);
     await pool.stop("crashy" as PatchbayAgentId);
+  });
+
+  it("writing to an agent that just died is its crash, not an uncaught error", async () => {
+    const logged: string[] = [];
+    let pid = 0;
+    const { pool } = makePool({ onProcessSpawned: (child) => void (pid = child.pid) }, { ...nullLogger, warn: (message) => void logged.push(message) });
+    await pool.connect(spec({}, "gone"));
+    const { sessionId } = await pool.newSession("gone" as PatchbayAgentId, cwd);
+    process.kill(pid, "SIGKILL");
+    // Held here, this process can't learn of the death before it writes.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+    await expect(pool.prompt("gone" as PatchbayAgentId, sessionId, [{ type: "text", text: "anyone?" }])).rejects.toThrow();
+    const crashed = await waitFor(() => (pool.get("gone" as PatchbayAgentId)?.status === "crashed" ? pool.get("gone" as PatchbayAgentId) : undefined));
+    expect(crashed.detail).toMatch(/^exited /);
+    // An error no listener takes would fail the whole run; taken, it is said.
+    await vi.waitFor(() => expect(logged.filter((line) => line.startsWith("gone: "))).toHaveLength(1), SETTLE);
   });
 
   it("intentional stop reads as stopped, never crashed", async () => {

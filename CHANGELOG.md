@@ -44,6 +44,9 @@
 - **A folded run agrees with its calls.** After you rejected a call, the run
   around it kept spinning, or read "interrupted", while the call itself read
   "blocked by permission". (#213)
+- **An agent that dies while Patchbay is sending it something no longer leaves
+  an uncaught error.** The crash shows as before, and the failed write is
+  written to the log. (#220)
 
 ## 1.4.3 — 2026-12-16
 

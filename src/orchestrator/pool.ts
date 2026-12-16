@@ -546,6 +546,13 @@ export class AgentPool {
     // pipe into the SDK. Both directions line-assemble before handing off —
     // redaction (wire-log.ts) needs whole frames, and chunks split anywhere.
     const toAgent = new PassThrough();
+    // An agent can be gone before its exit is read, and a frame on its way
+    // then fails here. The exit says what happened to it; this only keeps
+    // the failed write from going uncaught — and one under a stop of ours
+    // is no news.
+    child.stdin!.on("error", (err) => {
+      if (!entry.stopping) this.log.warn(`${patchbayAgentId}: writing to the agent failed — ${agentErrorText(err)}`);
+    });
     toAgent.pipe(child.stdin!);
     this.tapLines(patchbayAgentId, "→", toAgent);
     const fromAgent = new PassThrough();
@@ -796,9 +803,6 @@ export class AgentPool {
           () => true,
           () => false,
         );
-      // EOF may hit a pipe whose far end is already gone — that's an EPIPE
-      // on the stream, not a reason to crash the host.
-      proc.stdin?.once("error", () => {});
       proc.stdin?.end();
       if (!(await exitedWithin(budget.eofMs))) {
         killTree(proc, "SIGTERM");
