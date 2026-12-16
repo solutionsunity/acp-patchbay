@@ -3,7 +3,7 @@
 
 // The mermaid engine, lazily delivered: renderMermaid() awaits the
 // standalone out/mermaid.js bundle (mermaid-main.ts via lazy-script.ts), so
-// mermaid's ~1.6 MB never rides the main agent-view bundle and is only
+// mermaid, megabytes of it, never rides the main agent-view bundle and is only
 // fetched when a diagram actually renders. suppressErrorRendering keeps
 // mermaid's error bomb out of the DOM: a parse failure rejects, and the
 // block (mermaid-block.tsx) shows the honest fallback instead.
