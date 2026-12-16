@@ -13,11 +13,14 @@
  * that predates the shadcn layer. Terms of the debt:
  *  - every rule lives in the `components` layer: utilities written in TSX
  *    always win a collision;
- *  - a rule retires when its last consumer converts to utilities — checked
- *    by the dead-class sweep (grep classNames vs selectors), enforced at
- *    each extraction, never in one risky sweep;
- *  - no NEW rules land here: new styling is utilities on the theme
- *    contract's tokens (theme.css).
+ *  - a rule retires when its last consumer converts to utilities;
+ *  - no new rule lands here, and no rule here takes on a property it
+ *    didn't have: new styling is utilities on the theme contract's tokens
+ *    (theme.css). What utilities can't say well — geometry drawn between
+ *    elements — is a stylesheet of its own beside the component it draws,
+ *    its reason in its header, as chat/step.css is the turn line's.
+ * Held by test/stylesheets.test.ts: what this file declares is recorded,
+ * and the record only shrinks.
  * Surface aliases (--pb-*) up top stay until the last consumer converts;
  * the identity palette itself lives in theme.css, not here. */
 @layer components {
@@ -28,8 +31,8 @@
   color-scheme: light dark;
   /* Aliases into the theme contract (theme.css) — one definition, two
    * dialects: utilities read the tokens, the hand CSS below reads these.
-   * Only tokens the contract doesn't carry (widget panel, faint text,
-   * mono font) still map VS Code vars directly. */
+   * Only tokens the contract doesn't carry (widget panel, mono font)
+   * still map VS Code vars directly. */
   --pb-bg: var(--background);
   --pb-panel: var(--vscode-editorWidget-background);
   --pb-panel-2: var(--muted);
@@ -37,7 +40,7 @@
   --pb-border: var(--border);
   --pb-text: var(--foreground);
   --pb-text-dim: var(--muted-foreground);
-  --pb-text-faint: var(--vscode-disabledForeground);
+  --pb-text-faint: var(--faint);
   --pb-mono: var(--vscode-editor-font-family, monospace);
   --pb-radius: var(--radius);
 }

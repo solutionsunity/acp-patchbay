@@ -39,6 +39,26 @@ the bundler; Tailwind runs alongside it as a CSS build step.
   rendered text extents against the viewport; its narrow pass feeds long text to
   every surface and fails on anything that runs past the box clipping it without
   an ellipsis, or hides behind a sideways scroll that isn't code or a table.
+- **Styling is utility classes, on the bridge's tokens.** They are written
+  where the element is, so what an element looks like is read in one place and
+  leaves with it; what several elements share is one component or one named
+  constant. A token the bridge lacks is added to it, never reached around. Class
+  names that aren't utilities stay where something finds an element by them. A
+  stylesheet earns a rule three ways:
+  - *The views' own sheets* (`agent-view/style.css`, `settings/style.css`) hold
+    what was written before utilities. They only shrink: no new rule, and no
+    rule takes on a property it didn't have.
+  - *A component's own sheet*, for what class names say badly: geometry drawn
+    between elements. `chat/step.css` draws the line down a turn and the dots on
+    it, whose pieces meet across rows.
+  - *The bridge* (`theme.css`), for markup that isn't ours, and for what only an
+    unlayered rule can win.
+
+  `test/stylesheets.test.ts` holds it: the stylesheets are a closed set, each
+  with its role; every rule and property the bridge and the views' sheets
+  declare is recorded, so nothing enters unseen and nothing retired comes back;
+  a component's sheet styles its own classes alone; and a rule goes with the
+  last element that used it.
 - **CSP is authored here, never widened silently.** Radix needs inline `style`
   attributes (already allowed; no inline `<script>`/`eval`); Shiki's default
   engine needs `wasm-unsafe-eval` *or* Streamdown configured with Shiki's JS

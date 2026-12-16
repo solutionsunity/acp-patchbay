@@ -15,7 +15,7 @@ import { useActions } from "../../shared/actions";
 import { AnswerButton } from "../../shared/ask-frame";
 import { Disclosure } from "../../shared/disclosure";
 import { CallDetails } from "./blocks";
-import { ChangeHead, ChangeRows } from "./change-view";
+import { ChangeHead, ChangeRows, ChangeTooLarge } from "./change-view";
 import { DiffStatText } from "./diff-stat";
 import { optionWords, settledWords, writeAllows, writeWords } from "./settlement";
 import { settlementLook, type StepLook } from "./step-state";
@@ -30,16 +30,24 @@ function useFold(settled: boolean): { folded: boolean; toggle(): void } {
   return { folded: settled && !open, toggle: () => setOpen(!open) };
 }
 
+/** Words on how a card ended: green where what was asked went through. */
+const endColor = (look: StepLook) => (look === "ok" ? "text-ok" : "text-muted-foreground");
+
 /** A settled card, folded: its subject and how it ended, on one line. */
 function SettledLine({ subject, words, look, onOpen }: { subject: ReactNode; words: string; look: StepLook; onOpen(): void }) {
   return (
     <div className="card settled">
-      <Disclosure open={false} onToggle={onOpen} label="Show the whole card" className={`settled-line gap-2 px-2.5 py-1.5 ${look}`}>
+      <Disclosure open={false} onToggle={onOpen} label="Show the whole card" className="settled-line gap-2 px-2.5 py-1.5">
         <span className="subject">{subject}</span>
-        <span className="how">{words}</span>
+        <span className={`how ${endColor(look)}`}>{words}</span>
       </Disclosure>
     </div>
   );
+}
+
+/** How a settled card ended, beneath what it was about. */
+function Outcome({ look, children }: { look: StepLook; children: ReactNode }) {
+  return <div className={`px-2.5 pb-[9px] text-[12px] ${endColor(look)}`}>{children}</div>;
 }
 
 /** The opened settled card's way back to its line. */
@@ -130,7 +138,7 @@ export function PermissionCard({
           <div className="acts">{options}</div>
         )
       ) : (
-        <div className={`resolved ${settlementLook(resolution, optionAllows)}`}>{settledWords(resolution, optionWords)} · written to decision audit</div>
+        <Outcome look={settlementLook(resolution, optionAllows)}>{settledWords(resolution, optionWords)} · written to decision audit</Outcome>
       )}
     </div>
   );
@@ -175,9 +183,9 @@ export function DiffCard({ block }: { block: Extract<ChatBlock, { kind: "diff" }
 function WriteOutcome({ resolution }: { resolution: Settlement<WriteChoice> }) {
   const look = settlementLook(resolution, writeAllows);
   return (
-    <div className={`resolved ${look}`}>
+    <Outcome look={look}>
       {settledWords(resolution, writeWords)} · {look === "ok" ? "written to disk" : "disk untouched"}
-    </div>
+    </Outcome>
   );
 }
 
@@ -201,7 +209,7 @@ function ChangeView({
     <>
       <ChangeHead file={file} stat={change} status={status} />
       {change.preview === null
-        ? pending && <div className="diff-body too-large">Too large to show here — Open diff shows the whole change.</div>
+        ? pending && <ChangeTooLarge>Too large to show here — Open diff shows the whole change.</ChangeTooLarge>
         : change.preview.length > 0 && <ChangeRows file={file} rows={change.preview} />}
     </>
   );

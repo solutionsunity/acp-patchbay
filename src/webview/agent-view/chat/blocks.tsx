@@ -35,7 +35,7 @@ import { imageLabel } from "../../../shared/attachment-policy";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImagePreview } from "../image-preview";
 import { AgentMarkdown } from "./markdown";
-import { ChangeHead, ChangeRows } from "./change-view";
+import { ChangeHead, ChangeRows, ChangeTooLarge } from "./change-view";
 import { DiffStatText } from "./diff-stat";
 import { MENTION_LINK } from "./prompt-pieces";
 import { outputTail } from "./output-tail";
@@ -357,7 +357,7 @@ export function SessionMessage({ block, inCard = false }: { block: SessionMessag
           <Disclosure open={open} onToggle={toggle} label={label} className="min-w-0 max-w-full whitespace-nowrap">
             {words}
             {begins !== "" && (
-              <span className="begins min-w-0 truncate" dir="auto">
+              <span className="begins min-w-0 truncate text-muted-foreground" dir="auto">
                 {begins}
               </span>
             )}
@@ -410,13 +410,19 @@ export function SubagentCard({
     <div className="card subagent-card">
       <SubagentHead subagent={subagent} root={root} current={current} onOpen={() => links.open(subagent.id)}>
         {doing !== null && (
-          <span className="doing" title={doing}>
+          <span className="doing flex-[0_1000_auto] truncate text-faint" title={doing}>
             · {doing}
           </span>
         )}
       </SubagentHead>
       {ask !== null && (
-        <button type="button" className="subagent-ask" title={`${askTitle(ask)}\nGo to the request`} onClick={() => links.ask(ask.id)}>
+        // what it waits on the user for: the way to it
+        <button
+          type="button"
+          className="subagent-ask my-0.5 flex max-w-full cursor-pointer items-center gap-1 border-none bg-transparent p-0 text-[11px] text-warn hover:underline"
+          title={`${askTitle(ask)}\nGo to the request`}
+          onClick={() => links.ask(ask.id)}
+        >
           <Icon name={ASK_ICON[ask.kind]} /> <span className="truncate">{askTitle(ask)}</span>
         </button>
       )}
@@ -581,7 +587,7 @@ function heaviestWeight(calls: readonly ToolCallBlock[]): ToolWeight {
 /** A card's words about its step, at its header's end — none where its dot
  * alone tells. */
 function StateTag({ look, words }: StepState) {
-  return words === null ? null : <span className={`st ${LOOK_TEXT[look] ?? ""}`}>{words}</span>;
+  return words === null ? null : <span className={`st ml-auto flex items-center gap-[5px] text-[11px] ${LOOK_TEXT[look] ?? "text-muted-foreground"}`}>{words}</span>;
 }
 
 /** A link that reads as text until hovered — files in a tool call. */
@@ -617,6 +623,34 @@ function headerClick(act: () => void) {
 
 /** A line's title: clipped to one line, or whole. */
 const titleFit = (whole: boolean) => (whole ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "truncate");
+
+/** A tool call or a command in the turn: its line, plain, and beneath it what
+ * it opens to, boxed. */
+const CALL = "tool-call flex flex-col gap-[5px]";
+
+/** A call's line, a command's and a run's. A mouse target for the whole row;
+ * the keyboard's is its chevron — the line holds other buttons, so it can't
+ * be one. Takes no click where it has nothing to open to. */
+function CallLine({ whole = false, onToggle, children }: { /** Its title isn't cut to one line. */ whole?: boolean; onToggle: (() => void) | null; children: ReactNode }) {
+  return (
+    <div
+      className={`tool-hd flex gap-2 ${whole ? "items-start" : "items-center"} ${onToggle === null ? "" : "cursor-pointer"}`}
+      onClick={onToggle === null ? undefined : headerClick(onToggle)}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** What the call says of itself — for a command, the command: words to read,
+ * in a line that is otherwise chrome. */
+function CallTitle({ whole = false, tip, children }: { whole?: boolean; tip: string; children: ReactNode }) {
+  return (
+    <span className={`title min-w-0 flex-1 text-muted-foreground ${titleFit(whole)}`} title={tip}>
+      {children}
+    </span>
+  );
+}
 
 /** A click on text that opens something — not the end of a selection in it.
  * A mouse's way only: the keyboard's is a button beside it. */
@@ -693,25 +727,19 @@ export function ToolCallCard({
     send(line === undefined ? { kind: "openFile", path } : { kind: "openFile", path, line });
   const openDiff = (path: string) => send({ kind: "openToolCallDiff", patchbaySessionId, toolCallId: block.id, path });
   const toggle = () => setManual(!(open || watched));
-  const fit = titleFit(wholeTitle);
   const opens = first === undefined ? "" : `Open ${first.path}${first.line === null ? "" : ` at line ${first.line}`}`;
   const isLink = block.toolKind === "read" && first !== undefined;
   return (
-    <div className="tool-call">
-      {/* The header is a mouse target for the whole row; the keyboard's is
-          the chevron — the header holds other buttons, so it can't be one. */}
-      <div
-        className={`tool-hd ${expandable ? "cursor-pointer" : ""} ${wholeTitle ? "items-start" : ""}`}
-        onClick={expandable ? headerClick(toggle) : undefined}
-      >
+    <div className={CALL}>
+      <CallLine whole={wholeTitle} onToggle={expandable ? toggle : null}>
         <span className={WEIGHT_CLASS[TOOL_WEIGHT[block.toolKind]]} title={block.name}>
           <Icon name={TOOL_ICON[block.toolKind]} />
         </span>
-        <span className={`title min-w-0 flex-1 ${fit}`} title={block.title}>
+        <CallTitle whole={wholeTitle} tip={block.title}>
           {isLink ? (
             <button
               type="button"
-              className={`tool-read max-w-full text-left ${fit} ${LINK}`}
+              className={`tool-read max-w-full text-left ${titleFit(wholeTitle)} ${LINK}`}
               title={`${block.title}\n${opens}`}
               onClick={() => openAt(first.path, first.line ?? undefined)}
             >
@@ -720,7 +748,7 @@ export function ToolCallCard({
           ) : (
             block.title
           )}
-        </span>
+        </CallTitle>
         {first !== undefined && !isLink && (
           <button
             type="button"
@@ -753,14 +781,14 @@ export function ToolCallCard({
           <Disclosure open={open || watched} onToggle={toggle} label={open || watched ? "Hide details" : "Show details"} />
         )}
         <CallEnd call={block} terminals={terminals} />
-      </div>
+      </CallLine>
       {(open || watched) && terminals.map((id) => <EmbeddedTerminal key={id} terminalId={id} callTitle={block.title} />)}
       {open &&
         changes.map(([path, change]) => (
           <div key={path} className="card cursor-pointer" title="Open this edit in VS Code's diff editor" onClick={textClick(() => openDiff(path))}>
             {diffRows.length > 1 && <ChangeHead file={path} stat={change} />}
             {change.preview === null ? (
-              <div className="diff-body too-large">Too large to show here — click for the whole change.</div>
+              <ChangeTooLarge>Too large to show here — click for the whole change.</ChangeTooLarge>
             ) : (
               <ChangeRows file={path} rows={change.preview} />
             )}
@@ -1004,21 +1032,21 @@ export function ToolRunCard({
   const running = calls.find((c) => callState(c).look === "running");
   return (
     <Step mark={<StepDot look={look} small />} up={up} down={down}>
-      <div className="tool-hd cursor-pointer" onClick={headerClick(() => setOpen(!open))}>
+      <CallLine onToggle={() => setOpen(!open)}>
         <span className={WEIGHT_CLASS[heaviestWeight(calls)]}>
           <Icon name="tools" />
         </span>
-        <span className="title min-w-0 flex-1 truncate" title={calls.map((c) => c.title).join("\n")}>
+        <CallTitle tip={calls.map((c) => c.title).join("\n")}>
           {calls.length} tool calls{running !== undefined ? ` — ${running.title}` : ""}
-        </span>
+        </CallTitle>
         <Disclosure open={open} onToggle={() => setOpen(!open)} label={open ? "Collapse the tool calls" : "Show each tool call"} />
         {wrong.map((state) => (
           <StateTag key={state.look} {...state} />
         ))}
-      </div>
+      </CallLine>
       {open && (
         <KeepCall.Provider value={inRun}>
-          <div className="run-calls">
+          <div className="run-calls flex flex-col">
             {calls.map((c, i) => (
               <Step key={c.id} mark={<StepDot look={callState(c).look} small />} up={i > 0} down={i < calls.length - 1}>
                 <ToolCallCard block={c} latest={false} patchbaySessionId={patchbaySessionId} roots={roots} />
@@ -1041,21 +1069,28 @@ export function CommandCard({ block, latest }: { block: TerminalBlock; /** As a 
   const wholeTitle = manual === true || showsWholeTitle(display);
   const command = block.command ?? "the agent's command";
   return (
-    <div className="tool-call">
-      <div className={`tool-hd cursor-pointer ${wholeTitle ? "items-start" : ""}`} onClick={headerClick(() => setManual(!open))}>
+    <div className={CALL}>
+      <CallLine whole={wholeTitle} onToggle={() => setManual(!open)}>
         <span className={WEIGHT_CLASS[TOOL_WEIGHT.execute]}>
           <Icon name={TOOL_ICON.execute} />
         </span>
-        <span className={`title min-w-0 flex-1 ${titleFit(wholeTitle)}`} title={command}>
+        <CallTitle whole={wholeTitle} tip={command}>
           {command}
-        </span>
+        </CallTitle>
         <Disclosure open={open} onToggle={() => setManual(!open)} label={open ? "Hide the output" : "Show the output"} />
         <StateTag {...terminalState(block)} />
-      </div>
+      </CallLine>
       {open && <CommandBox block={block} line={command} />}
     </div>
   );
 }
+
+/** A part of a command's box: its label, its text. */
+const IO = "flex items-baseline px-[11px] py-1.5 text-faint not-first:border-t not-first:border-border";
+const IO_LABEL = "lbl w-11 flex-none text-[10px]";
+const IO_TEXT = "max-h-[260px] min-w-0 flex-1 overflow-y-auto [font:inherit] whitespace-pre-wrap";
+/** Only the end shows: its top fades into what came before. */
+const TAIL = "cursor-pointer [mask-image:linear-gradient(to_bottom,transparent,#000_3.5lh)]";
 
 /** What a command's line opens to: the command (IN), unless the line already
  * says it, and the end of its output (OUT) — all of it on a click. */
@@ -1064,31 +1099,31 @@ function CommandBox({ block, line }: { block: TerminalBlock; line: string }) {
   const command = block.command === line ? null : block.command;
   const tail = outputTail(block.output);
   return (
-    <div className="card shell">
+    <div className="card shell font-mono text-[11.5px]">
       {command !== null && (
-        <div className="io">
-          <span className="lbl">IN</span>
-          <pre className="in">{command}</pre>
+        <div className={IO}>
+          <span className={IO_LABEL}>IN</span>
+          <pre className={`${IO_TEXT} text-foreground`}>{command}</pre>
         </div>
       )}
       {!hasOutput(block) ? (
-        <div className="io">{block.running ? "No output yet" : "No output"}</div>
+        <div className={IO}>{block.running ? "No output yet" : "No output"}</div>
       ) : (
-        <div className="io">
+        <div className={IO}>
           {tail === null ? (
-            <span className="lbl">OUT</span>
+            <span className={IO_LABEL}>OUT</span>
           ) : (
-            <Disclosure open={open} onToggle={() => setOpen(!open)} label={open ? "Show only the end of the output" : "Show all of the output"} className="lbl">
+            <Disclosure open={open} onToggle={() => setOpen(!open)} label={open ? "Show only the end of the output" : "Show all of the output"} className={IO_LABEL}>
               OUT
             </Disclosure>
           )}
           {tail !== null && !open ? (
-            <pre className="out tail" title="Show all of the output" onClick={textClick(() => setOpen(true))}>
+            <pre className={`out ${IO_TEXT} text-muted-foreground ${TAIL}`} title="Show all of the output" onClick={textClick(() => setOpen(true))}>
               {tail}
             </pre>
           ) : (
             // opened where its end was showing
-            <pre className="out" ref={open ? scrollToEnd : undefined}>
+            <pre className={`out ${IO_TEXT} text-muted-foreground`} ref={open ? scrollToEnd : undefined}>
               {block.output}
             </pre>
           )}

@@ -43,7 +43,8 @@ export function SubagentHead({
   const said = (
     <>
       <SubagentDot look={current ? subagentLook(subagent) : { mark: null }} />
-      <span className="name">{name}</span>
+      {/* led by a mark, its line's baseline is still its words' */}
+      <span className="name self-baseline">{name}</span>
       {current && (
         <span className="state" title={state}>
           {state}

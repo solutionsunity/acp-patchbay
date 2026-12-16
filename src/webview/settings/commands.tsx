@@ -38,7 +38,7 @@ function RuleCountsGrid({ rules }: { rules: readonly CommandRuleView[] }) {
   return (
     <table className="mb-2 text-xs" data-rule-counts>
       <thead>
-        <tr className="text-[var(--pb-text-faint)]">
+        <tr className="text-faint">
           <th className="pr-4 text-left font-normal" />
           {COLUMNS.map((v) => (
             <th key={v} className="px-2 text-right font-normal">
@@ -148,7 +148,7 @@ function CommandRulesCard(props: {
             </div>
             {narrowed && (
               <div className="row mb-2 text-xs" data-rule-shown>
-                <span className="flex-1 text-[var(--pb-text-faint)]">
+                <span className="flex-1 text-faint">
                   {shown.length} of {props.rules.length} rules shown
                 </span>
                 {shown.length > 0 && props.agents.length > 0 && (
@@ -180,7 +180,7 @@ function CommandRulesCard(props: {
           {sortedRules(shown).map((r) => (
             <div className="rule" key={`${r.kind}:${r.pattern}`}>
               <span className={`verdict ${r.verdict}`}>{r.verdict}</span>
-              <span className="text-xs text-[var(--pb-text-faint)]">{r.kind}</span>
+              <span className="text-xs text-faint">{r.kind}</span>
               <code>{r.pattern}</code>
               {props.agents.length > 0 && (
                 <ScopeChip agents={props.agents} scope={scopeOf(r)} of={`rule ${ruleLabel(r)}`} quiet onChange={(next) => props.onScope([r], next)} />
@@ -278,7 +278,7 @@ function MatchText({ match, draft }: { match: RuleMatchView; draft: Draft | null
   return (
     <>
       {matchLabel(match)}
-      {typed && <span className="text-[var(--pb-text-faint)]"> — being typed</span>}
+      {typed && <span className="text-faint"> — being typed</span>}
     </>
   );
 }
@@ -308,7 +308,7 @@ function JudgementView({ judgement, draft }: { judgement: CommandJudgementView; 
           c.text,
           c.by === null ? unruledWhy(judgement.policy) : <MatchText match={c.by} draft={draft} />,
           c.also.length > 0 && (
-            <div className="text-xs text-[var(--pb-text-faint)]">
+            <div className="text-xs text-faint">
               also matched:{" "}
               {c.also.map((m, j) => (
                 <span key={j}>

@@ -19,6 +19,7 @@ import "../shared/theme.css";
 import "streamdown/styles.css";
 import "katex/dist/katex.min.css";
 import "./style.css";
+import "./chat/step.css";
 
 const channel = createViewChannel<AgentViewState, AgentViewEvent>(reduceAgentView);
 

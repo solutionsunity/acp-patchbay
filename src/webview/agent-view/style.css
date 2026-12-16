@@ -32,11 +32,14 @@
  * that predates the shadcn layer. Terms of the debt:
  *  - every rule lives in the `components` layer: utilities written in TSX
  *    always win a collision;
- *  - a rule retires when its last consumer converts to utilities — checked
- *    by the dead-class sweep (grep classNames vs selectors), enforced at
- *    each extraction, never in one risky sweep;
- *  - no NEW rules land here: new styling is utilities on the theme
- *    contract's tokens (theme.css).
+ *  - a rule retires when its last consumer converts to utilities;
+ *  - no new rule lands here, and no rule here takes on a property it
+ *    didn't have: new styling is utilities on the theme contract's tokens
+ *    (theme.css). What utilities can't say well — geometry drawn between
+ *    elements — is a stylesheet of its own beside the component it draws,
+ *    its reason in its header, as chat/step.css is the turn line's.
+ * Held by test/stylesheets.test.ts: what this file declares is recorded,
+ * and the record only shrinks.
  * Surface aliases (--pb-*) up top stay until the last consumer converts;
  * the identity palette itself lives in theme.css, not here. */
 @layer components {
@@ -47,15 +50,15 @@
   color-scheme: light dark;
   /* Aliases into the theme contract (theme.css) — one definition, two
    * dialects; this view's page surface is the side bar, hence --sidebar.
-   * Only tokens the contract doesn't carry (widget panel, faint text)
-   * still map VS Code vars directly. */
+   * Only tokens the contract doesn't carry (widget panel) still map
+   * VS Code vars directly. */
   --pb-bg: var(--sidebar);
   --pb-panel: var(--vscode-editorWidget-background);
   --pb-panel-2: var(--muted);
   --pb-border: var(--border);
   --pb-text: var(--foreground);
   --pb-text-dim: var(--muted-foreground);
-  --pb-text-faint: var(--vscode-disabledForeground);
+  --pb-text-faint: var(--faint);
   --pb-radius: var(--radius);
 }
 
@@ -443,16 +446,13 @@ body {
 .subagent-head .name,
 .subagent-head .state,
 .subagent-head .where,
-.subagent-head .doing,
 .subagent-head .settings {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* led by a mark, its line's baseline is still its words' */
 .subagent-head .name {
-  align-self: baseline;
   flex: 0 1 auto;
   min-width: 0;
   color: var(--pb-text);
@@ -475,7 +475,6 @@ body {
 }
 
 .subagent-head .where,
-.subagent-head .doing,
 .subagent-head .settings {
   flex: 0 1000 auto;
   color: var(--pb-text-faint);
@@ -649,11 +648,9 @@ body {
  * ResizeObserver (chat.tsx) watches its content-sized box; the scroller's
  * own box never reflects content height. */
 .chat-body {
-  --row-gap: 12px;
   padding: 14px 12px 8px;
   display: flex;
   flex-direction: column;
-  gap: var(--row-gap);
 }
 
 /* Blocks must never flex-shrink: .card's overflow:hidden zeroes its
@@ -674,142 +671,13 @@ body {
  * names. A column flex like the body, so what the row holds aligns as it
  * would in the body itself (a prompt's bubble at the end); an item that
  * renders nothing takes no row, and no gap. */
-.chat-row,
-.step-body {
+.chat-row {
   display: flex;
   flex-direction: column;
 }
 
 .chat-row:empty {
   display: none;
-}
-
-/* A turn's line, drawn step by step: each step its dot and the pieces of
- * the line up and down from it. A row paints nothing outside its own box, so
- * one the line reaches from above takes the gap into itself, and the pieces
- * of two steps meet at its edge. */
-.chat-row.joined {
-  margin-top: calc(-1 * var(--row-gap));
-}
-
-.chat-row.joined > .step:first-child,
-.run-calls > .step {
-  padding-top: var(--row-gap);
-}
-
-/* The dot sits on its step's first line of words, whatever the step shows:
- * the two share that line's baseline. */
-.step {
-  display: flex;
-  gap: 6px;
-  align-items: first baseline;
-  overflow-y: clip;
-}
-
-.step-body {
-  flex: 1;
-  min-width: 0;
-}
-
-/* An icon's font puts its baseline at its foot, and a line it leads takes
- * that for its own. In a step an icon stands as a letter does, its baseline a
- * quarter up: the line's is then its words', wherever the icon is centered
- * nothing moves, and wherever it isn't it centers on the words. */
-.step-body .codicon {
-  position: relative;
-  top: 0.25em;
-  margin-block: -0.25em 0.25em;
-}
-
-/* an opened run's calls, on a line of their own: the turn's goes on past them */
-.run-calls {
-  display: flex;
-  flex-direction: column;
-}
-
-.step-mark {
-  position: relative;
-  flex: none;
-  width: 14px;
-  line-height: 0;
-  text-align: center;
-}
-
-/* Longer than any step is tall; the step cuts each at its own edge. */
-.step-mark.up::before,
-.step-mark.down::after {
-  content: "";
-  position: absolute;
-  left: calc(50% - 0.5px);
-  width: 1px;
-  height: 100000px;
-  background: var(--pb-border);
-}
-
-.step-mark.up::before {
-  bottom: calc(100% + 3px);
-}
-
-.step-mark.down::after {
-  top: calc(100% + 3px);
-}
-
-/* no step of its own: the line passes unbroken */
-.step-mark:empty::before {
-  bottom: 100%;
-}
-
-.step-mark:empty::after {
-  top: 100%;
-}
-
-.step-mark > * {
-  display: inline-block;
-  vertical-align: middle;
-}
-
-/* How a step stands, by color, and what it is, by size: a main entry of the
- * turn, or the small way to one. Most steps go through, so one that did is
- * plain, as one with no state to show is: a color on the line is a step to
- * look at, or the green of work, as on every other dot. */
-.step-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.step-dot.small {
-  width: 5px;
-  height: 5px;
-}
-
-/* toward the page: a theme's dim text can be near black, louder than its red */
-.step-dot.ok,
-.step-dot.quiet {
-  background: color-mix(in srgb, var(--pb-text-dim) 70%, var(--pb-bg));
-}
-
-.step-dot.running {
-  background: var(--pb-ok);
-}
-
-.step-dot.err {
-  background: var(--pb-err);
-}
-
-.step-dot.warn,
-.step-dot.waiting {
-  background: var(--pb-warn);
-}
-
-.step-dot.running,
-.step-dot.waiting {
-  animation: pulse 1.4s infinite;
-}
-
-/* ended with no verdict, or not known */
-.step-dot.void {
-  border: 1px solid var(--pb-text-faint);
 }
 
 /* Jump-to-latest control (chat.tsx): sticks to the scrollport's bottom
@@ -1012,36 +880,6 @@ body {
   font-size: 12.5px;
 }
 
-/* a tool call's line, a command's and a run's: plain on the turn's line — what
-   it opens to is boxed beneath */
-.tool-hd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* what the call says of itself — for a command, the command: words to read,
-   in a line that is otherwise chrome */
-.tool-hd .title {
-  color: var(--pb-text-dim);
-}
-
-.tool-call {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.card-hd .st,
-.tool-hd .st {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--pb-text-dim);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
 .spin {
   width: 10px;
   height: 10px;
@@ -1095,16 +933,6 @@ body {
   padding: 0 10px 10px;
 }
 
-.resolved {
-  padding: 0 10px 9px;
-  font-size: 12px;
-  color: var(--pb-text-dim);
-}
-
-.resolved.ok {
-  color: var(--pb-ok);
-}
-
 /* a settled decision card, folded to one line: its subject, how it
  * ended — the subject held to under half the line so how it ended
  * stays readable, each cut short rather than wrapped */
@@ -1138,11 +966,6 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--pb-text-dim);
-}
-
-.settled-line.ok .how {
-  color: var(--pb-ok);
 }
 
 /* diff card */
@@ -1161,116 +984,6 @@ body {
 .diff-file .diff-stat {
   font-family: var(--vscode-editor-font-family, monospace);
   font-size: 12px;
-}
-
-.diff-body {
-  font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 11.5px;
-  padding: 6px 0;
-  max-height: 220px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.diff-file + .diff-body {
-  border-top: 1px solid var(--pb-border);
-}
-
-/* the side a line is on is its ground and its sign — its words keep their
-   language's colors */
-.diff-line {
-  position: relative;
-  min-height: 1lh;
-  padding: 0 11px 0 24px;
-}
-
-.diff-line::before {
-  position: absolute;
-  left: 11px;
-}
-
-.diff-line.add {
-  background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--pb-ok) 14%, transparent));
-}
-
-.diff-line.add::before {
-  content: "+";
-  color: var(--pb-ok);
-}
-
-.diff-line.del {
-  background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--pb-err) 14%, transparent));
-}
-
-.diff-line.del::before {
-  content: "−";
-  color: var(--pb-err);
-}
-
-.tok {
-  color: var(--tok);
-}
-
-:root.dark .tok {
-  color: var(--tok-dark);
-}
-
-/* the unchanged run between two hunks, and the line a change too large
-   for the card shows in its place */
-.diff-body .gap,
-.diff-body.too-large {
-  padding-inline: 11px;
-  color: var(--pb-text-faint);
-  font-style: italic;
-}
-
-/* a command's box: what went in, what came out */
-.shell {
-  font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 11.5px;
-}
-
-.shell .io {
-  display: flex;
-  align-items: first baseline;
-  padding: 6px 11px;
-  color: var(--pb-text-faint);
-}
-
-.shell .in {
-  color: var(--pb-text);
-}
-
-.shell .io + .io {
-  border-top: 1px solid var(--pb-border);
-}
-
-.shell .lbl {
-  flex: none;
-  width: 44px;
-  font-size: 10px;
-}
-
-.shell pre {
-  flex: 1;
-  min-width: 0;
-  max-height: 260px;
-  margin: 0;
-  overflow-y: auto;
-  font: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.shell .out {
-  color: var(--pb-text-dim);
-}
-
-/* only the end shows: its top fades into what came before */
-.shell .out.tail {
-  cursor: pointer;
-  mask-image: linear-gradient(to bottom, transparent, #000 3.5lh);
 }
 
 /* the raw payload's text */
@@ -1420,12 +1133,6 @@ body {
   padding: 2px 8px;
   max-width: 100%;
   min-width: 0;
-}
-
-.ctx-chip.lit {
-  color: var(--pb-accent);
-  border-color: var(--pb-accent-dim);
-  cursor: pointer;
 }
 
 .ctx-chip.ghost {
@@ -2057,29 +1764,6 @@ body {
 .subagent-card {
   margin: 4px 0;
   padding: 3px 10px;
-}
-
-/* what it waits on the user for: the way to it */
-.subagent-ask {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  margin: 2px 0;
-  padding: 0;
-  font-size: 11px;
-  color: var(--pb-warn);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-.subagent-ask:hover {
-  text-decoration: underline;
-}
-
-.session-message .begins {
-  color: var(--pb-text-dim);
 }
 
 /* a message between sessions — neither the user's words nor an answer to

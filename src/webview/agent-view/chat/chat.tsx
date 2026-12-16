@@ -746,8 +746,8 @@ export function Chat(props: {
     >
       {/* .chat-body exists so the ResizeObserver above has a content-sized
           element to watch — a scroller's own box never reflects its
-          content's height. */}
-      <div className="chat-body" ref={bodyRefs}>
+          content's height. Its gap has a name: a turn's line crosses it. */}
+      <div className="chat-body gap-(--row-gap) [--row-gap:12px]" ref={bodyRefs}>
       {hidden > 0 && (
         <div ref={setSentinel} className="py-1 text-center text-[11px] text-muted-foreground">
           <Icon name="loading" spin /> loading earlier messages…

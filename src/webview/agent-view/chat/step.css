@@ -1,0 +1,132 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 Solutions Unity */
+
+/* What step.tsx draws. A line made of two pieces per step, cut at the step's
+ * own edge and meeting the next step's across the gap, is geometry between
+ * elements — a rule states it once, where class names would scatter it. Only
+ * the line's own classes are styled here. */
+@layer components {
+/* A turn's line, drawn step by step: each step its dot and the pieces of
+ * the line up and down from it. A row paints nothing outside its own box, so
+ * one the line reaches from above takes the gap into itself, and the pieces
+ * of two steps meet at its edge. */
+.chat-row.joined {
+  margin-top: calc(-1 * var(--row-gap));
+}
+
+.chat-row.joined > .step:first-child,
+.run-calls > .step {
+  padding-top: var(--row-gap);
+}
+
+/* The dot sits on its step's first line of words, whatever the step shows:
+ * the two share that line's baseline. */
+.step {
+  display: flex;
+  gap: 6px;
+  align-items: first baseline;
+  overflow-y: clip;
+}
+
+.step-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+/* An icon's font puts its baseline at its foot, and a line it leads takes
+ * that for its own. In a step an icon stands as a letter does, its baseline a
+ * quarter up: the line's is then its words', wherever the icon is centered
+ * nothing moves, and wherever it isn't it centers on the words. */
+.step-body .codicon {
+  position: relative;
+  top: 0.25em;
+  margin-block: -0.25em 0.25em;
+}
+
+.step-mark {
+  position: relative;
+  flex: none;
+  width: 14px;
+  line-height: 0;
+  text-align: center;
+}
+
+/* Longer than any step is tall; the step cuts each at its own edge. */
+.step-mark.up::before,
+.step-mark.down::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  height: 100000px;
+  background: var(--pb-border);
+}
+
+.step-mark.up::before {
+  bottom: calc(100% + 3px);
+}
+
+.step-mark.down::after {
+  top: calc(100% + 3px);
+}
+
+/* no step of its own: the line passes unbroken */
+.step-mark:empty::before {
+  bottom: 100%;
+}
+
+.step-mark:empty::after {
+  top: 100%;
+}
+
+.step-mark > * {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* How a step stands, by color, and what it is, by size: a main entry of the
+ * turn, or the small way to one. Most steps go through, so one that did is
+ * plain, as one with no state to show is: a color on the line is a step to
+ * look at, or the green of work, as on every other dot. */
+.step-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.step-dot.small {
+  width: 5px;
+  height: 5px;
+}
+
+/* toward the page: a theme's dim text can be near black, louder than its red */
+.step-dot.ok,
+.step-dot.quiet {
+  background: color-mix(in srgb, var(--pb-text-dim) 70%, var(--pb-bg));
+}
+
+.step-dot.running {
+  background: var(--pb-ok);
+}
+
+.step-dot.err {
+  background: var(--pb-err);
+}
+
+.step-dot.warn,
+.step-dot.waiting {
+  background: var(--pb-warn);
+}
+
+.step-dot.running,
+.step-dot.waiting {
+  animation: pulse 1.4s infinite;
+}
+
+/* ended with no verdict, or not known */
+.step-dot.void {
+  border: 1px solid var(--pb-text-faint);
+}
+}

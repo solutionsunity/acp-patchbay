@@ -58,6 +58,9 @@
   /* muted                  list hover / description text      subtitles, labels */
   --muted: var(--vscode-list-hoverBackground);
   --muted-foreground: var(--vscode-descriptionForeground);
+  /* faint                  disabled text                      labels and chrome
+   *                                                           quieter than muted */
+  --faint: var(--vscode-disabledForeground);
   /* accent                 hover surface                      Menu/Select focus */
   --accent: var(--vscode-list-hoverBackground);
   --accent-foreground: var(--vscode-foreground);
@@ -70,6 +73,9 @@
   --border: var(--vscode-editorWidget-border, var(--vscode-panel-border));
   --input: var(--vscode-input-border, var(--vscode-editorWidget-border));
   --input-background: var(--vscode-input-background, transparent);
+  /* added/removed          the diff editor's own lines        a change's lines */
+  --added: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--pb-ok) 14%, transparent));
+  --removed: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--pb-err) 14%, transparent));
   /* input text/placeholder    VS Code's own input tokens        Input, Textarea,
    *                        — guaranteed muted placeholder on    CommandInput,
    *                        the input surface in every theme,    SelectTrigger
@@ -183,7 +189,7 @@ a[data-streamdown="link"]:active {
 .fence-hd,
 .tool-hd {
   font-size: 11px;
-  color: var(--vscode-disabledForeground);
+  color: var(--faint);
 }
 [data-streamdown="code-block-header"] .codicon[class*="codicon-"],
 [data-streamdown="code-block-actions"] .codicon[class*="codicon-"],
@@ -202,7 +208,7 @@ a[data-streamdown="link"]:active {
 [data-streamdown="code-block-actions"] button,
 [data-streamdown="mermaid-block-actions"] button,
 [data-streamdown="table-wrapper"] button {
-  color: var(--vscode-disabledForeground);
+  color: var(--faint);
 }
 [data-streamdown="code-block-actions"] button:hover,
 [data-streamdown="mermaid-block-actions"] button:hover,
@@ -223,6 +229,7 @@ a[data-streamdown="link"]:active {
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -233,6 +240,8 @@ a[data-streamdown="link"]:active {
   --color-input-foreground: var(--input-foreground);
   --color-input-placeholder: var(--input-placeholder);
   --color-ring: var(--ring);
+  --color-added: var(--added);
+  --color-removed: var(--removed);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-border: var(--sidebar-border);
@@ -278,13 +287,13 @@ a[data-streamdown="link"]:active {
 }
 
 .dot.stopped {
-  background: var(--pb-text-faint);
+  background: var(--faint);
 }
 
 /* never connected — visibly hollow, not just another gray */
 .dot.untested {
   background: transparent;
-  border: 1px solid var(--pb-text-faint);
+  border: 1px solid var(--faint);
 }
 
 @keyframes pulse {
