@@ -1,69 +1,41 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 — 2026-12-17
 
-- **Pin a session to the top.** A session you keep coming back to no longer
-  sinks under newer ones: **Pin** on its row or in its ⋯ menu keeps it first in
-  the Sessions drawer, the sessions list and Switch Session, until you unpin it.
-  A row's icons, Open in tab and Pin, now show while you point at it or reach it
-  by keyboard, so at rest the title has the room; a pinned session's pin always
-  shows. Open in new window is in the ⋯ menu. (#217)
-- **A request waiting on you stays in sight.** When its card is scrolled away,
-  or you are in a sub-agent's chat, a strip above the composer shows what is
-  asked, and **Go to** takes you to the card. Where its one line is all the card
-  shows, you can answer right there. On a focused card or strip, `1`, `2`, `3`
-  pick the answers and `Esc` returns to the composer. (#216)
-- **A sub-agent's card says what it is doing.** While it runs, the card shows
-  the tool call it is on; while it waits on you, what for, and a click goes
-  there. What it was asked and what it answered show their first line, a click
-  for the rest. (#215)
-- **You can follow a long run of tool calls while it happens.** Three or more in
-  a row still fold into one line, but while the agent is at them the last three
-  stay in view, and so does any still running, with its output. The finished
-  ones before them fold, and the whole run once the agent moves on. A call you
-  opened doesn't fold away while you read it. An opened run keeps its dot, its
-  calls indented beneath it. (#218)
-- **A tool call is one line, and a click shows what it did.** The line says what
-  matters without opening it: the lines an edit moves, and how a command ended —
-  `Exit code 2`, `Killed by SIGTERM`. While a command runs, the end of what it
-  prints shows beneath its line, and folds once the agent moves on. Opened, a command shows the end of its
-  output (click for all of it), and an edit the change itself in its language's
-  colors (click for VS Code's diff editor). A read's line opens the file.
-  Output Patchbay kept showing after a command ended is now behind the click;
-  Preferences › Tool calls › Execute › uncollapsed keeps commands open.
-  Permission and write cards show their changes in the same colors; a change of
-  few but very long lines now counts as too large for them. (#214)
-- **Claude's commands show their output as it arrives, and their exit code.**
-  They came as a code block once the command ended, with no exit code; they now
-  show as Codex's do. (#214)
-- **A turn reads as a timeline.** One line joins the steps of a turn, each
-  with a dot that shows how it stands: pulsing green while running, pulsing
-  amber waiting on you, red failed, amber blocked, rejected or cancelled, a
-  hollow ring for what ended with no verdict, plain grey for the rest. What the
-  agent asks and hands to a sub-agent has a big dot, its tool calls and
-  thoughts a small one. Cards drop their ✓, ✗ and spinner and keep their
-  words. A folded run of tool calls has one dot; opened, each call has its
-  own. (#213, #221)
-- **The agent's own words carry its icon.** On the timeline its messages are
-  marked with the agent's icon instead of a dot, so you find what it tells you
-  at a glance, and the line runs beside them to their end. An agent added by its command shows a robot. (#224)
-- **A folded run says all that went wrong in it.** Its line counts the calls
-  that failed, were blocked and were interrupted, each in its color, also while
-  others still run. It used to name only one of them. (#221)
-- **What you are reading stays put when something folds.** When a command's
-  output or a card folded at the end of the chat, the words above it dropped by
-  as much. They now stay where they are, and what comes next fills the space
-  below. (#222)
-- **A question nobody answered no longer reads "cancelled".** One cut off by
-  the turn, the session or the agent ending now says "stopped before anyone
-  answered"; "cancelled" is kept for your own Cancel. An ending other than
-  an answer is no longer shown in green. (#213)
-- **A folded run agrees with its calls.** After you rejected a call, the run
-  around it kept spinning, or read "interrupted", while the call itself read
-  "blocked by permission". (#213)
-- **An agent that dies while Patchbay is sending it something no longer leaves
-  an uncaught error.** The crash shows as before, and the failed write is
-  written to the log. (#220)
+The chat reads as a timeline: one line per tool call, sub-agents that say what
+they are doing, and requests waiting on you always in sight. Sessions can be
+pinned to the top.
+
+- **A turn reads as a timeline.** One line joins its steps, each with a dot
+  that says how it stands: pulsing green while running, pulsing amber waiting
+  on you, red failed, amber blocked, rejected or cancelled. What the agent
+  tells you carries its icon instead, so you find it at a glance. (#213, #221,
+  #224)
+- **A tool call is one line, and a click opens the rest.** The line says what
+  matters: the lines an edit moves, how a command ended (`Exit code 2`), what
+  it prints while it runs. Opened, an edit shows its change in the language's
+  colors and a command its output, which no longer stays open once it ends;
+  Preferences › Tool calls › Execute › uncollapsed keeps it open. Claude's
+  commands now show live output and their exit code too. (#214)
+- **A long run of tool calls can be followed.** While the agent is at it, its
+  last three calls stay in view and the finished ones before them fold. Folded,
+  its line counts every call that failed, was blocked or was interrupted.
+  (#213, #218, #221)
+- **A sub-agent's card says what it is doing:** the tool call it is on, or what
+  it waits on you for, and a click goes there. Its task and its answer show
+  their first line. (#215)
+- **A request waiting on you stays in sight.** When its card is out of view, a
+  strip above the composer shows what is asked: go to it, or answer a short one
+  right there. With the card or the strip focused, `1`, `2`, `3` pick an answer
+  and `Esc` returns to the composer. (#216)
+- **Pin a session to the top.** **Pin**, on a session's row or in its ⋯ menu,
+  keeps it at the top of the session lists until you unpin it. A row's icons
+  now show when you point at it or reach it by keyboard, and Open in new window
+  is in the ⋯ menu. (#217)
+- **Fixes.** The text you are reading stays put when something below it folds
+  (#222). A question cut off by the turn, the session or the agent ending no
+  longer reads "cancelled" (#213). An agent that dies while Patchbay is sending
+  it something no longer leaves an uncaught error (#220).
 
 ## 1.4.3 — 2026-12-16
 
