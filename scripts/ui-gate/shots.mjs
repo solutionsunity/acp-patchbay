@@ -2196,6 +2196,160 @@ for (const theme of themesOf("permission-card")) {
   await p.close();
 }
 
+// ── a request waiting on the user whose card is out of view shows above the
+// composer (#216): the way to it, and its answers only where its line is all
+// the card shows; keys answer on a focused one. Theme-independent. ──
+if (runs("ask-strip")) {
+  const p = await page(browser, Object.keys(THEMES)[0], { width: 420, height: 800 });
+  const av = agentViewState({ live: false });
+  av.subagents = { s1: [{ id: "s1/w", parentId: "s1", title: "Write the notes", description: null, conversationTitle: null, state: { state: "requires_action" }, lastKnown: { state: "requires_action" }, cancel: false, cwd: null, additionalDirectories: null, config: [] }] };
+  av.transcripts = {
+    ...av.transcripts,
+    // none waiting but the ones asked below
+    s1: [...av.transcripts.s1.filter((b) => b.resolution !== null), ...Array.from({ length: 30 }, (_, i) => ({ kind: "text", id: `strip-fill${i}`, text: "The session goes on." }))],
+    "s1/w": [{ kind: "text", id: "w-text", text: "Writing." }],
+  };
+  await renderView(p, "agent-view", av);
+  await p.waitForSelector(".prompt-editor");
+  await settled(p);
+  const options = [{ optionId: "y", label: "Allow once", kind: "allow_once" }, { optionId: "n", label: "Reject", kind: "reject_once" }];
+  const ask = (over) => ({ kind: "permissionRequested", patchbaySessionId: "s1", detail: "", facts: [], options, ...over });
+  const patch = (...events) => p.evaluate((e) => window.__patch(e), events);
+  const scroll = async (to) => {
+    await p.$eval(".chat", (el, t) => (el.scrollTop = t === "end" ? el.scrollHeight : t), to);
+    await p.waitForTimeout(150);
+  };
+  const answersSent = () => p.evaluate(() => window.__actions.filter((a) => a.kind.startsWith("resolve")));
+  const inComposer = () => p.evaluate(() => document.activeElement?.closest(".prompt-editor") !== null);
+  const focusedAsk = () => p.evaluate(() => document.activeElement?.closest("[data-ask]")?.getAttribute("data-ask") ?? null);
+  const strip = p.locator(".ask-strip");
+
+  // one arriving in view never shows a strip, not for a frame
+  await p.evaluate(() => {
+    window.__strips = 0;
+    new MutationObserver(() => { if (document.querySelector(".ask-strip") !== null) window.__strips++; }).observe(document.body, { childList: true, subtree: true });
+  });
+  await patch(ask({ patchbayAskId: "ask-edit", title: "Edit config", call: { toolCallId: "e1", toolKind: "edit", locations: [{ path: "/ws/src/config.ts", line: 3 }], content: [{ kind: "text", text: "Raise it." }], diffs: {}, input: "{}" } }));
+  await p.waitForSelector('[data-ask="ask-edit"]');
+  await p.waitForTimeout(250);
+  check("[ask-strip] a request whose card is in view shows no strip, not even in passing", (await p.evaluate(() => window.__strips)) === 0);
+  await scroll(0);
+  check("[ask-strip] scrolled away, it shows above the composer", (await strip.count()) === 1 && (await strip.locator(".line").innerText()) === "Edit config: /ws/src/config.ts");
+  check("[ask-strip] directly above it, inside the panel", await p.evaluate(() => {
+    const s = document.querySelector(".ask-strip").getBoundingClientRect();
+    const box = document.querySelector(".prompt-editor").getBoundingClientRect();
+    return s.bottom <= box.top && s.left >= 0 && s.right <= document.documentElement.clientWidth;
+  }));
+  check("[ask-strip] its card shows more than the line, so it offers the way there alone", (await strip.locator("[data-answer]").count()) === 0 && (await strip.locator('button:has-text("Go to")').count()) === 1);
+  await p.screenshot({ path: `${OUT}/ask-strip.png` });
+  await p.click(".prompt-editor");
+  await p.keyboard.type("1");
+  check("[ask-strip] a digit typed in the composer answers nothing", (await answersSent()).length === 0 && (await p.locator(".prompt-editor").innerText()).includes("1"));
+  await p.keyboard.press("Backspace");
+  await strip.locator('button:has-text("Go to")').click();
+  await strip.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+  check("[ask-strip] Go to brings the card into view with the keyboard on it, the strip gone", (await strip.count()) === 0 && (await focusedAsk()) === "ask-edit");
+  const numbers = () => p.$$eval('[data-ask="ask-edit"] [data-answer]', (els) => els.map((el) => getComputedStyle(el, "::before").display));
+  check("[ask-strip] its answers then show their numbers", (await numbers()).every((d) => d === "block"));
+  await settled(p);
+  await p.screenshot({ path: `${OUT}/ask-focused.png` });
+  await p.keyboard.press("Escape");
+  check("[ask-strip] Esc goes back to the composer and answers nothing", (await inComposer()) && (await answersSent()).length === 0);
+  check("[ask-strip] the numbers go with the keyboard", (await numbers()).every((d) => d === "none"));
+  await scroll(0);
+  await strip.locator('button:has-text("Go to")').click();
+  await p.waitForTimeout(150);
+  await p.keyboard.press("3");
+  check("[ask-strip] a number with no answer does nothing", (await answersSent()).length === 0 && (await focusedAsk()) === "ask-edit");
+  await p.keyboard.press("2");
+  check("[ask-strip] 2 picks the second answer, and the composer has the keyboard again", JSON.stringify(await answersSent()) === JSON.stringify([{ kind: "resolvePermission", patchbayAskId: "ask-edit", optionId: "n" }]) && (await inComposer()));
+
+  // several waiting, the first from a sub-agent and whole on its line
+  await patch(
+    { kind: "permissionResolved", patchbaySessionId: "s1", patchbayAskId: "ask-edit", settlement: { status: "withdrawn" } },
+    ask({ patchbayAskId: "ask-fits", title: "Delete", detail: "/ws/notes.txt", subagent: { id: "s1/w", title: "Write the notes" } }),
+    { kind: "diffProposed", patchbaySessionId: "s1", patchbayAskId: "ask-write", file: "/ws/b.ts", additions: 1, deletions: 0, preview: [{ kind: "add", text: "b" }] },
+  );
+  await scroll(0);
+  check("[ask-strip] of several, the first, and how many wait", (await strip.count()) === 1 && /1 of 2/.test(await strip.innerText()) && (await strip.locator(".line").innerText()) === "Delete: /ws/notes.txt");
+  check("[ask-strip] it says which sub-agent asks", (await strip.locator(".asked-by", { hasText: "Write the notes" }).count()) === 1);
+  check("[ask-strip] its line being all the card shows, it answers here", (await strip.locator("[data-answer]").allInnerTexts()).join("|") === "Allow once|Reject");
+  await settled(p);
+  await p.screenshot({ path: `${OUT}/ask-strip-answers.png` });
+  await strip.locator('button:has-text("Go to")').focus();
+  await p.keyboard.press("1");
+  check("[ask-strip] 1 on the focused strip answers it", JSON.stringify((await answersSent()).at(-1)) === JSON.stringify({ kind: "resolvePermission", patchbayAskId: "ask-fits", optionId: "y" }) && (await inComposer()));
+  await patch({ kind: "permissionResolved", patchbaySessionId: "s1", patchbayAskId: "ask-fits", settlement: { status: "withdrawn" } });
+  await p.waitForTimeout(150);
+  check("[ask-strip] answered, the next takes its place: a write, never answered from its line", (await strip.locator(".line").innerText()) === "File write: /ws/b.ts" && (await strip.locator("[data-answer]").count()) === 0 && !/ of /.test(await strip.innerText()));
+
+  // inside a sub-agent's transcript, the session's requests are out of view
+  await scroll("end");
+  await strip.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+  const gone = (await strip.count()) === 0;
+  await p.click(".readout-strip .chip.subagents");
+  await p.click('.subagents-panel .subagent-row:has-text("Write the notes") .open');
+  await p.waitForSelector(".subagent-bar");
+  await strip.waitFor({ timeout: 3000 }).catch(() => {});
+  check("[ask-strip] a sub-agent's view has none of the session's cards, so the strip shows there", gone && (await strip.count()) === 1);
+  await strip.locator('button:has-text("Go to")').click();
+  await p.waitForSelector(".subagent-bar", { state: "detached", timeout: 3000 }).catch(() => {});
+  await p.waitForTimeout(200);
+  check("[ask-strip] Go to from there returns to the session, on the card", (await focusedAsk()) === "ask-write" && (await strip.count()) === 0);
+  await p.keyboard.press("1");
+  check("[ask-strip] 1 on a write card accepts it", JSON.stringify((await answersSent()).at(-1)) === JSON.stringify({ kind: "resolveDiff", patchbayAskId: "ask-write", accept: true }));
+
+  // the chat left for the sessions list and back opens at its end, on the card
+  await scroll(0);
+  const away = (await strip.count()) === 1;
+  for (const sessionsLayout of ["list", "chat"]) {
+    await patch({ kind: "preferencesChanged", preferences: { ...av.preferences, sessionsLayout } });
+    await p.waitForSelector(sessionsLayout === "list" ? ".sessions-home" : ".chat-body");
+  }
+  await p.waitForTimeout(250);
+  check("[ask-strip] back from the sessions list, a card in view shows no strip", away && (await strip.count()) === 0);
+
+  // a question: its fields take digits, its buttons take keys outside them
+  await patch(
+    { kind: "diffResolved", patchbaySessionId: "s1", patchbayAskId: "ask-write", settlement: { status: "withdrawn" } },
+    { kind: "elicitationRequested", patchbaySessionId: "s1", patchbayAskId: "ask-q", message: "How many?", mode: "form", fields: [{ name: "n", type: "number", required: true }] },
+  );
+  await scroll(0);
+  const before = (await answersSent()).length;
+  await strip.locator('button:has-text("Go to")').click();
+  await p.waitForTimeout(150);
+  const field = p.locator('[data-ask="ask-q"] input');
+  await field.click();
+  await p.keyboard.type("12");
+  check("[ask-strip] digits typed in a question's field are its answer's text", (await field.inputValue()) === "12" && (await answersSent()).length === before);
+  check("[ask-strip] and no number shows on its buttons meanwhile", (await p.$$eval('[data-ask="ask-q"] [data-answer]', (els) => els.map((el) => getComputedStyle(el, "::before").display))).every((d) => d === "none"));
+  await p.keyboard.press("Escape");
+  check("[ask-strip] Esc leaves the field for the composer, the answer unsent", (await inComposer()) && (await answersSent()).length === before);
+  await p.close();
+
+  // narrow, everything long
+  const n = await page(browser, Object.keys(THEMES)[0], { width: 260, height: 800 });
+  await renderView(n, "agent-view", av);
+  await n.waitForSelector(".prompt-editor");
+  const LONGNAME = "an-extremely-long-unbreakable-name-that-goes-on-and-on-and-on";
+  await n.evaluate((e) => window.__patch(e), [
+    ask({ patchbayAskId: "n1", title: "Delete", detail: `/ws/${LONGNAME}/${LONGNAME}.txt`, subagent: { id: "s1/w", title: LONGNAME }, options: [...options, { optionId: "a", label: `Always allow ${LONGNAME}`, kind: "allow_always" }] }),
+    ask({ patchbayAskId: "n2", title: "Other", detail: "x" }),
+  ]);
+  await n.$eval(".chat", (el) => (el.scrollTop = 0));
+  await n.waitForSelector(".ask-strip", { timeout: 3000 }).catch(() => {});
+  await settled(n);
+  const fits = await n.evaluate(() => {
+    const s = document.querySelector(".ask-strip");
+    const W = document.documentElement.clientWidth;
+    const line = s.querySelector(".line");
+    return { inside: [s, ...s.querySelectorAll("*")].every((el) => el.getBoundingClientRect().right <= W + 0.5), whole: line.scrollWidth <= line.clientWidth };
+  });
+  check(`[ask-strip] at 260px everything stays inside, what is answered readable whole (${JSON.stringify(fits)})`, fits.inside && fits.whole);
+  await n.screenshot({ path: `${OUT}/ask-strip-narrow.png` });
+  await n.close();
+}
+
 // ── a failed turn says why under its turn line, in the error's own
 // words (#80). Theme-independent. ──
 if (runs("failed-turn")) {

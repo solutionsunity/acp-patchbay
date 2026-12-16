@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Solutions Unity
 
-// An open ask's native notification, raised when no visible surface shows
-// its session. A notification is one line of text and a few buttons: it may
-// answer an ask only when that line carries everything the card shows.
-// Otherwise an answer given there would approve what the user never saw —
-// a diff, a call's input, a command's directory and environment — so it
-// offers only Open, and the decision is made at the card.
+// An open ask on one line, where its card isn't in view: the native
+// notification, raised when no visible surface shows its session, and the
+// strip above the composer. A line and a few buttons may answer an ask only
+// when that line carries everything the card shows. Otherwise an answer
+// given there would approve what the user never saw — a diff, a call's
+// input, a command's directory and environment — so there is only the way to
+// the card, and the decision is made at it.
 import type { OpenAsk } from "./attention";
 import type { Action, PermissionBlock } from "./protocol";
 

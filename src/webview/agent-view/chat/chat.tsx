@@ -28,6 +28,8 @@ import { formatDuration, itemId, rowHolding, type TranscriptView, type TurnRollu
 import { itemLook, subagentDoing } from "./step-state";
 import { Step } from "./step";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
+import { useAsksOutOfView } from "./asks-out-of-view";
+import { AskFrame } from "../../shared/ask-frame";
 import { Disclosure } from "../../shared/disclosure";
 import {
   AskedByLine,
@@ -56,7 +58,8 @@ import { StatePage } from "./state-page";
 import { knobText, subagentAsk } from "../subagent-controls";
 import { SubagentHead } from "../subagent-head";
 import { Button } from "@/components/ui/button";
-import type { PatchbaySessionId } from "../../../shared/ids";
+import type { PatchbayAskId, PatchbaySessionId } from "../../../shared/ids";
+import { openAsks } from "../../../shared/attention";
 
 /** THE turn line — one component, live and settled: while the turn runs it is
  * the ticker (accent spinner + climbing elapsed + counts as they happen);
@@ -206,26 +209,26 @@ function Block({
       return null; // rendered by Chat as TurnLine, with its rollup
     case "permission":
       return (
-        <>
+        <AskFrame id={block.id} open={block.resolution === null}>
           {block.subagent !== undefined && <AskedByLine asked={block.subagent} />}
           <PermissionCard block={block} patchbaySessionId={patchbaySessionId} roots={roots} />
-        </>
+        </AskFrame>
       );
     case "diff":
       return (
-        <>
+        <AskFrame id={block.id} open={block.resolution === null}>
           {block.subagent !== undefined && <AskedByLine asked={block.subagent} />}
           <DiffCard block={block} />
-        </>
+        </AskFrame>
       );
     case "terminal":
       return <CommandCard block={block} latest={latest} />;
     case "elicitation":
       return (
-        <>
+        <AskFrame id={block.id} open={block.resolution === null}>
           {block.subagent !== undefined && <AskedByLine asked={block.subagent} />}
           <ElicitationCard block={block} agentName={agentName} />
-        </>
+        </AskFrame>
       );
     case "compaction":
       return <CompactionDivider block={block} />;
@@ -324,6 +327,8 @@ export function Chat(props: {
   /** A request from outside the transcript to bring an item of it — a
    * prompt, an ask — into view — a new `seq` is the request. */
   goTo: { seq: number; id: string } | null;
+  /** The session's open asks whose card isn't in view, as that changes. */
+  onAsksOutOfView(out: ReadonlySet<PatchbayAskId>): void;
   /** A sub-agent of the session shown instead of the session's own
    * transcript — `blocks` and `derived` are then its own, with no turn of its
    * own. `path` is the way back: the session, then each sub-agent down to it. */
@@ -391,17 +396,18 @@ export function Chat(props: {
 
   // Landing on an item — a prompt gone to, or the place a session was left
   // reading: the window first grows to hold it, then the view lands on it
-  // once it is mounted, unpinned, since the user is reading back. A prompt or
-  // a request gone to flashes once so the eye finds it.
-  const [landing, setLanding] = useState<(ReadingPosition & { flash: boolean }) | null>(null);
-  const land = useCallback((to: ReadingPosition & { flash: boolean }) => {
+  // once it is mounted, unpinned, since the user is reading back. One gone
+  // to is pointed out: a prompt flashes once, a request takes the keyboard —
+  // its ring shows where, and its answers are a key away.
+  const [landing, setLanding] = useState<(ReadingPosition & { point: boolean }) | null>(null);
+  const land = useCallback((to: ReadingPosition & { point: boolean }) => {
     const item = rowHolding(itemsRef.current, to.item);
     const size = item === null ? null : windowHolding(itemsRef.current.map(itemId), item);
     if (item === null || size === null) return;
     setMounted((c) => Math.max(c, size));
     setLanding(item === to.item ? to : { ...to, item, offset: 0 });
   }, []);
-  const goTo = useCallback((id: string) => land({ item: id, offset: 0, flash: true }), [land]);
+  const goTo = useCallback((id: string) => land({ item: id, offset: 0, point: true }), [land]);
   /** The row a landing put at the top, held there for as long as the view
    * stays where the landing left it: in the frames after a jump, rows
    * render in place of their placeholders and move what follows them, and
@@ -432,8 +438,9 @@ export function Chat(props: {
     setPin(false);
     held.current = { row, offset: landing.offset, at: el.scrollTop };
     hold();
-    if (landing.flash) {
-      row.querySelector(".msg-user, .card")?.animate(
+    if (landing.point) {
+      row.querySelector<HTMLElement>("[data-ask]")?.focus({ preventScroll: true });
+      row.querySelector(".msg-user")?.animate(
         [{ boxShadow: "0 0 0 2px var(--pb-accent)" }, { boxShadow: "0 0 0 2px transparent" }],
         { duration: 900, easing: "ease-out" },
       );
@@ -491,7 +498,7 @@ export function Chat(props: {
     lastScrollTop.current = 0;
     stick();
     const left = activePatchbaySessionId === undefined ? undefined : positions.current.get(activePatchbaySessionId);
-    if (left !== undefined) land({ ...left, flash: false });
+    if (left !== undefined) land({ ...left, point: false });
   }, [activePatchbaySessionId, setPin, stick, land]);
 
   // Growing the window prepends rows above what the user is reading, and
@@ -531,6 +538,10 @@ export function Chat(props: {
     ro.observe(el);
     return () => ro.disconnect();
   }, [body, stick, hold]);
+
+  const sessionBlocks = active === null ? undefined : props.state.transcripts[active.id];
+  const asks = useMemo(() => openAsks(sessionBlocks ?? []).map((a) => a.id), [sessionBlocks]);
+  useAsksOutOfView({ chat: chatRef, body, asks, rows: `${activePatchbaySessionId} ${hidden}`, report: props.onAsksOutOfView });
 
   // The top sentinel extends the window before its edge is ever seen:
   // rootMargin 75% of the viewport ≥ v·t with ~2× headroom (the safety

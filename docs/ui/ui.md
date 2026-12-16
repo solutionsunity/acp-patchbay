@@ -154,6 +154,22 @@ transcript reads, not a preference.
 | Message between sessions | `→ To` / `← From` line | any other message between sessions, such as the task in a sub-agent's own transcript: the other side a link, what it says collapsed, rendered as agent text |
 | Crash banner | ⚠ red strip | shown the moment the agent dies; `Restart` is the one action; after restart, the continuation is labeled |
 
+### Request strip
+
+While a request waits on the user at a card out of view — scrolled away, or in
+the session's chat while a sub-agent's is open — a strip directly above the
+composer shows it: its icon, what it asks on one line, **Go to**, `1 of 2` when
+several wait (the first out of view is the one shown), and which sub-agent
+asks when one does. **Go to** brings the card into view with the keyboard on
+it. The strip answers in place only when its line shows everything the card
+does, the native notification's rule; the line then shows whole. The card in
+the transcript stays the request's home, and the strip goes as it comes into
+view.
+
+On a focused card or strip each answer shows its number, and `1`–`9` picks it;
+the composer then has the keyboard again. Digits typed in the composer or in a
+question's field are text. `Esc` returns to the composer and answers nothing.
+
 ### 5 · Composer
 
 **Held prompts** sit in a band above the composer: prompts sent while a turn

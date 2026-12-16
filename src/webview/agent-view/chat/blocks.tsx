@@ -381,7 +381,7 @@ export function SessionMessage({ block, inCard = false }: { block: SessionMessag
 }
 
 /** The icon each kind of request carries on its own card. */
-const ASK_ICON: Record<OpenAsk["kind"], string> = { permission: "shield", diff: "diff", elicitation: "question" };
+export const ASK_ICON: Record<OpenAsk["kind"], string> = { permission: "shield", diff: "diff", elicitation: "question" };
 
 /** A delegation to a sub-agent, where it was handed over: who it went to and
  * how that stands — the call it is on while it runs, the way to what it asks

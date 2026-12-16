@@ -12,9 +12,12 @@ import { restartOffered } from "../shared/agent-work";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attaching, type AgentViewState, type PlanView, type PromptSuggestionView, type SubagentView, type UserBlock } from "../../shared/protocol";
 import { loadedHere } from "../../shared/session-list";
-import { elsewhere, sessionMark, waitingOn } from "../../shared/attention";
+import { elsewhere, openAsks, sessionMark, waitingOn } from "../../shared/attention";
 import { useActions } from "../shared/actions";
 import { Icon } from "../shared/icon";
+import { LeaveAsk } from "../shared/ask-frame";
+import { AskStrip } from "./ask-strip";
+import { NONE_OUT } from "./chat/asks-out-of-view";
 import { Chat } from "./chat/chat";
 import { KeepCall, SessionLinks } from "./chat/blocks";
 import { ownSubagent, subagentAncestors, subagentName } from "./subagent-controls";
@@ -126,6 +129,14 @@ export function App({
     setViewing(null);
     setGoTo((g) => ({ seq: (g?.seq ?? 0) + 1, id }));
   }, []);
+  // The first request waiting on the user whose card the chat doesn't show.
+  const [asksOut, setAsksOut] = useState(NONE_OUT);
+  const waiting = useMemo(() => openAsks(blocks), [blocks]);
+  const hiddenAsk = waiting.find((ask) => asksOut.has(ask.id));
+  // This view's own requests that the composer take the keyboard, beside the
+  // host's.
+  const [composerAsked, setComposerAsked] = useState(0);
+  const toComposer = useCallback(() => setComposerAsked((n) => n + 1), []);
   // Inside the transcript, the session and its sub-agents are links: each
   // opens its own transcript here, the session's its own again.
   const links = useMemo(
@@ -271,48 +282,61 @@ export function App({
           </div>
         )}
         <SessionLinks.Provider value={links}>
-          <KeepCall.Provider value={keepCall}>
-            <Chat
-              state={state}
-              activeSession={active}
-              blocks={viewed !== null ? viewedBlocks : blocks}
-              derived={viewed !== null ? viewedDerived : derived}
-              onNewChat={newChat}
-              goTo={goTo}
-              {...(viewed !== null && active !== null ? { subagent: { view: viewed, path: [active.id, ...subagentAncestors(roster, viewed).map((s) => s.id)] } } : {})}
-            />
-          </KeepCall.Provider>
+          <LeaveAsk.Provider value={toComposer}>
+            <KeepCall.Provider value={keepCall}>
+              <Chat
+                state={state}
+                activeSession={active}
+                blocks={viewed !== null ? viewedBlocks : blocks}
+                derived={viewed !== null ? viewedDerived : derived}
+                onNewChat={newChat}
+                goTo={goTo}
+                onAsksOutOfView={setAsksOut}
+                {...(viewed !== null && active !== null ? { subagent: { view: viewed, path: [active.id, ...subagentAncestors(roster, viewed).map((s) => s.id)] } } : {})}
+              />
+            </KeepCall.Provider>
+            {active !== null && (
+              // keyed by session: which panel is open is per-session render state,
+              // not something a session switch should inherit
+              <ReadoutStrip
+                key={active.id}
+                patchbaySessionId={active.id}
+                plans={state.plans[viewed?.id ?? active.id] ?? NO_PLANS}
+                plansOf={viewed?.id ?? active.id}
+                subagents={roster}
+                onOpenSubagent={(subagent) => setViewing({ session: active.id, subagent })}
+                prompts={derived.totals.prompts}
+                composerEmpty={composerEmpty}
+                onGoTo={(prompt) => bring(prompt.id)}
+                onReuse={(prompt) => setReuse((r) => ({ seq: (r?.seq ?? 0) + 1, prompt }))}
+                files={derived.totals.files}
+                openEditors={state.openEditors}
+                workspaceRoots={state.workspaceRoots}
+                contextRoots={state.contextRoots[active.id] ?? []}
+              />
+            )}
+            {active !== null && (
+              <QueueBand
+                patchbaySessionId={active.id}
+                queued={state.promptQueue[active.id] ?? []}
+                composerEmpty={composerEmpty}
+              />
+            )}
+            {hiddenAsk !== undefined && (
+              // keyed: an answer given here never lands on the next ask
+              <AskStrip
+                key={hiddenAsk.id}
+                ask={hiddenAsk}
+                place={waiting.indexOf(hiddenAsk) + 1}
+                of={waiting.length}
+                onGoTo={() => bring(hiddenAsk.id)}
+              />
+            )}
+          </LeaveAsk.Provider>
         </SessionLinks.Provider>
-        {active !== null && (
-          // keyed by session: which panel is open is per-session render state,
-          // not something a session switch should inherit
-          <ReadoutStrip
-            key={active.id}
-            patchbaySessionId={active.id}
-            plans={state.plans[viewed?.id ?? active.id] ?? NO_PLANS}
-            plansOf={viewed?.id ?? active.id}
-            subagents={roster}
-            onOpenSubagent={(subagent) => setViewing({ session: active.id, subagent })}
-            prompts={derived.totals.prompts}
-            composerEmpty={composerEmpty}
-            onGoTo={(prompt) => bring(prompt.id)}
-            onReuse={(prompt) => setReuse((r) => ({ seq: (r?.seq ?? 0) + 1, prompt }))}
-            files={derived.totals.files}
-            openEditors={state.openEditors}
-            workspaceRoots={state.workspaceRoots}
-            contextRoots={state.contextRoots[active.id] ?? []}
-          />
-        )}
-        {active !== null && (
-          <QueueBand
-            patchbaySessionId={active.id}
-            queued={state.promptQueue[active.id] ?? []}
-            composerEmpty={composerEmpty}
-          />
-        )}
         <Composer
           agent={activeAgent}
-          focusRequest={state.composerFocus}
+          focusRequest={state.composerFocus + composerAsked}
           session={active}
           incoming={incoming}
           commands={active !== null ? (state.commandsBySession[active.id] ?? []) : []}

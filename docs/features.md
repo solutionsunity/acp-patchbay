@@ -493,9 +493,10 @@ deliverable.
   editor's, in its Extensions view.
 - A session waiting on the user — a permission, a file write, a command, a
   question — says so wherever the user happens to be looking: a native
-  notification when the session is not on screen, a count on the Agent View's
-  icon, and the header's read-out of the other sessions (waiting, finished
-  unseen, running), which lists them and opens any one.
+  notification when the session is not on screen, a strip above the composer
+  when its card is scrolled out of view, with the way to it, a count on the
+  Agent View's icon, and the header's read-out of the other sessions (waiting,
+  finished unseen, running), which lists them and opens any one.
 - Commands the agent runs are visible live — output streams where the user can
   watch, gated by the same permission rules as everything else.
 

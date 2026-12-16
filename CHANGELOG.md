@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A request waiting on you stays in sight.** When its card is scrolled away,
+  or you are in a sub-agent's chat, a strip above the composer shows what is
+  asked, and **Go to** takes you to the card. Where its one line is all the card
+  shows, you can answer right there. On a focused card or strip, `1`, `2`, `3`
+  pick the answers and `Esc` returns to the composer. (#216)
 - **A sub-agent's card says what it is doing.** While it runs, the card shows
   the tool call it is on; while it waits on you, what for, and a click goes
   there. What it was asked and what it answered show their first line, a click

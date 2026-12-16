@@ -10,6 +10,7 @@ import { useState, type ReactNode } from "react";
 import type { PatchbayAskId } from "../../shared/ids";
 import { linkCardPhase, type ElicitationBlock, type LinkWarning } from "../../shared/protocol";
 import { useActions } from "./actions";
+import { AnswerButton } from "./ask-frame";
 import { answerOf, initialDraft, type Draft } from "./elicitation-form";
 import { Icon } from "./icon";
 import { Button } from "@/components/ui/button";
@@ -68,12 +69,12 @@ function NotAnswering({ patchbayAskId }: { patchbayAskId: PatchbayAskId }) {
     send({ kind: "resolveElicitation", patchbayAskId, answer: { action } });
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => answer("decline")}>
+      <AnswerButton variant="outline" onClick={() => answer("decline")}>
         Decline
-      </Button>
-      <Button variant="destructive" size="sm" onClick={() => answer("cancel")}>
+      </AnswerButton>
+      <AnswerButton variant="destructive" onClick={() => answer("cancel")}>
         Cancel
-      </Button>
+      </AnswerButton>
     </>
   );
 }
@@ -115,14 +116,13 @@ function LinkQuestion({
         </div>
         {address}
         <div className={ACTS}>
-          <Button
-            size="sm"
+          <AnswerButton
             onClick={() =>
               send({ kind: "resolveElicitation", patchbayAskId: block.id, answer: { action: "accept", content: {} } })
             }
           >
             Open in browser
-          </Button>
+          </AnswerButton>
           <NotAnswering patchbayAskId={block.id} />
         </div>
       </div>
@@ -263,14 +263,13 @@ function FormQuestion({
         })}
       </div>
       <div className={ACTS}>
-        <Button
-          size="sm"
+        <AnswerButton
           disabled={blocked}
           title={blocked ? `Not ready: ${Object.keys(problems).length} field(s) need an answer that fits` : undefined}
           onClick={() => send({ kind: "resolveElicitation", patchbayAskId: block.id, answer: { action: "accept", content } })}
         >
           Send
-        </Button>
+        </AnswerButton>
         <NotAnswering patchbayAskId={block.id} />
       </div>
     </div>
