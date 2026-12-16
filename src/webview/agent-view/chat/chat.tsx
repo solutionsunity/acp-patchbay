@@ -25,11 +25,12 @@ import { promptEdit } from "../../../shared/prompt-edit";
 import { loadedHere } from "../../../shared/session-list";
 import { forkRefusal, sessionOffers } from "../../../shared/session-offers";
 import { formatDuration, itemId, rowHolding, type TranscriptView, type TurnRollup } from "./view-model";
-import { itemLook, itemSmall, subagentDoing } from "./step-state";
-import { Step } from "./step";
+import { itemLook, itemRank, subagentDoing } from "./step-state";
+import { Speaker, Step, StepDot } from "./step";
 import { readingPosition, windowHolding, type ReadingPosition } from "./reading-position";
 import { useAsksOutOfView } from "./asks-out-of-view";
 import { placeAfter, rowMoves, seeChat, type ChatSeen } from "./fold-hold";
+import { agentIcon } from "../../shared/agent-icon";
 import { AskFrame } from "../../shared/ask-frame";
 import { Disclosure } from "../../shared/disclosure";
 import {
@@ -338,8 +339,8 @@ export function Chat(props: {
   const send = useActions();
   const { agents } = props.state;
   const active = props.activeSession;
-  const agentName =
-    props.state.agents.find((a) => a.id === active?.patchbayAgentId)?.name ?? active?.patchbayAgentId ?? "The agent";
+  const speaking = agents.find((a) => a.id === active?.patchbayAgentId);
+  const agentName = speaking?.name ?? active?.patchbayAgentId ?? "The agent";
   // The transcript on view — a sub-agent's, or the session's: where its
   // blocks' actions go, and what its reading position is kept under.
   const activePatchbaySessionId = props.subagent?.view.id ?? active?.id;
@@ -696,6 +697,7 @@ export function Chat(props: {
   const visible = hidden > 0 ? items.slice(hidden) : items;
   const activeTurnStartedAt = props.subagent === undefined ? props.state.activeTurn[active.id] : undefined;
   const transcriptId = activePatchbaySessionId ?? active.id;
+  const speaker = <Speaker name={agentName} icon={agentIcon(props.state.registryAgents, speaking?.origin)} />;
 
   return pane(
     <TerminalBlocks.Provider value={terminalBlocks}>
@@ -756,6 +758,7 @@ export function Chat(props: {
       {visible.map((item) => {
         const id = itemId(item);
         const place = line.get(id);
+        const rank = itemRank(item);
         const shown =
           item.kind === "toolRun" ? (
             <MemoToolRun calls={item.calls} patchbaySessionId={transcriptId} roots={props.state.workspaceRoots} {...place!} />
@@ -791,11 +794,13 @@ export function Chat(props: {
           );
         return (
           <div key={id} className={`chat-row${place?.up ? " joined" : ""}`} data-item={id}>
-            {/* A run draws its own step, and beneath it one per call once opened. */}
+            {/* A run draws its own step, and beneath it one per call once opened.
+                The line runs the length of the agent's words, the turn's last
+                included: it shows how far they go. */}
             {place === undefined || item.kind === "toolRun" ? (
               shown
             ) : (
-              <Step look={itemLook(item)} small={itemSmall(item)} {...place}>
+              <Step mark={rank === "said" ? speaker : <StepDot look={itemLook(item)} small={rank === "small"} />} up={place.up} down={place.down || rank === "said"}>
                 {shown}
               </Step>
             )}

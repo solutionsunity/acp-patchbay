@@ -31,7 +31,7 @@ function agent(
   status: AgentSummary["status"],
   capabilities?: AgentSummary["capabilities"],
 ): AgentSummary {
-  return { id: id as PatchbayAgentId, name: id, status, needsAuth: false, promptsHeld: false, authMethods: [], version: {}, busy: [], capabilities };
+  return { id: id as PatchbayAgentId, name: id, origin: null, status, needsAuth: false, promptsHeld: false, authMethods: [], version: {}, busy: [], capabilities };
 }
 
 describe("sessions drawer — agents whose history cannot be shown", () => {

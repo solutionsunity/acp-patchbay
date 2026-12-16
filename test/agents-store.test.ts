@@ -406,6 +406,7 @@ describe("agents store", () => {
     const added = [await h.agents.saveFrom({ registryId: "reg" }), await h.agents.saveFrom({ registryId: "reg" })];
     expect(added[1]).not.toBe(added[0]);
     expect(added.map((id) => h.agents.config(id!)?.origin)).toEqual(["reg", "reg"]);
+    expect(added.map((id) => h.row(id!)?.origin)).toEqual(["reg", "reg"]);
     expect(added.map((id) => h.agents.name(id!))).toEqual(["reg", "reg 2"]);
   });
 

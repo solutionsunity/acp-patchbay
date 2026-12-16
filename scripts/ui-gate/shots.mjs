@@ -980,7 +980,7 @@ for (const theme of themesOf("themed")) {
   await p.keyboard.type("old words");
   // The row as the host sends it while the connect runs, then once it's done.
   const fakeRow = (over) => ({
-    id: "fake", name: "Claude Code", status: "running", needsAuth: false, authMethods: [], version: { pinned: "1.0.0", reported: "1.0.0" }, busy: [],
+    id: "fake", name: "Claude Code", origin: "claude", status: "running", needsAuth: false, authMethods: [], version: { pinned: "1.0.0", reported: "1.0.0" }, busy: [],
     update: { from: "1.0.0", to: "1.2.0" }, ...over,
   });
   await p.evaluate(
@@ -1534,14 +1534,24 @@ for (const theme of themesOf("timeline")) {
   await p.waitForSelector(".chat .step");
   await settled(p);
   await p.screenshot({ path: `${OUT}/timeline-${theme}.png`, fullPage: true });
-  // a small dot, for a call, a command or a thought, reads with a "." before it
-  const dots = () => p.$$eval(".chat .step-mark", (marks) => marks.map((m) => (m.firstElementChild === null ? "-" : m.firstElementChild.className.replace(/^step-dot (\w+)( small)?$/, (_, look, small) => (small ? `.${look}` : look)))).join(" "));
-  const folded = ".quiet quiet .err ok .ok .err .warn warn ok warn ok ok .quiet quiet quiet - err void .void quiet .running waiting";
+  // a small dot, for a call, a command or a thought, reads with a "." before
+  // it, and the agent's own words, marked with its icon, as "said"
+  const dots = () => p.$$eval(".chat .step-mark", (marks) => marks.map((m) => (m.firstElementChild === null ? "-" : m.firstElementChild.matches('[role="img"][title="Claude Code"]') ? "said" : m.firstElementChild.className.replace(/^step-dot (\w+)( small)?$/, (_, look, small) => (small ? `.${look}` : look)))).join(" "));
+  const folded = ".quiet said .err ok .ok .err .warn warn ok warn ok ok .quiet quiet quiet - err void .void said .running waiting";
   check(`[${theme}] each step's dot says how it stands (${await dots()})`, (await dots()) === folded);
   const went = await p.locator(".tool-hd", { hasText: "4 tool calls" }).locator(".st").evaluateAll((els) => els.map((el) => [el.textContent, getComputedStyle(el).color]));
   check(`[${theme}] a run says all that went wrong in it, each in its color: one failed, and one blocked though the agent still calls it open (${JSON.stringify(went)})`, went.map(([words]) => words).join("|") === "1 failed|1 blocked" && went[0][1] !== went[1][1]);
   const sizes = await p.evaluate(() => [".small", ":not(.small)"].map((of) => [...new Set([...document.querySelectorAll(`.step-dot${of}`)].map((el) => el.getBoundingClientRect().width))]));
   check(`[${theme}] the way to a result has the small dot, a main entry the big one (${JSON.stringify(sizes)})`, sizes.every((s) => s.length === 1) && sizes[0][0] < sizes[1][0]);
+  const speakers = await p.$$eval('.chat .step-mark [role="img"][title="Claude Code"]', (els) =>
+    els.map((el) => {
+      const row = el.closest(".chat-row");
+      const [icon, cut] = [el.firstElementChild.getBoundingClientRect(), row.getBoundingClientRect()];
+      const s = getComputedStyle(el.firstElementChild);
+      return { masked: s.maskImage.startsWith('url("data:image/svg+xml'), color: s.backgroundColor === getComputedStyle(row.querySelector(".msg-agent")).color, whole: icon.left >= cut.left && icon.width === 14 && icon.height === 14 };
+    }),
+  );
+  check(`[${theme}] the agent's words carry its own icon, whole, in the words' color (${JSON.stringify(speakers)})`, speakers.length === 2 && speakers.every((s) => s.masked && s.color && s.whole));
   check(`[${theme}] a question no one answered doesn't say the user cancelled`, (await p.locator(".chat-row", { hasText: "Tag the release?" }).locator(".text-muted-foreground").textContent()) === "stopped before anyone answered");
   // The pieces two neighbors draw meet at their shared edge, so a gap between
   // the boxes is a gap in the line; a dot sits on the first line of its
@@ -1610,6 +1620,29 @@ for (const theme of themesOf("timeline")) {
   await renderView(n, "agent-view", { ...state, transcripts: { ...state.transcripts, s1: timelineTranscript } });
   const title = n.locator(".tool-hd .title", { hasText: "4 tool calls" });
   await title.waitFor();
+  // a turn that ends in the agent's words, and one that ends in a call
+  const lastWords = { kind: "text", id: "last", text: ["Fixed.", "The date was read in the wrong timezone.", "All 42 tests pass now."].join("\n\n") };
+  const turn = (id, ...steps) => [{ kind: "user", id: `u-${id}`, parts: [{ kind: "text", text: "go" }] }, ...steps, { kind: "turnEnd", id: `end-${id}`, startedAt: "2026-07-09T10:00:00Z", endedAt: "2026-07-09T10:01:00Z", stopReason: "end_turn", usage: null }];
+  const read = timelineTranscript.find((b) => b.id === "r1");
+  await renderView(n, "agent-view", { ...state, activeTurn: {}, transcripts: { ...state.transcripts, s1: [...turn("a", { ...read, id: "only" }), ...turn("b", { ...read, id: "before" }, lastWords)] } });
+  await n.waitForSelector('.chat [data-item="last"] .step-mark');
+  const tails = await n.evaluate(() =>
+    Object.fromEntries(["only", "last"].map((id) => {
+      const step = document.querySelector(`[data-item="${id}"] > .step`);
+      const mark = step.querySelector(".step-mark");
+      // the line below the mark, as tall as the step lets it show
+      const line = getComputedStyle(mark, "::after");
+      return [id, line.content === "none" ? 0 : Math.round(step.getBoundingClientRect().bottom - mark.getBoundingClientRect().bottom - parseFloat(line.top) + mark.getBoundingClientRect().height)];
+    })),
+  );
+  check(`[${theme}] the line runs beside the turn's last words to their end, and stops at a last call (${JSON.stringify(tails)})`, tails.last > 30 && tails.only === 0);
+  await n.screenshot({ path: `${OUT}/last-words-${theme}.png`, fullPage: true });
+
+  // an agent added by its command has no icon of its own
+  await renderView(n, "agent-view", { ...state, agents: state.agents.map((a) => ({ ...a, origin: null })), transcripts: { ...state.transcripts, s1: timelineTranscript } });
+  await n.waitForSelector(".chat .step-mark .codicon-hubot", { timeout: 3000 }).catch(() => {});
+  check(`[${theme}] an agent with no icon speaks under the one agents share`, (await n.locator('.chat .step-mark [title="Claude Code"] > .codicon-hubot').count()) === 2);
+  await n.screenshot({ path: `${OUT}/speaker-none-${theme}.png`, fullPage: true });
   check(`[${theme}] two kinds of wrong leave room for its whole title`, await title.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await n.close();
 }

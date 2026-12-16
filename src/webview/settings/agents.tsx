@@ -6,13 +6,14 @@
 // only what the agent actually offered.
 import { ReportFailure } from "../shared/report-failure";
 import { crashOf } from "../shared/shown-failures";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AgentConfigView, AgentProfileView, AgentSummary, AuthAccountView, AuthMethodView, SettingsState } from "../../shared/protocol";
 import { formatCommandLine } from "../../shared/command-line";
 import { count } from "../../shared/count";
 import { agentCardControls, runnableLoginMethods } from "./card-controls";
 import { capabilityOneLiner } from "../../shared/capability-format";
 import { Dot } from "../shared/dot";
+import { AgentIcon, agentIcon } from "../shared/agent-icon";
 import { Icon } from "../shared/icon";
 import { knobIcon, knobSearchNoun } from "../shared/knob-categories";
 import { SearchSelect } from "../shared/search-select";
@@ -128,28 +129,6 @@ function configFor(state: SettingsState, agent: AgentSummary): AgentConfigView {
     previousVersion: null,
     lastSeenVersion: null,
   };
-}
-
-/** The registry's own icon for an agent (a host-fetched data URI riding
- * RegistryAgentView — CSP-safe by the authored `img-src data:`). Renders nothing
- * when there is none: absence over a generic placeholder that would make
- * every local/custom agent wear the same fake brand.
- *
- * Drawn as a CSS mask over currentColor, not an <img>: the registry ships
- * monochrome marks (fixed dark fills — invisible on dark themes as-is), so
- * the icon takes exactly the color its row's text has, in every theme —
- * the codicon technique. Deliberate trade: a genuinely multicolor logo
- * would flatten to a silhouette; theme-correct beats brand-exact here. */
-function AgentIcon({ icon }: { icon: string | null | undefined }) {
-  if (icon == null) return null;
-  const mask: CSSProperties = {
-    backgroundColor: "currentColor",
-    maskImage: `url("${icon}")`,
-    maskRepeat: "no-repeat",
-    maskSize: "contain",
-    maskPosition: "center",
-  };
-  return <span aria-hidden className="inline-block h-4 w-4 shrink-0" style={mask} />;
 }
 
 /** Registry search or custom command — the one way
@@ -629,8 +608,6 @@ export function AgentsSection(props: {
           const config = state.agentConfigs.find((c) => c.id === patchbayAgentId);
           const effectiveConfig = config ?? (a === undefined ? undefined : configFor(state, a));
           if (effectiveConfig === undefined) return null;
-          // Registry row for this config: the entry it came from.
-          const registry = state.registryAgents.find((r) => r.id === config?.origin);
           const knobs = state.agentKnobs[patchbayAgentId];
           // No summary at all = the orchestrator never saw this config — the
           // honest unknown is "untested", never a claimed "stopped".
@@ -680,7 +657,7 @@ export function AgentsSection(props: {
                   <div className="row flex-wrap">
                     {handle}
                     <Dot status={status} />
-                    <AgentIcon icon={registry?.icon} />
+                    <AgentIcon icon={agentIcon(state.registryAgents, config?.origin)} />
                     <span className="nm min-w-0">{a?.name ?? effectiveConfig.name}</span>
                     {controls.version !== null && (
                       <VersionChip

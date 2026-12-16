@@ -825,6 +825,9 @@ export interface AuthAccountView {
 export interface AgentSummary {
   id: PatchbayAgentId;
   name: string;
+  /** The ACP registry entry the agent was added from — null for a custom
+   * command. */
+  origin: string | null;
   status: AgentStatus;
   /** Human-readable status context, e.g. "exited 1 · 14:07". */
   detail?: string;
@@ -2071,7 +2074,8 @@ export interface AgentViewState {
    * editor, a session revealed, the status bar. A change is the request;
    * the number itself means nothing. */
   composerFocus: number;
-  /** The ACP registry's agents (acp-registry.ts) for the pickers. */
+  /** The ACP registry's agents (acp-registry.ts) — where the chat finds the
+   * speaking agent's icon. */
   registryAgents: readonly RegistryAgentView[];
   /** Render cache, per session — rebuilt wholesale from session/load
    * replay. A sub-agent's transcript is keyed by its own id. */

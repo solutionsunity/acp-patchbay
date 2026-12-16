@@ -19,7 +19,7 @@ import {
   compactionState,
   delegationLook,
   itemLook,
-  itemSmall,
+  itemRank,
   noticeLook,
   questionLook,
   runState,
@@ -182,15 +182,16 @@ describe("how a step stands", () => {
     expect([user("u"), turnEnd("e"), ownNotice("n")].map(look)).toEqual([null, null, null]);
   });
 
-  it("calls, commands and thoughts are the small steps; what the agent says, asks and hands over the main ones", () => {
-    const small = (block: ChatBlock) => itemSmall({ kind: "single", block });
+  it("the agent's own words, the main entries beside them, and the small steps on the way", () => {
+    const rank = (block: ChatBlock) => itemRank({ kind: "single", block });
     const part = (thought: boolean) => ({ kind: "agentPart", id: "p", part: { kind: "text", text: "x" }, thought }) as ChatBlock;
+    expect([text("t"), part(false)].map(rank)).toEqual(["said", "said"]);
     const way: ChatBlock[] = [call("c"), { kind: "carried", id: "car" } as ChatBlock, { kind: "terminal", id: "x" } as ChatBlock, { kind: "thought", id: "th", text: "…" }, part(true)];
-    expect(way.map(small)).toEqual(way.map(() => true));
-    expect(itemSmall({ kind: "toolRun", id: "run-a", calls: [call("a"), call("b"), call("c")] })).toBe(true);
-    const main: ChatBlock[] = [text("t"), part(false), ...["permission", "diff", "elicitation", "sessionMessage", "notice"].map((kind) => ({ kind, id: kind }) as unknown as ChatBlock)];
-    expect(main.map(small)).toEqual(main.map(() => false));
-    expect(itemSmall({ kind: "subagentCard" } as TranscriptItem)).toBe(false);
+    expect(way.map(rank)).toEqual(way.map(() => "small"));
+    expect(itemRank({ kind: "toolRun", id: "run-a", calls: [call("a"), call("b"), call("c")] })).toBe("small");
+    const main = ["permission", "diff", "elicitation", "sessionMessage", "notice", "compaction"].map((kind) => ({ kind, id: kind }) as unknown as ChatBlock);
+    expect(main.map(rank)).toEqual(main.map(() => "main"));
+    expect(itemRank({ kind: "subagentCard" } as TranscriptItem)).toBe("main");
   });
 });
 

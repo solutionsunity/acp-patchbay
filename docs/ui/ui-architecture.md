@@ -371,6 +371,17 @@ thought, a folded run — the small one. `step-state.ts` decides it, kind by kin
 so a new kind of block has to be given one. Size never carries state, and color
 never carries rank.
 
+**The agent's own words carry its icon, not a dot** *(decided 2026-12-16, #224)*.
+They have no state for a dot to show, and as one big dot among several nothing said
+who was speaking. A shape says it without spending a color, which is state. The icon
+is the agent's, never Patchbay's, whose own notices stand in the same chat. It is
+the registry's, found by the entry the agent was added from (`AgentSummary.origin`)
+in the registry list the view already holds, and drawn by the one `AgentIcon`
+Settings uses; an agent without one gets the robot Settings counts agents by — not
+the speech bubble, which stands for the user's prompts. The line runs beside the
+words to their end even where no step follows, so a long last answer still reads as
+one block; any other last step ends it at its mark, where a tail would be a stub.
+
 #### Tool call card design
 
 - **Icon by `kind`** (ACP's own taxonomy: read, edit, delete, move, search,

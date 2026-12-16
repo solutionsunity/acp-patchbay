@@ -34,10 +34,13 @@
   with a dot that shows how it stands: pulsing green while running, pulsing
   amber waiting on you, red failed, amber blocked, rejected or cancelled, a
   hollow ring for what ended with no verdict, plain grey for the rest. What the
-  agent says, asks and hands to a sub-agent has a big dot, its tool calls and
+  agent asks and hands to a sub-agent has a big dot, its tool calls and
   thoughts a small one. Cards drop their ✓, ✗ and spinner and keep their
   words. A folded run of tool calls has one dot; opened, each call has its
   own. (#213, #221)
+- **The agent's own words carry its icon.** On the timeline its messages are
+  marked with the agent's icon instead of a dot, so you find what it tells you
+  at a glance, and the line runs beside them to their end. An agent added by its command shows a robot. (#224)
 - **A folded run says all that went wrong in it.** Its line counts the calls
   that failed, were blocked and were interrupted, each in its color, also while
   others still run. It used to name only one of them. (#221)

@@ -19,7 +19,7 @@ const agent = (over: Partial<AgentSummary>): AgentSummary => ({
   id: "a1" as PatchbayAgentId,
   name: "Claude",
   status: "running",
-  needsAuth: false, promptsHeld: false,
+  origin: null, needsAuth: false, promptsHeld: false,
   authMethods: [],
   version: {},
   busy: [],

@@ -204,21 +204,24 @@ export function itemLook(item: TranscriptItem): StepLook | null {
   }
 }
 
-/** Whether a step is the way to a result rather than a main entry of its turn:
- * a tool call, a command, a thought. What the agent says, asks and hands over
- * is what the user reads for. */
-export function itemSmall(item: TranscriptItem): boolean {
-  if (item.kind !== "single") return item.kind === "toolRun";
+/** What a step is to its turn: the agent's own words; another main entry —
+ * what it asks and hands over; or the small way to one — a tool call, a
+ * command, a thought. */
+export type StepRank = "said" | "main" | "small";
+
+export function itemRank(item: TranscriptItem): StepRank {
+  if (item.kind !== "single") return item.kind === "toolRun" ? "small" : "main";
   const { block } = item;
   switch (block.kind) {
+    case "text":
+      return "said";
+    case "agentPart":
+      return block.thought ? "small" : "said";
     case "toolCall":
     case "terminal":
     case "thought":
     case "carried":
-      return true;
-    case "agentPart":
-      return block.thought;
-    case "text":
+      return "small";
     case "sessionMessage":
     case "permission":
     case "diff":
@@ -228,6 +231,6 @@ export function itemSmall(item: TranscriptItem): boolean {
     case "user":
     case "turnEnd":
     case "patchbayNotice":
-      return false;
+      return "main";
   }
 }

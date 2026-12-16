@@ -16,7 +16,8 @@ what it's made of.
 |---|---|---|
 | Status dot | ● green (glow) / red / amber (pulsing) / gray / ○ hollow | agent running / crashed / reconnecting / stopped / untested (configured, never connected) |
 | Session mark | ● amber (pulsing) / blue / green (pulsing) | waiting on you / finished while no visible surface showed it / a turn or a sub-agent underway — one per session, in the one order of marks — most urgent first |
-| Step dot | on a turn's line in the chat: ● green (pulsing) / amber (pulsing) / grey / red / amber / ○ hollow; big / small | how a step stands: running / waiting on you / done, allowed, accepted, or no state to show, such as the agent's own words / failed / blocked, rejected, cancelled, a warning / ended with no verdict — interrupted, withdrawn, stopped, not known; a main entry of the turn / the way to one — a tool call, a command, a thought |
+| Step dot | on a turn's line in the chat: ● green (pulsing) / amber (pulsing) / grey / red / amber / ○ hollow; big / small | how a step stands: running / waiting on you / done, allowed, accepted, or no state to show / failed / blocked, rejected, cancelled, a warning / ended with no verdict — interrupted, withdrawn, stopped, not known; a main entry of the turn / the way to one — a tool call, a command, a thought |
+| Speaker | in a dot's place on a turn's line: the agent's registry icon, in the text's color, or a robot where it has none | the agent talking to you — its own words, which have no state to show |
 | Matrix states | ● / ◌ / — | used / declared but not used / not declared |
 | Lit (teal) | accent color on a chip or control | active or available *right now* (external root plugged, live selection exists) |
 | Toast | transient strip, bottom-center | confirmation of an action; never the only record (the audit holds the durable one) |
@@ -123,15 +124,16 @@ session's worth of change against.
 ### 4 · Chat blocks
 
 **A turn reads as a timeline.** One line joins a turn's steps, the first after
-the prompt to the last before its summary line; prompts and summary lines stand
-off it. Each step has its dot on the line (Step dot, above), level with its
+the prompt to the last before its summary line, and runs beside the agent's words
+to their end, the last included; prompts and summary lines stand off it. Each step has its dot on the line (Step dot, above), level with its
 first line of words, and the dot is the step's state: a card shows no ✓, ✗ or
 spinner of its own, only words, and only where they say more than the dot —
 `failed`, `blocked by permission`, `exit 1`. Most steps go through, so done is
 plain grey: a color on the line is a step to look at, or the green of one at
-work. What the agent says, asks and hands to a sub-agent has a big dot; the
-tool calls and thoughts on the way there have a small one. A folded run of tool
-calls is one small step. Its line counts all that went wrong in it — `1 failed`,
+work. What the agent says has its icon there instead (Speaker, above), so the eye
+finds it; what it asks and hands to a sub-agent has a big dot; the tool calls and
+thoughts on the way there have a small one. A folded run of tool calls is one
+small step. Its line counts all that went wrong in it — `1 failed`,
 `1 blocked`, `1 interrupted`, each in its color, also while other calls still
 run — and its dot is at work while any call is, else the worst of them, in that
 order; opened, it keeps its dot

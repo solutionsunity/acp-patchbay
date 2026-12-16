@@ -1034,6 +1034,7 @@ export class AgentsStore implements ConnectionOperations {
     return {
       id: config.id,
       name: config.name,
+      origin: config.origin,
       // No process this window: `untested` until it has ever answered
       // `initialize` (`lastSeenVersion` is the durable marker), `stopped`
       // after.

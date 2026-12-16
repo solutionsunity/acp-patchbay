@@ -339,6 +339,9 @@ export const preferences = {
   checkAgentUpdates: true, promptSuggestions: true,
 };
 
+/** A registry agent's icon as the host passes it on: one dark shape, as the registry's are. */
+const agentMark = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#000" d="M8 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>').toString("base64")}`;
+
 /** live=true streams the last block (caret, ticker); live=false is the
  * completed-turn view — where the RTL regression hid. */
 export function agentViewState({ live }) {
@@ -347,8 +350,8 @@ export function agentViewState({ live }) {
     // fake's agent has a newer version — the agent chip's version chip is
     // the upgrade (#37, #129)
     agents: [
-      { id: "fake", name: "Claude Code", status: "running", needsAuth: false, authMethods: [], version: { pinned: "1.0.0", reported: "1.0.0" }, busy: [], update: { from: "1.0.0", to: "1.2.0" } },
-      { id: "silent", name: "Augment", status: "stopped", needsAuth: false, authMethods: [], version: {}, busy: [], capabilities: unlistedMatrix },
+      { id: "fake", name: "Claude Code", origin: "claude", status: "running", needsAuth: false, authMethods: [], version: { pinned: "1.0.0", reported: "1.0.0" }, busy: [], update: { from: "1.0.0", to: "1.2.0" } },
+      { id: "silent", name: "Augment", origin: null, status: "stopped", needsAuth: false, authMethods: [], version: {}, busy: [], capabilities: unlistedMatrix },
     ],
     // s2: newer activity + unseen — must sort above the active s1 and show
     // the blue dot in the sessions drawer. s3 waits on a question, s4 runs:
@@ -362,7 +365,7 @@ export function agentViewState({ live }) {
     activePatchbaySessionId: "s1",
     chatConnect: null,
     composerFocus: 0,
-    registryAgents: [],
+    registryAgents: [{ id: "claude", name: "Claude Code", description: "Anthropic", icon: agentMark, version: "1.2.0", unavailableReason: null }],
     transcripts: {
       s1: chatTranscript,
       s3: [{ kind: "elicitation", id: "q-s3", message: "Which database?", mode: "form", fields: [], resolution: null }],
@@ -433,7 +436,7 @@ export function settingsState() {
     section: "agents",
     agents: [
       {
-        id: "claude", name: "Claude Code", status: "running", command: "claude-code-acp", needsAuth: false,
+        id: "claude", name: "Claude Code", origin: "claude", status: "running", command: "claude-code-acp", needsAuth: false,
         authMethods: [], busy: [], protocolVersion: 1,
         // the card's version chip, the upgrade while there is one (#37, #129)
         version: { pinned: "0.9.0", reported: "0.9.0" },
@@ -450,7 +453,7 @@ export function settingsState() {
         }),
       },
       // edited: its own command, what it reported in its own scheme (#129)
-      { id: "aug", name: "Augment", status: "stopped", needsAuth: false, authMethods: [], version: { reported: "0.36.0 (commit 7c61e5bb)" }, busy: [] },
+      { id: "aug", name: "Augment", origin: "aug", status: "stopped", needsAuth: false, authMethods: [], version: { reported: "0.36.0 (commit 7c61e5bb)" }, busy: [] },
     ],
     registryAgents: [
       { id: "claude", name: "Claude Code", description: "Anthropic", icon: null, version: "1.0.0", unavailableReason: null },

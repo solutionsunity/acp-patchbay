@@ -43,7 +43,7 @@ import { askTitle, type OpenAsk } from "../../../shared/attention";
 import { SubagentHead } from "../subagent-head";
 import { diffTotal, firstLine, thoughtTail, toolFileRows, type LinePlace, type ToolFileRow } from "./view-model";
 import { callEnd, callState, compactionState, noticeLook, runState, terminalState, type StepLook, type StepState } from "./step-state";
-import { Step } from "./step";
+import { Step, StepDot } from "./step";
 import type { PatchbayAskId, PatchbaySessionId } from "../../../shared/ids";
 
 /** Literal prompt prose, with agent-flattened mention links recovered as
@@ -1003,7 +1003,7 @@ export function ToolRunCard({
   const { look, wrong } = runState(calls);
   const running = calls.find((c) => callState(c).look === "running");
   return (
-    <Step look={look} small up={up} down={down}>
+    <Step mark={<StepDot look={look} small />} up={up} down={down}>
       <div className="tool-hd cursor-pointer" onClick={headerClick(() => setOpen(!open))}>
         <span className={WEIGHT_CLASS[heaviestWeight(calls)]}>
           <Icon name="tools" />
@@ -1020,7 +1020,7 @@ export function ToolRunCard({
         <KeepCall.Provider value={inRun}>
           <div className="run-calls">
             {calls.map((c, i) => (
-              <Step key={c.id} look={callState(c).look} small up={i > 0} down={i < calls.length - 1}>
+              <Step key={c.id} mark={<StepDot look={callState(c).look} small />} up={i > 0} down={i < calls.length - 1}>
                 <ToolCallCard block={c} latest={false} patchbaySessionId={patchbaySessionId} roots={roots} />
               </Step>
             ))}

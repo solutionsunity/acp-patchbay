@@ -701,7 +701,7 @@ body {
  * the two share that line's baseline. */
 .step {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: first baseline;
   overflow-y: clip;
 }
@@ -730,7 +730,7 @@ body {
 .step-mark {
   position: relative;
   flex: none;
-  width: 10px;
+  width: 14px;
   line-height: 0;
   text-align: center;
 }
