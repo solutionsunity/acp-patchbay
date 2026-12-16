@@ -3,10 +3,10 @@
 ## Unreleased
 
 - **A turn reads as a timeline.** One line joins the steps of a turn, each
-  with a dot that shows how it stands: a spinner while running, pulsing
-  amber waiting on you, green done, red failed, amber blocked, rejected or
-  cancelled, a hollow ring for what ended with no verdict, small grey for
-  the agent's own words. Cards drop their ✓, ✗ and spinner and keep their
+  with a dot that shows how it stands: pulsing blue while running, pulsing
+  amber waiting on you, red failed, amber blocked, rejected or cancelled, a
+  hollow ring for what ended with no verdict, plain grey done, small grey
+  for the agent's own words. Cards drop their ✓, ✗ and spinner and keep their
   words. A folded run of tool calls has one dot; opened, each call has its
   own. (#213)
 - **A question nobody answered no longer reads "cancelled".** One cut off by

@@ -19,7 +19,7 @@ export function Step({ look, up, down, children }: { look: StepLook | null; chil
       <span className={`step-mark${up ? " up" : ""}${down ? " down" : ""}`}>
         {look !== null && (
           <span
-            className={look === "running" ? "spin" : `step-dot ${look}`}
+            className={`step-dot ${look}`}
             {...(title === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": title, title })}
           />
         )}

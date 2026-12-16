@@ -351,7 +351,11 @@ A turn's steps hang on one line, each with a dot that says how it stands
   card.
 
 The dots are a vocabulary of their own, apart from the session marks and the
-agents' status dots. A title is given to the dots that alone carry a state
+agents' status dots. Color means "look here" *(decided 2026-12-16, #213,
+superseding green for done and a spinner for running)*: most steps succeed, and
+a line of green hid the one that failed. Done is plain; running is a pulsing dot,
+not a spinner — the turn's own spinner, below the line, says the turn is live,
+and the dot says which step is. A title is given to the dots that alone carry a state
 (running, waiting on you, done); every other state is in the card's words.
 
 #### Tool call card design

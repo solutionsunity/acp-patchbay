@@ -16,7 +16,7 @@ what it's made of.
 |---|---|---|
 | Status dot | ● green (glow) / red / amber (pulsing) / gray / ○ hollow | agent running / crashed / reconnecting / stopped / untested (configured, never connected) |
 | Session mark | ● amber (pulsing) / blue / green (pulsing) | waiting on you / finished while no visible surface showed it / a turn or a sub-agent underway — one per session, in the one order of marks — most urgent first |
-| Step dot | on a turn's line in the chat: spinner / ● amber (pulsing) / green / red / amber / ○ hollow / small grey | how a step stands: running / waiting on you / done, allowed, accepted / failed / blocked, rejected, cancelled, a warning / ended with no verdict — interrupted, withdrawn, stopped, not known / no state to show, such as the agent's own words |
+| Step dot | on a turn's line in the chat: ● blue (pulsing) / amber (pulsing) / grey / red / amber / ○ hollow / small faint grey | how a step stands: running / waiting on you / done, allowed, accepted / failed / blocked, rejected, cancelled, a warning / ended with no verdict — interrupted, withdrawn, stopped, not known / no state to show, such as the agent's own words |
 | Matrix states | ● / ◌ / — | used / declared but not used / not declared |
 | Lit (teal) | accent color on a chip or control | active or available *right now* (external root plugged, live selection exists) |
 | Toast | transient strip, bottom-center | confirmation of an action; never the only record (the audit holds the durable one) |
@@ -127,7 +127,8 @@ the prompt to the last before its summary line; prompts and summary lines stand
 off it. Each step has its dot on the line (Step dot, above), level with its
 first line of words, and the dot is the step's state: a card shows no ✓, ✗ or
 spinner of its own, only words, and only where they say more than the dot —
-`failed`, `blocked by permission`, `exit 1`. A folded run of tool calls is one
+`failed`, `blocked by permission`, `exit 1`. Most steps go through, so done is
+plain grey: a color on the line is a step to look at. A folded run of tool calls is one
 step — at work while any call is, else interrupted, blocked or failed if any
 call is, with how many; opened, each call is a step of its own.
 Patchbay's own notices take no dot; the line passes them. It is how the

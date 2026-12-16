@@ -1533,7 +1533,7 @@ for (const theme of themesOf("timeline")) {
   await p.waitForSelector(".chat .step");
   await settled(p);
   await p.screenshot({ path: `${OUT}/timeline-${theme}.png`, fullPage: true });
-  const dots = () => p.$$eval(".chat .step-mark", (marks) => marks.map((m) => (m.firstElementChild === null ? "-" : m.querySelector(".spin") ? "running" : m.firstElementChild.className.replace("step-dot ", ""))).join(" "));
+  const dots = () => p.$$eval(".chat .step-mark", (marks) => marks.map((m) => (m.firstElementChild === null ? "-" : m.firstElementChild.className.replace("step-dot ", ""))).join(" "));
   const folded = "quiet quiet warn ok ok err warn warn ok warn ok ok quiet quiet quiet - err void void quiet running waiting";
   check(`[${theme}] each step's dot says how it stands (${await dots()})`, (await dots()) === folded);
   check(`[${theme}] a run's words agree with its calls: the one blocked, though the agent still calls it open`, (await p.locator(".tool-hd", { hasText: "4 tool calls" }).locator(".st").textContent()) === "1 blocked");
@@ -1561,6 +1561,11 @@ for (const theme of themesOf("timeline")) {
   const whole = await drawn();
   check(`[${theme}] one unbroken line per turn (${whole.broken} broken, ${whole.ends} lines)`, whole.broken === 0 && whole.ends === 2);
   check(`[${theme}] each dot sits on its step's first line (off by ${whole.off.toFixed(1)}px at most)`, whole.off <= 1.5);
+  // color is kept for a step to look at: one that went through takes none
+  const shades = await p.evaluate(() => Object.fromEntries(["ok", "quiet", "running", "waiting", "err", "warn"].map((look) => [look, getComputedStyle(document.querySelector(`.step-dot.${look}`)).backgroundColor])));
+  check(`[${theme}] done is plain, and running, failed and held back each have a color of their own (${JSON.stringify(shades)})`, new Set([shades.ok, shades.running, shades.err, shades.warn]).size === 4 && shades.waiting === shades.warn);
+  const moving = await p.$$eval(".step-dot", (els) => [...new Set(els.filter((el) => el.getAnimations().length > 0).map((el) => el.className.replace("step-dot ", "")))].sort().join(" "));
+  check(`[${theme}] only a step at work or waiting moves (${moving})`, moving === "running waiting");
   const left = await p.$$eval(".chat .card :is(.codicon-check, .codicon-close, .codicon-circle-slash, .spin)", (els) => els.length);
   check(`[${theme}] no card repeats its dot's mark (${left})`, left === 0);
   const inset = await p.$eval(".settled-line .subject", (el) => el.getBoundingClientRect().left - el.closest(".card").getBoundingClientRect().left);
