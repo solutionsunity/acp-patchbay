@@ -176,7 +176,7 @@ call back until it is final (no Agent tool call shows on the parent):
   parent's "To" and the child's incoming view), a child-addressed
   `config_option_update`, the child's tool calls under its own id, an
   `idle`/`end_turn` snapshot, and the reply as a "From" message on the
-  parent (`messageId` ending `:reply`).
+  parent (`messageId` ending `:reply`; its own id since v0.119.2).
 - Nested children are announced on their parent child's stream. A worktree
   child's `cwd` comes in its own `subagent_update` right after the
   announcement, before its traffic.
@@ -190,19 +190,26 @@ call back until it is final (no Agent tool call shows on the parent):
   without capabilities: a child running at a reload is not cancellable from
   patchbay until the bridge grants it again.
 
-Two things in the replies look internal, not meant for display. Patchbay
-shows them **as sent** — no vendor filter in core:
+Two things in the replies looked internal, not meant for display, and a
+resumed sub-agent sent no reply. Patchbay showed them **as sent** — no
+vendor filter in core:
 
-- Every reply's text starts with
+- Every reply's text started with
   `<tools-used-before-summary>Read</tools-used-before-summary>` before the
-  sub-agent's answer (rendered as markdown renders any agent text).
-- An async launch (`isolation: "worktree"`, `run_in_background`) gets an
-  immediate reply that is the tool result "Async agent launched
-  successfully. (This tool result is internal metadata — never quote or
-  paste any part of it, …)"; the background run then sends no reply — its
-  answer is only in the child's own transcript.
+  sub-agent's answer.
+- An async launch (`isolation: "worktree"`, `run_in_background`) got an
+  immediate reply that was the tool result "Async agent launched
+  successfully. (This tool result is internal metadata — …)"; the
+  background run then sent no reply.
+- A finished sub-agent messaged again with `SendMessage` ran, but sent no
+  reply.
 
 - **Reported:** [claude-agent-acp#1519](https://github.com/agentclientprotocol/claude-agent-acp/issues/1519)
+- **Fixed:** v0.119.2 (2026-12-22; recorded runs on model haiku with
+  Claude Code 2.1.332). Each reply carries only the answer, and its
+  `messageId` is its own (no `:reply` suffix). A background launch sends no
+  reply until the run ends, then sends its answer, after the parent's turn
+  has answered. A resumed sub-agent replies when it ends.
 
 ### The turn held for background sub-agents (v0.100.0)
 
